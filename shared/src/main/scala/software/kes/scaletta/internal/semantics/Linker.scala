@@ -141,9 +141,9 @@ final class Linker private(methodResolver: MethodResolver,
                 LinkedInterpolator.Error(SemanticError.NoSuchInterpolator(name))
             }
         }
-        val newSegments = segments.foldLeft(Vector.empty[(Pos[LinkedPhase.Expression[Pos]], String)]) {
-          case (acc, (exprPart, textPart)) =>
-            acc :+ (linkPosExpression(exprPart, env, futureInBlock, disallowedSelfRefs), textPart)
+        val newSegments = segments.foldLeft(Vector.empty[LinkedPhase.InterpolatorSegment[Pos]]) {
+          case (acc, seg) =>
+            acc :+ LinkedPhase.InterpolatorSegment(linkPosExpression(seg.expression, env, futureInBlock, disallowedSelfRefs), seg.trailing)
         }
         LinkedPhase.InterpolatedString(linkedInterpolator, initial, newSegments)
 

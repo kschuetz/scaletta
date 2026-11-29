@@ -138,7 +138,7 @@ final class SemanticDiagnostics private(lineMap: LineMap) {
 
       case InterpolatedString(_, _, segments) =>
         segments.foldLeft(Vector.empty[DiagnosticMessage]) { (acc, segment) =>
-          acc ++ collectFromPosExpression(segment._1)
+          acc ++ collectFromPosExpression(segment.expression)
         }
 
       case Typed(target, ascription) =>

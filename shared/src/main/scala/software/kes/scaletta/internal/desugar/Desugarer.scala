@@ -99,9 +99,9 @@ final class Desugarer private() {
         DesugaredPhase.InterpolatedString(
           interpolator,
           initial,
-          segments.foldLeft(Vector.empty[(Pos[DesugaredPhase.Expression[Pos]], String)]) {
-            case (acc, (exprPart, textPart)) =>
-              acc :+ (desugarPosExpression(exprPart), textPart)
+          segments.foldLeft(Vector.empty[DesugaredPhase.InterpolatorSegment[Pos]]) {
+            case (acc, seg) =>
+              acc :+ DesugaredPhase.InterpolatorSegment(desugarPosExpression(seg.expression), seg.trailing)
           }
         )
 

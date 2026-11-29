@@ -204,7 +204,7 @@ final class Parser private() {
       var unclosedEscape = false
 
       @tailrec
-      def go(acc: Vector[(Pos[Expression[Pos]], String)]): Vector[(Pos[Expression[Pos]], String)] = {
+      def go(acc: Vector[InterpolatorSegment[Pos]]): Vector[InterpolatorSegment[Pos]] = {
         scanner.peek(1).value match {
           case Token.EndInterpolatedString | Token.EndOfInput => acc
           case Token.Error(ScanError.UnclosedStringLiteral) | Token.Error(ScanError.UnclosedMultiLineString) =>
@@ -264,7 +264,7 @@ final class Parser private() {
                 text
               case _ => ""
             }
-            go(acc :+ ((expr, trailing)))
+            go(acc :+ InterpolatorSegment(expr, trailing))
           case idToken: Token.Identifier =>
             val idPos = scanner.get()
             val identPos = idPos.as(Identifier(idToken.name))
@@ -275,7 +275,7 @@ final class Parser private() {
                 text
               case _ => ""
             }
-            go(acc :+ ((exprPos, trailing)))
+            go(acc :+ InterpolatorSegment(exprPos, trailing))
           case _ =>
             val unexpected = scanner.get()
             val error = ParseError.UnexpectedToken(unexpected.value)
@@ -287,7 +287,7 @@ final class Parser private() {
                 text
               case _ => ""
             }
-            go(acc :+ ((expr, trailing)))
+            go(acc :+ InterpolatorSegment(expr, trailing))
         }
       }
 

@@ -1569,12 +1569,12 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
                 interpolator shouldBe LinkedInterpolator.S
                 initial shouldBe "hello "
                 segments.size shouldBe 1
-                segments.head._1.value match {
+                segments.head.expression.value match {
                   case LinkedPhase.Reference(id) =>
                     id.value shouldBe LinkedInfo.Local(0, 0, "x", LocalBindingKind.Val)
                   case other => fail(s"Expected Reference, got $other")
                 }
-                segments.head._2 shouldBe ""
+                segments.head.trailing shouldBe ""
               case other => fail(s"Expected InterpolatedString, got $other")
             }
           case other => fail(s"Expected Block, got $other")
@@ -1590,7 +1590,7 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
                 interpolator shouldBe LinkedInterpolator.Raw
                 initial shouldBe "foo "
                 segments.size shouldBe 1
-                segments.head._1.value match {
+                segments.head.expression.value match {
                   case LinkedPhase.Reference(id) =>
                     id.value shouldBe LinkedInfo.Local(0, 0, "y", LocalBindingKind.Val)
                   case other => fail(s"Expected Reference, got $other")
@@ -1610,7 +1610,7 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
                 interpolator shouldBe LinkedInterpolator.F
                 initial shouldBe "bar "
                 segments.size shouldBe 1
-                segments.head._1.value match {
+                segments.head.expression.value match {
                   case LinkedPhase.Reference(id) =>
                     id.value shouldBe LinkedInfo.Local(0, 0, "z", LocalBindingKind.Val)
                   case other => fail(s"Expected Reference, got $other")
@@ -1651,11 +1651,12 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
                 }
                 initial shouldBe "prefix "
                 segments.size shouldBe 1
-                segments.head._1.value match {
+                segments.head.expression.value match {
                   case LinkedPhase.Reference(id) =>
                     id.value shouldBe LinkedInfo.Local(0, 0, "a", LocalBindingKind.Val)
                   case other => fail(s"Expected Reference, got $other")
                 }
+                segments.head.trailing shouldBe ""
               case other => fail(s"Expected InterpolatedString, got $other")
             }
           case other => fail(s"Expected Block, got $other")
@@ -1671,11 +1672,12 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
                 interpolator shouldBe LinkedInterpolator.Error(SemanticError.NoSuchInterpolator("unknown"))
                 initial shouldBe "text "
                 segments.size shouldBe 1
-                segments.head._1.value match {
+                segments.head.expression.value match {
                   case LinkedPhase.Reference(id) =>
                     id.value shouldBe LinkedInfo.Local(0, 0, "a", LocalBindingKind.Val)
                   case other => fail(s"Expected Reference, got $other")
                 }
+                segments.head.trailing shouldBe ""
               case other => fail(s"Expected InterpolatedString, got $other")
             }
           case other => fail(s"Expected Block, got $other")
@@ -1692,18 +1694,18 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
                   case LinkedPhase.InterpolatedString(interpolator, initial, segments) =>
                     initial shouldBe "outer="
                     segments.size shouldBe 2
-                    segments(0)._1.value match {
+                    segments(0).expression.value match {
                       case LinkedPhase.Reference(id) =>
                         id.value shouldBe LinkedInfo.Local(1, 0, "outer", LocalBindingKind.Val)
                       case other => fail(s"Expected Reference, got $other")
                     }
-                    segments(0)._2 shouldBe ", inner="
-                    segments(1)._1.value match {
+                    segments(0).trailing shouldBe ", inner="
+                    segments(1).expression.value match {
                       case LinkedPhase.Reference(id) =>
                         id.value shouldBe LinkedInfo.Local(0, 0, "inner", LocalBindingKind.Val)
                       case other => fail(s"Expected Reference, got $other")
                     }
-                    segments(1)._2 shouldBe ""
+                    segments(1).trailing shouldBe ""
                   case other => fail(s"Expected InterpolatedString, got $other")
                 }
               case other => fail(s"Expected inner Block, got $other")
