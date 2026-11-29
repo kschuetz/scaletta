@@ -2,6 +2,7 @@ package software.kes.scaletta.internal.intermediate
 
 import software.kes.scaletta.api.NativeFunctionId
 import software.kes.scaletta.common.BasicType
+import software.kes.scaletta.internal.format.FormatSpecifier
 import software.kes.scaletta.internal.runtime.UserFunctionSignature
 import software.kes.scaletta.util.{NonEmptyVector, VectorTwoPlus}
 
@@ -46,6 +47,9 @@ object IntermediateExpression {
   case class Or(lhs: IntermediateExpression, rhs: IntermediateExpression) extends IntermediateExpression
 
   case class StringConcat(segments: Vector[IntermediateExpression]) extends IntermediateExpression
+
+  case class Format(expression: IntermediateExpression,
+                    format: FormatSpecifier) extends IntermediateExpression
 
   case class Convert(value: IntermediateExpression,
                      targetType: BasicType) extends IntermediateExpression

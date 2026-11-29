@@ -93,6 +93,14 @@ class TypeResolverSpec extends AnyFunSpec with Matchers {
       TypeResolver.resolveType(expr, emptyEnv, emptySignature, nativeTable) shouldBe BasicTypes.Object
     }
 
+    it("should resolve Format as Object") {
+      val expr = IntermediateExpression.Format(
+        IntermediateExpression.Value.int(43),
+        software.kes.scaletta.internal.format.FormatSpecifier.DecimalIntegral()
+      )
+      TypeResolver.resolveType(expr, emptyEnv, emptySignature, nativeTable) shouldBe BasicTypes.Object
+    }
+
     it("should resolve WithBindings with LazyVal") {
       val expr = IntermediateExpression.WithBindings(
         Vector(

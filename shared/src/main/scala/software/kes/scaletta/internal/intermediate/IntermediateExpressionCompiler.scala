@@ -68,6 +68,8 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
           scan(rhs, depth)
         case IntermediateExpression.StringConcat(segments) =>
           segments.foreach(scan(_, depth))
+        case IntermediateExpression.Format(expression, _) =>
+          scan(expression, depth)
         case IntermediateExpression.Convert(value, _) =>
           scan(value, depth)
         case IntermediateExpression.Tuple(elements) =>
@@ -288,6 +290,12 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
             emit(seg, env, signature, assembler, useOnStack)
           }
           assembler.stringConcat(segments.length)
+
+        case IntermediateExpression.Format(expression, format) =>
+          onStack.foreach(_ => assembler.pop())
+          assembler.pushImmediateObject(format)
+          emit(expression, env, signature, assembler, onStack = None)
+          assembler.format()
 
         case IntermediateExpression.Convert(value, targetType) =>
           emit(value, env, signature, assembler, onStack)

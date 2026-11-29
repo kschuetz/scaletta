@@ -425,5 +425,44 @@ class IntermediateExpressionCompilerSpec extends AnyFunSpec with Matchers {
       val result = interpreter.run(emptyContextReader).value[Product]()
       result shouldBe(11, "hello", true)
     }
+
+    it("should handle Format") {
+      val spec = software.kes.scaletta.internal.format.FormatSpecifier.DecimalIntegral(
+        alignment = software.kes.scaletta.internal.format.FormatSpecifier.Alignment.ZeroPad(5)
+      )
+      val expr = Format(int(43), spec)
+      val program = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Object, 0), expr)
+      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val result = interpreter.run(emptyContextReader).value[String]()
+      result shouldBe "00043"
+    }
+
+    it("should handle Format with local function captures") {
+      val spec = software.kes.scaletta.internal.format.FormatSpecifier.DecimalIntegral(
+        alignment = software.kes.scaletta.internal.format.FormatSpecifier.Alignment.ZeroPad(4)
+      )
+      val fSignature = UserFunctionSignature(
+        VarSpaceSignature.of(FrameSignature.fromSeq(Seq(
+          CoreTypes.IntT // capture a
+        ))),
+        BasicTypes.Object,
+        0
+      )
+      val fBody = Format(Reference(0, 0), spec)
+
+      val expr = WithBindings(
+        Vector(Binding.Val(int(47))),
+        WithBindings(
+          Vector(Binding.Def(fSignature, fBody)),
+          ClosureCall(FunctionValue(0, 0, fSignature, Vector(Reference(1, 0))), Vector.empty, BasicTypes.Object)
+        )
+      )
+
+      val signature = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT)))
+      val program = compiler.compile(UserFunctionSignature(signature, BasicTypes.Object, 0), expr)
+      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val result = interpreter.run(emptyContextReader).value[String]()
+      result shouldBe "0047"
+    }
   }
 }
