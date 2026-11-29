@@ -9,10 +9,7 @@ sealed trait LinkedInterpolator {
 }
 
 object LinkedInterpolator {
-  final case class Custom(id: InterpolatorId,
-                          resultType: ProperType[TypeId]) extends LinkedInterpolator
-
-  final case class Error(error: SemanticError) extends LinkedInterpolator {
+  case object S extends LinkedInterpolator {
     def resultType: ProperType[TypeId] = CoreTypes.StringT
   }
 
@@ -21,6 +18,13 @@ object LinkedInterpolator {
   }
 
   case object F extends LinkedInterpolator {
+    def resultType: ProperType[TypeId] = CoreTypes.StringT
+  }
+
+  final case class Custom(id: InterpolatorId,
+                          resultType: ProperType[TypeId]) extends LinkedInterpolator
+
+  final case class Error(error: SemanticError) extends LinkedInterpolator {
     def resultType: ProperType[TypeId] = CoreTypes.StringT
   }
 }

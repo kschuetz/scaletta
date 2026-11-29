@@ -7,16 +7,19 @@ sealed trait Interpolator {
 object Interpolator {
 
   def fromName(name: String): Interpolator = name match {
+    case S.name => S
     case Raw.name => Raw
-    case "f" => F
+    case F.name => F
     case _ => Custom(name)
   }
 
   /**
-   * The "raw" and "f" interpolators will require special handling.
+   * The "raw", "f", and "s" interpolators are built-in.
    */
 
-  case class Custom(name: String) extends Interpolator
+  case object S extends Interpolator {
+    final val name: String = "s"
+  }
 
   case object Raw extends Interpolator {
     final val name: String = "raw"
@@ -25,4 +28,7 @@ object Interpolator {
   case object F extends Interpolator {
     final val name: String = "f"
   }
+
+  case class Custom(name: String) extends Interpolator
+
 }

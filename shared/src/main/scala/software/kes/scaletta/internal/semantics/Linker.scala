@@ -129,6 +129,7 @@ final class Linker private(methodResolver: MethodResolver,
 
       case DesugaredPhase.InterpolatedString(interpolator, initial, segments) =>
         val linkedInterpolator: LinkedInterpolator = interpolator match {
+          case Interpolator.S => LinkedInterpolator.S
           case Interpolator.Raw => LinkedInterpolator.Raw
           case Interpolator.F => LinkedInterpolator.F
           case Interpolator.Custom(name) =>

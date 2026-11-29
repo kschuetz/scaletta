@@ -6,7 +6,7 @@ import software.kes.scaletta.api._
 import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.ast._
 import software.kes.scaletta.internal.desugar.Desugarer
-import software.kes.scaletta.internal.interpolators.{LinkedInterpolator, SInterpolator}
+import software.kes.scaletta.internal.interpolators.LinkedInterpolator
 import software.kes.scaletta.internal.parser.Parser
 import software.kes.scaletta.internal.reader.SourceReader
 import software.kes.scaletta.internal.reporting.{CharIndex, LineMap, LineMapBuilder, Pos}
@@ -1559,18 +1559,14 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
     }
 
     describe("interpolated strings") {
-      it("should resolve standard s interpolator to LinkedInterpolator.Custom with StringT and link references") {
+      it("should resolve standard s interpolator to LinkedInterpolator.S and link references") {
         val ast = link("{ val x = 41; s\"hello $x\" }")
         ast match {
           case LinkedPhase.Block(decls, result) =>
             decls.size shouldBe 1
             result.value match {
               case LinkedPhase.InterpolatedString(interpolator, initial, segments) =>
-                interpolator match {
-                  case LinkedInterpolator.Custom(_, resultType) =>
-                    resultType shouldBe StringT
-                  case other => fail(s"Expected LinkedInterpolator.Custom, got $other")
-                }
+                interpolator shouldBe LinkedInterpolator.S
                 initial shouldBe "hello "
                 segments.size shouldBe 1
                 segments.head._1.value match {
@@ -1626,9 +1622,13 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
       }
 
       it("should resolve custom registered interpolator to LinkedInterpolator.Custom") {
+        val customDefinition = CustomInterpolator(
+          StringT,
+          FunctionImpl.objectResult(_ => "custom_result")
+        )
         val customModule: ScalettaModule[Unit] =
           ScalettaModule.interpolatorsOnly { registry =>
-            registry.registerInterpolator(Name("custom"), SInterpolator.definition)
+            registry.registerInterpolator(Name("custom"), customDefinition)
           }
         val customFacade = Scaletta.builder
           .addModule(customModule)

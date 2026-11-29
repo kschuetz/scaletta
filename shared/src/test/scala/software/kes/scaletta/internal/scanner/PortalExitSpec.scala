@@ -160,7 +160,7 @@ class PortalExitSpec extends AnyFunSpec with Matchers with AssertExpectedTokens 
       TestReaderFactory.fromString(input) { (reader, lineMap) =>
         val scanner = Scanner.create(reader, IdentifierPolicy.Default, portalMode = true)
 
-        scanner.get().value shouldBe Token.BeginInterpolatedString(Interpolator.Custom("s"))
+        scanner.get().value shouldBe Token.BeginInterpolatedString(Interpolator.S)
         scanner.get().value shouldBe Token.BeginInterpolatedEscape // ${
         scanner.get().value shouldBe Token.Identifier.Lower("x")
         scanner.get().value shouldBe Token.EndInterpolatedEscape // }
