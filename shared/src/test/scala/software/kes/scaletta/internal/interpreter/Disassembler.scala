@@ -180,6 +180,9 @@ object Disassembler {
         case Opcodes.TailCallClosure =>
           sb.append("TAIL_CALL_CLOSURE")
 
+        case Opcodes.Format =>
+          sb.append("FORMAT")
+
         case _ =>
           sb.append(s"UNKNOWN_OPCODE $opcode")
       }

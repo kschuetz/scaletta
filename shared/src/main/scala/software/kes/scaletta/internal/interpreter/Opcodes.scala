@@ -34,4 +34,5 @@ object Opcodes {
   final val MakeTuple = 30
   final val ApplyPredicate = 31
   final val Unapply = 32
+  final val Format = 33
 }

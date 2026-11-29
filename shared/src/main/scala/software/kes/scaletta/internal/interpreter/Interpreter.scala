@@ -3,7 +3,7 @@ package software.kes.scaletta.internal.interpreter
 import software.kes.scaletta.api._
 import software.kes.scaletta.common.BasicTypes
 import software.kes.scaletta.internal.builtins.NativeFunctionTable
-import software.kes.scaletta.internal.format.ValueFormatter
+import software.kes.scaletta.internal.format.{FormatSpecifier, ValueFormatter}
 import software.kes.scaletta.internal.runtime.{FrameSignature, ParamsSignature, VarAddress, VarSpaceSignature}
 import software.kes.scaletta.util.conversions.CollectionToTuple
 import software.kes.scaletta.util.stack.{IntStack, ObjectStack}
@@ -553,6 +553,15 @@ final class Interpreter private(private val program: Program,
           case UnapplyResult.Failure =>
             operandStack.pushBoolean(false)
         }
+
+      case Opcodes.Format =>
+        val value = operandStack.pop()
+        val formatSpecifier = operandStack.unsafePopObject().asInstanceOf[FormatSpecifier]
+        val result = valueFormatter.applyFormat(formatSpecifier, value) match {
+          case Right(str) => str
+          case Left(error) => valueFormatterErrorHandler.handleError(formatSpecifier, value, error)
+        }
+        operandStack.pushObject(result)
 
       case _ =>
         throw new RuntimeException(s"Unknown opcode: $opcode")

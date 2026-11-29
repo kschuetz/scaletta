@@ -321,6 +321,12 @@ final class Assembler(val index: Int,
     writer.writeAndAdvance(makeOpcode(Opcodes.Unapply, 0, 0))
   }
 
+  /**
+   * Formats a popped value according to a popped FormatSpecifier, pushing the formatted String or handled error result.
+   */
+  def format(): Unit =
+    writer.writeAndAdvance(makeOpcode(Opcodes.Format, 0, 0))
+
   def label(): Assembler.Label = new LabelImpl()
 
   /**
