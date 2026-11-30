@@ -201,12 +201,12 @@ trait CorePhase {
   }
 
   case class InterpolatedString[F[_]](interpolator: InterpolatorRef,
-                                      initial: String,
+                                      leading: String,
                                       segments: Vector[InterpolatorSegment[F]]) extends Expression[F] {
     def mapK[G[_]](phi: F ~> G)(implicit F: Functor[F]): InterpolatedString[G] =
       InterpolatedString(
         interpolator,
-        initial,
+        leading,
         segments.map(_.mapK(phi))
       )
   }

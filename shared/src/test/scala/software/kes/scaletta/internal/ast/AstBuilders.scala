@@ -22,11 +22,11 @@ object AstBuilders {
 
   def litUnit: Expression[Id] = Literal.unit()
 
-  def interpolatedString(interpolator: Interpolator, initial: String, segments: (Expression[Id], String)*): Expression[Id] =
-    InterpolatedString[Id](interpolator, initial, segments.toVector.map { case (e, s) => InterpolatorSegment[Id](e, s) })
+  def interpolatedString(interpolator: Interpolator, leading: String, segments: (Expression[Id], String)*): Expression[Id] =
+    InterpolatedString[Id](interpolator, leading, segments.toVector.map { case (e, s) => InterpolatorSegment[Id](e, s) })
 
-  def sLit(initial: String, segments: (Expression[Id], String)*): Expression[Id] =
-    interpolatedString(Interpolator.fromName("s"), initial, segments: _*)
+  def sLit(leading: String, segments: (Expression[Id], String)*): Expression[Id] =
+    interpolatedString(Interpolator.fromName("s"), leading, segments: _*)
 
   def errExpr(error: ParseError): Expression[Id] = Expression.Error[Id](error)
 

@@ -52,7 +52,7 @@ object IntermediateExpression {
                     format: FormatSpecifier) extends IntermediateExpression
 
   case class CustomInterpolate(interpolator: InterpolatorId,
-                               initial: String,
+                               leading: String,
                                segments: Vector[InterpolatorSegment]) extends IntermediateExpression
 
   case class Convert(value: IntermediateExpression,
