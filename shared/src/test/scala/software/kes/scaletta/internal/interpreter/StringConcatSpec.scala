@@ -25,7 +25,7 @@ class StringConcatSpec extends AnyFunSpec with Matchers {
       assembler.emitReturn()
 
       val program = builder.build()
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       val result = interpreter.run(emptyContextReader)
 
       result.value[String]() shouldBe "ABC"
@@ -38,7 +38,7 @@ class StringConcatSpec extends AnyFunSpec with Matchers {
       assembler.emitReturn()
 
       val program = builder.build()
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       val result = interpreter.run(emptyContextReader)
 
       result.value[String]() shouldBe ""
@@ -52,7 +52,7 @@ class StringConcatSpec extends AnyFunSpec with Matchers {
       assembler.emitReturn()
 
       val program = builder.build()
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       val result = interpreter.run(emptyContextReader)
 
       result.value[String]() shouldBe "Foo"
@@ -67,7 +67,7 @@ class StringConcatSpec extends AnyFunSpec with Matchers {
       assembler.emitReturn()
 
       val program = builder.build()
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       val result = interpreter.run(emptyContextReader)
 
       result.value[String]() shouldBe "Value: 41"
@@ -84,7 +84,7 @@ class StringConcatSpec extends AnyFunSpec with Matchers {
       assembler.emitReturn()
 
       val program = builder.build()
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       val result = interpreter.run(emptyContextReader)
 
       result.value[String]() shouldBe "ABC"

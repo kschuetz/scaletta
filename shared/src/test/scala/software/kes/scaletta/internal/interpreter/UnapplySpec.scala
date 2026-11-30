@@ -50,7 +50,7 @@ class UnapplySpec extends AnyFunSpec with Matchers {
       assembler.emitReturn()
 
       val program = builder.build()
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       val result = interpreter.run(emptyContextReader)
 
       result.intValue() shouldBe 32 // 11 + 21
@@ -74,7 +74,7 @@ class UnapplySpec extends AnyFunSpec with Matchers {
       assembler.emitReturn()
 
       val program = builder.build()
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       val result = interpreter.run(emptyContextReader)
 
       result.booleanValue() shouldBe false
@@ -96,7 +96,7 @@ class UnapplySpec extends AnyFunSpec with Matchers {
       assembler.emitReturn()
 
       val program = builder.build()
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       val result = interpreter.run(emptyContextReader)
 
       result.booleanValue() shouldBe true

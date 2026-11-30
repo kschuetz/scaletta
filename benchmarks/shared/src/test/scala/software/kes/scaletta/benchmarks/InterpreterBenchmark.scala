@@ -15,10 +15,11 @@ class InterpreterBenchmark extends ScalettaBenchmark {
 
   private var program: Program = _
   private var nativeFunctions: NativeFunctionTable = _
+  private var scaletta: ScalettaFacade = _
 
   override def beforeAll(): Unit = {
     super.beforeAll()
-    val scaletta = Scaletta.create().asInstanceOf[ScalettaFacade]
+    scaletta = Scaletta.create().asInstanceOf[ScalettaFacade]
     val stdLib = StandardLibraryLookup.create(scaletta.universe)
     nativeFunctions = scaletta.universe.methodUniverse.dispatchTable
 
@@ -44,7 +45,7 @@ class InterpreterBenchmark extends ScalettaBenchmark {
 
   test("simple addition") {
     runBenchmark("simple addition") {
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       val result = interpreter.run(emptyContextReader)
       result.intValue()
     }

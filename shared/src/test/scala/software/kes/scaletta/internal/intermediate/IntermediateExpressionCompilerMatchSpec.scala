@@ -32,7 +32,7 @@ class IntermediateExpressionCompilerMatchSpec extends AnyFunSpec with Matchers {
       )
       val signature = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT)))
       val program = compiler.compile(UserFunctionSignature(signature, BasicTypes.Object, 0), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       interpreter.run(emptyContextReader).value[String]() shouldBe "matched"
     }
 
@@ -47,7 +47,7 @@ class IntermediateExpressionCompilerMatchSpec extends AnyFunSpec with Matchers {
       )
       val signature = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT)))
       val program = compiler.compile(UserFunctionSignature(signature, BasicTypes.Object, 0), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       interpreter.run(emptyContextReader).value[String]() shouldBe "second"
     }
 
@@ -60,7 +60,7 @@ class IntermediateExpressionCompilerMatchSpec extends AnyFunSpec with Matchers {
       )
       val signature = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT, CoreTypes.IntT)))
       val program = compiler.compile(UserFunctionSignature(signature, BasicTypes.Int, 0), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       interpreter.run(emptyContextReader).intValue() shouldBe 41
     }
 
@@ -79,7 +79,7 @@ class IntermediateExpressionCompilerMatchSpec extends AnyFunSpec with Matchers {
       )
       val signature = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.AnyRefT)))
       val program = compiler.compile(UserFunctionSignature(signature, BasicTypes.Int, 0), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       interpreter.run(emptyContextReader).intValue() shouldBe 30
     }
 
@@ -93,7 +93,7 @@ class IntermediateExpressionCompilerMatchSpec extends AnyFunSpec with Matchers {
       )
       val signature = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT, CoreTypes.IntT)))
       val program = compiler.compile(UserFunctionSignature(signature, BasicTypes.Object, 0), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       interpreter.run(emptyContextReader).value[String]() shouldBe "success"
     }
 
@@ -107,7 +107,7 @@ class IntermediateExpressionCompilerMatchSpec extends AnyFunSpec with Matchers {
       )
       val signature = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT, CoreTypes.IntT)))
       val program = compiler.compile(UserFunctionSignature(signature, BasicTypes.Int, 0), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       interpreter.run(emptyContextReader).intValue() shouldBe 41
     }
 
@@ -124,7 +124,7 @@ class IntermediateExpressionCompilerMatchSpec extends AnyFunSpec with Matchers {
       )
       val signature = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT)))
       val program = compiler.compile(UserFunctionSignature(signature, BasicTypes.Object, 0), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       interpreter.run(emptyContextReader).value[String]() shouldBe "int"
     }
 
@@ -147,7 +147,7 @@ class IntermediateExpressionCompilerMatchSpec extends AnyFunSpec with Matchers {
       )
       val signature = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.AnyRefT, CoreTypes.IntT)))
       val program = compiler.compile(UserFunctionSignature(signature, BasicTypes.Int, 0), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       interpreter.run(emptyContextReader).intValue() shouldBe 41
     }
 
@@ -161,7 +161,7 @@ class IntermediateExpressionCompilerMatchSpec extends AnyFunSpec with Matchers {
 
       val signature = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT, CoreTypes.IntT))) // x, temp
       val program = compiler.compile(UserFunctionSignature(signature, BasicTypes.Int, 1), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
       interpreter.run(emptyContextReader, vs => vs.unsafeWriteInt(0, 1)).intValue() shouldBe 10
       interpreter.run(emptyContextReader, vs => vs.unsafeWriteInt(0, 2)).intValue() shouldBe 20
@@ -177,7 +177,7 @@ class IntermediateExpressionCompilerMatchSpec extends AnyFunSpec with Matchers {
 
       val signature = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT, CoreTypes.IntT))) // x, temp
       val program = compiler.compile(UserFunctionSignature(signature, BasicTypes.Int, 1), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
       interpreter.run(emptyContextReader, vs => vs.unsafeWriteInt(0, 15)).intValue() shouldBe 1
       interpreter.run(emptyContextReader, vs => vs.unsafeWriteInt(0, 5)).intValue() shouldBe 0
@@ -191,7 +191,7 @@ class IntermediateExpressionCompilerMatchSpec extends AnyFunSpec with Matchers {
 
       val signature = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT, CoreTypes.IntT, CoreTypes.IntT))) // x, y, temp
       val program = compiler.compile(UserFunctionSignature(signature, BasicTypes.Int, 1), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
       interpreter.run(emptyContextReader, vs => vs.unsafeWriteInt(0, 40)).intValue() shouldBe 41
     }
@@ -209,7 +209,7 @@ class IntermediateExpressionCompilerMatchSpec extends AnyFunSpec with Matchers {
 
       val signature = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.AnyRefT, CoreTypes.AnyRefT))) // x, temp
       val program = compiler.compile(UserFunctionSignature(signature, BasicTypes.Int, 1), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
       interpreter.run(emptyContextReader, vs => vs.unsafeWriteObject(0, 42.asInstanceOf[AnyRef])).intValue() shouldBe 1
       interpreter.run(emptyContextReader, vs => vs.unsafeWriteObject(0, "hello")).intValue() shouldBe 2
@@ -228,7 +228,7 @@ class IntermediateExpressionCompilerMatchSpec extends AnyFunSpec with Matchers {
 
       val signature = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT, CoreTypes.IntT, CoreTypes.AnyRefT))) // x, y, temp
       val program = compiler.compile(UserFunctionSignature(signature, BasicTypes.Int, 2), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
       def test(x: Int, y: Int) = interpreter.run(emptyContextReader, vs => {
         vs.unsafeWriteInt(0, x)
@@ -256,7 +256,7 @@ class IntermediateExpressionCompilerMatchSpec extends AnyFunSpec with Matchers {
 
       val signature = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT, CoreTypes.IntT, CoreTypes.IntT, CoreTypes.AnyRefT, CoreTypes.IntT))) // x, y, z, temp, a
       val program = compiler.compile(UserFunctionSignature(signature, BasicTypes.Int, 3), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
       interpreter.run(emptyContextReader, vs => {
         vs.unsafeWriteInt(0, 1)
@@ -295,7 +295,7 @@ class IntermediateExpressionCompilerMatchSpec extends AnyFunSpec with Matchers {
       )
 
       val program = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Int, 0), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       interpreter.run(emptyContextReader).intValue() shouldBe 43
     }
   }

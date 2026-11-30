@@ -100,7 +100,7 @@ final class FormatSpec extends AnyFunSpec with Matchers {
 
     val program = builder.build()
     val factory = baseInterpreterFactory.withValueFormatterErrorHandler(errorHandler)
-    val interpreter = factory.create(program, nativeFunctions)
+    val interpreter = factory.create(program, nativeFunctions, scaletta.universe)
     val result = interpreter.run(emptyContextReader)
 
     result.value[String]()

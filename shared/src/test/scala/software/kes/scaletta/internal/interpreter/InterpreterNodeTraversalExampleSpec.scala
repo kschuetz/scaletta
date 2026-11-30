@@ -99,7 +99,7 @@ class InterpreterNodeTraversalExampleSpec extends AnyFunSuite with Matchers {
     assembler.emitReturn()
 
     val program = builder.build()
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     // Construct a list: Node(41, Node(43, Node(47, null)))
     val listStructure = Node(41, Node(43, Node(47, null.asInstanceOf[Node])))

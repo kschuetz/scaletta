@@ -27,7 +27,7 @@ final class CollectionWithFilterSpec extends AnyFunSpec with Matchers {
    */
   private def runExpression(expr: IntermediateExpression): Any = {
     val program = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Object, 0), expr)
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
     interpreter.run(emptyContextReader).value[Any]()
   }
 
@@ -232,7 +232,7 @@ final class CollectionWithFilterSpec extends AnyFunSpec with Matchers {
             ),
             expr
           )
-          val interpreter = interpreterFactory.create(program, nativeFunctions)
+          val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
           interpreter.run(emptyContextReader).value[Any]() shouldBe List(39, 57, 87)
         }
 
@@ -366,7 +366,7 @@ final class CollectionWithFilterSpec extends AnyFunSpec with Matchers {
             ),
             expr
           )
-          val interpreter = interpreterFactory.create(program, nativeFunctions)
+          val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
           interpreter.run(emptyContextReader).value[Any]() shouldBe List(61, 67, 61, 67)
         }
 
@@ -546,7 +546,7 @@ final class CollectionWithFilterSpec extends AnyFunSpec with Matchers {
             ),
             expr
           )
-          val interpreter = interpreterFactory.create(program, nativeFunctions)
+          val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
           interpreter.run(emptyContextReader).value[Any]() shouldBe Vector(39, 57, 87)
         }
 
@@ -680,7 +680,7 @@ final class CollectionWithFilterSpec extends AnyFunSpec with Matchers {
             ),
             expr
           )
-          val interpreter = interpreterFactory.create(program, nativeFunctions)
+          val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
           interpreter.run(emptyContextReader).value[Any]() shouldBe Vector(61, 67, 61, 67)
         }
 

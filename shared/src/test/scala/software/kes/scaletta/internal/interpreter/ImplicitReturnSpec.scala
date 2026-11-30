@@ -27,7 +27,7 @@ class ImplicitReturnSpec extends AnyFunSpec with Matchers {
       // No emitReturn() here
 
       val program = builder.build()
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       val result = interpreter.run(emptyContextReader)
 
       result.intValue() shouldBe 47
@@ -48,7 +48,7 @@ class ImplicitReturnSpec extends AnyFunSpec with Matchers {
       // No emitReturn() here
 
       val program = builder.build()
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       val result = interpreter.run(emptyContextReader)
 
       result.intValue() shouldBe 43 // 31 + 12
@@ -67,7 +67,7 @@ class ImplicitReturnSpec extends AnyFunSpec with Matchers {
       localAssembler.emitReturn() // Explicit return
 
       val program = builder.build()
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       val result = interpreter.run(emptyContextReader)
 
       result.intValue() shouldBe 12

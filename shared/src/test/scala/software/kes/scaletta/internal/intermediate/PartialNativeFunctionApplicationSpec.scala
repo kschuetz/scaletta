@@ -35,7 +35,7 @@ class PartialNativeFunctionApplicationSpec extends AnyFunSpec with Matchers {
 
       val signature = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT, CoreTypes.AnyRefT)))
       val program = compiler.compile(UserFunctionSignature(signature, BasicTypes.Int, 0), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       interpreter.run(emptyContextReader).intValue() shouldBe 41
     }
 
@@ -50,7 +50,7 @@ class PartialNativeFunctionApplicationSpec extends AnyFunSpec with Matchers {
 
       val signature = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.AnyRefT)))
       val program = compiler.compile(UserFunctionSignature(signature, BasicTypes.Int, 0), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       interpreter.run(emptyContextReader).intValue() shouldBe 41
     }
 
@@ -59,7 +59,7 @@ class PartialNativeFunctionApplicationSpec extends AnyFunSpec with Matchers {
       val expr = PartialNativeFunctionApplication(addId, Vector(None, None))
       val signature = UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Object, 0)
       val program = compiler.compile(signature, expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       val closure = interpreter.run(emptyContextReader).value[AnyRef]()
       closure shouldNot be(null)
     }
@@ -76,7 +76,7 @@ class PartialNativeFunctionApplicationSpec extends AnyFunSpec with Matchers {
 
       val signature = UserFunctionSignature(VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT))), BasicTypes.Int, 0)
       val program = compiler.compile(signature, expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       interpreter.run(emptyContextReader).intValue() shouldBe 41
     }
 
@@ -90,7 +90,7 @@ class PartialNativeFunctionApplicationSpec extends AnyFunSpec with Matchers {
 
       val signature = UserFunctionSignature(VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT, CoreTypes.IntT))), BasicTypes.Int, 0)
       val program = compiler.compile(signature, expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       interpreter.run(emptyContextReader).intValue() shouldBe 41
     }
 
@@ -104,7 +104,7 @@ class PartialNativeFunctionApplicationSpec extends AnyFunSpec with Matchers {
 
       val signature = UserFunctionSignature(VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT))), BasicTypes.Int, 0)
       val program = compiler.compile(signature, expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       interpreter.run(emptyContextReader).intValue() shouldBe 41
     }
   }

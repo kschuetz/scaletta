@@ -57,7 +57,7 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
     )
 
     val program = compiler.compile(factorialSignature, factorialBody)
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     val testCases = Seq(
       -1 -> 1,
@@ -128,7 +128,7 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
     )
 
     val program = compiler.compile(signature, body)
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     // Test case 1: basePrice = 50.0, countryCode = 1, customerStatus = 1
     // taxRate = 0.05
@@ -182,7 +182,7 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
     )
 
     val program = compiler.compile(signature, body)
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     val result = interpreter.run(emptyContextReader, vs => vs.unsafeWriteInt(0, 10))
     // a = 11, b = 22
@@ -210,7 +210,7 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
     )
 
     val program = compiler.compile(signature, body)
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     val testCases = Seq(
       // (isVip, totalSpent, hasCoupon) -> expected
@@ -291,7 +291,7 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
     )
 
     val program = compiler.compile(signature, body)
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     val result = interpreter.run(emptyContextReader, vs => vs.unsafeWriteInt(0, 1))
     result.intValue() shouldBe 53
@@ -327,7 +327,7 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
     )
 
     val program = compiler.compile(signature, body)
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     val input = List(1, 2, 3)
     val result = interpreter.run(emptyContextReader, vs => vs.unsafeWriteObject(0, input))
@@ -368,7 +368,7 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
     )
 
     val program = compiler.compile(signature, body)
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     val input = List(5, 11, 15, 2)
     val result = interpreter.run(emptyContextReader, vs => vs.unsafeWriteObject(0, input))
@@ -459,7 +459,7 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
     )
 
     val program = compiler.compile(signature, body)
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     val testCases = Seq(
       (10, 5) -> 1, // (10, 5) if 10 > 5 -> 1

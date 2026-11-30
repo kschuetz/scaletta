@@ -26,7 +26,7 @@ final class DataTypesSpec extends AnyFunSpec with Matchers {
    */
   private def runExpression(expr: IntermediateExpression): Any = {
     val program = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Object, 0), expr)
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
     interpreter.run(emptyContextReader).value[Any]()
   }
 
@@ -134,7 +134,7 @@ final class DataTypesSpec extends AnyFunSpec with Matchers {
             UserFunctionSignature(VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT))), BasicTypes.Object, 0),
             expr
           )
-          val interpreter = interpreterFactory.create(program, nativeFunctions)
+          val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
           interpreter.run(emptyContextReader).value[Any]() shouldBe Some(21)
         }
       }
@@ -209,7 +209,7 @@ final class DataTypesSpec extends AnyFunSpec with Matchers {
             UserFunctionSignature(VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT))), BasicTypes.Object, 0),
             expr
           )
-          val interpreter = interpreterFactory.create(program, nativeFunctions)
+          val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
           interpreter.run(emptyContextReader).value[Any]() shouldBe Some(61)
         }
       }
@@ -266,7 +266,7 @@ final class DataTypesSpec extends AnyFunSpec with Matchers {
             UserFunctionSignature(VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT))), BasicTypes.Object, 0),
             expr
           )
-          val interpreter = interpreterFactory.create(program, nativeFunctions)
+          val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
           interpreter.run(emptyContextReader).value[Any]() shouldBe Some(43)
         }
       }

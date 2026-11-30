@@ -62,7 +62,7 @@ class RuntimeClosureSpec extends AnyFunSuite with Matchers {
     mainAssembler.emitReturn()
 
     val program = builder.build()
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
     val result = interpreter.run(emptyContextReader)
     result.intValue() shouldBe 60 // 47 + 13
   }
@@ -97,7 +97,7 @@ class RuntimeClosureSpec extends AnyFunSuite with Matchers {
     mainAssembler.emitReturn()
 
     val program = builder.build()
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
     val result = interpreter.run(emptyContextReader)
     result.value[AnyRef]() shouldBe testString
   }

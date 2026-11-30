@@ -71,7 +71,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     assembler.emitReturn()
 
     val program = builder.build()
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     // Test cases
     val testCases = Seq(
@@ -148,7 +148,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     assembler.emitReturn()
 
     val program = builder.build()
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     // Test Case: sqrt(25.0)
     val result1 = interpreter.run(emptyContextReader, Initializer { vs =>
@@ -195,7 +195,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     assembler.emitReturn()
 
     val program = builder.build()
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     // Test Case: x = 0 should return false and NOT throw ArithmeticException
     val result = interpreter.run(emptyContextReader, Initializer(_.unsafeWriteInt(xVar, 0)))
@@ -240,7 +240,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     assembler.emitReturn()
 
     val program = builder.build()
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     // Case 1: x = 0 should return true and NOT throw ArithmeticException
     val result1 = interpreter.run(emptyContextReader, Initializer(_.unsafeWriteInt(xVar, 0)))
@@ -319,7 +319,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     assembler.emitReturn()
 
     val program = builder.build()
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     // Test cases (n -> fib(n))
     val testCases = Seq(
@@ -425,7 +425,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     powerAssembler.emitReturn()
 
     val program = builder.build()
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     // Test cases: (base, exp) -> result
     val testCases = Seq(
@@ -489,7 +489,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     gcdAssembler.tailCallLocal(gcdFuncIdx)
 
     val program = builder.build()
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     // Test Cases: (a, b) -> result
     val testCases = Seq(
@@ -554,7 +554,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     assembler.emitReturn()
 
     val program = builder.build()
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     // Test Case: x^2 - 5x + 6 = 0 -> roots are 2 and 3. Positive root from formula is 3.
     // a=1, b=-5, c=6
@@ -628,7 +628,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     ackAssembler.tailCallLocal(ackFuncIdx)
 
     val program = builder.build()
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     // Test Cases: (m, n) -> result
     val testCases = Seq(
@@ -750,7 +750,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
 
     // 3. Execution & Verification
     val program = builder.build()
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     val inputPrincipal = 1000000L // 1,000,000 cents
     val inputRate = 1.05 // 5% growth
@@ -831,7 +831,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     isOddAssembler.tailCallLocal(1) // Tail call isEven
 
     val program = builder.build()
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     val testCases = Seq(
       0 -> true,
@@ -896,7 +896,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     assembler.emitReturn()
 
     val program = builder.build()
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     // 4. Verification:
     // Store known prime values at the boundaries
@@ -937,7 +937,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     assembler.emitReturn()
 
     val program = builder.build()
-    val interpreter = interpreterFactory.create(program, nativeFunctions)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     val a = 43
     val b = 41

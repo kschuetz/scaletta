@@ -44,7 +44,7 @@ class TailCallOptimizationSpec extends AnyFunSpec with Matchers {
       )
 
       val program = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Int, 0), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
       val result = interpreter.run(emptyContextReader)
       result.intValue() shouldBe (1000 * 1001 / 2)
@@ -73,7 +73,7 @@ class TailCallOptimizationSpec extends AnyFunSpec with Matchers {
       )
 
       val program = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Int, 0), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       interpreter.run(emptyContextReader).intValue() shouldBe 120
     }
 
@@ -97,7 +97,7 @@ class TailCallOptimizationSpec extends AnyFunSpec with Matchers {
       )
 
       val program = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Int, 0), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       interpreter.run(emptyContextReader).intValue() shouldBe 41
     }
 
@@ -124,7 +124,7 @@ class TailCallOptimizationSpec extends AnyFunSpec with Matchers {
       )
 
       val program = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Int, 0), expr)
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       interpreter.run(emptyContextReader).intValue() shouldBe 43
     }
   }

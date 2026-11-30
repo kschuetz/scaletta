@@ -37,7 +37,7 @@ class LazyEvalSpec extends AnyFunSpec with Matchers {
       eval.emitReturn()
 
       val program = builder.build()
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
       interpreter.initialize(emptyContextReader)
 
@@ -86,7 +86,7 @@ class LazyEvalSpec extends AnyFunSpec with Matchers {
       evalString.emitReturn()
 
       val program = builder.build()
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       val result = interpreter.run(emptyContextReader)
 
       result.value[String]() shouldBe "Hello"
@@ -125,7 +125,7 @@ class LazyEvalSpec extends AnyFunSpec with Matchers {
       evalY.emitReturn()
 
       val program = builder.build()
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       val result = interpreter.run(emptyContextReader)
 
       result.intValue() shouldBe 42
@@ -157,7 +157,7 @@ class LazyEvalSpec extends AnyFunSpec with Matchers {
       evalX.emitReturn()
 
       val program = builder.build()
-      val interpreter = interpreterFactory.create(program, nativeFunctions)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
       val exception = intercept[RuntimeException] {
         interpreter.run(emptyContextReader)
