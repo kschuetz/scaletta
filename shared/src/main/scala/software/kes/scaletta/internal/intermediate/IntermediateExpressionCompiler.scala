@@ -71,6 +71,8 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
           segments.foreach(scan(_, depth))
         case IntermediateExpression.Format(expression, _) =>
           scan(expression, depth)
+        case IntermediateExpression.CustomInterpolate(_, _, segments) =>
+          segments.foreach(seg => scan(seg.expression, depth))
         case IntermediateExpression.Convert(value, _) =>
           scan(value, depth)
         case IntermediateExpression.Tuple(elements) =>
@@ -297,6 +299,16 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
           assembler.pushImmediateObject(format)
           emit(expression, env, signature, assembler, onStack = None)
           assembler.format()
+
+        case IntermediateExpression.CustomInterpolate(interpolator, leading, segments) =>
+          onStack.foreach(_ => assembler.pop())
+          assembler.pushImmediateObject(leading)
+          segments.foreach { seg =>
+            emit(seg.expression, env, signature, assembler, onStack = None)
+            assembler.box()
+            assembler.pushImmediateObject(seg.trailing)
+          }
+          assembler.callInterpolator(interpolator, segments.length)
 
         case IntermediateExpression.Convert(value, targetType) =>
           emit(value, env, signature, assembler, onStack)

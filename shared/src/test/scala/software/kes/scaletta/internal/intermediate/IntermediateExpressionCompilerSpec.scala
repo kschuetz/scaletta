@@ -465,5 +465,120 @@ class IntermediateExpressionCompilerSpec extends AnyFunSpec with Matchers {
       val result = interpreter.run(emptyContextReader).value[String]()
       result shouldBe "0047"
     }
+
+    describe("CustomInterpolate") {
+      val interp0 = CustomInterpolator(
+        CoreTypes.StringT,
+        FunctionImpl.objectResult { args =>
+          val leading = args.read(0).asInstanceOf[String]
+          s"interp0:$leading"
+        }
+      )
+
+      val interp1Int = CustomInterpolator(
+        CoreTypes.IntT,
+        FunctionImpl.intResult { args =>
+          val leading = args.read(0).asInstanceOf[String]
+          val splice1 = args.read(1).asInstanceOf[Int]
+          val trailing1 = args.read(2).asInstanceOf[String]
+          leading.length + splice1 + trailing1.length
+        }
+      )
+
+      val interpMulti = CustomInterpolator(
+        CoreTypes.StringT,
+        FunctionImpl.objectResult { args =>
+          val leading = args.read(0).asInstanceOf[String]
+          val splice1 = args.read(1).asInstanceOf[Int]
+          val trailing1 = args.read(2).asInstanceOf[String]
+          val splice2 = args.read(3).asInstanceOf[Boolean]
+          val trailing2 = args.read(4).asInstanceOf[String]
+          s"$leading($splice1)$trailing1($splice2)$trailing2"
+        }
+      )
+
+      val customModule: ScalettaModule[Unit] =
+        ScalettaModule.interpolatorsOnly { registry =>
+          registry.registerInterpolator(Name("interp0"), interp0)
+          registry.registerInterpolator(Name("interp1Int"), interp1Int)
+          registry.registerInterpolator(Name("interpMulti"), interpMulti)
+        }
+
+      val customScaletta = Scaletta.builder
+        .addModule(customModule)
+        .build
+        .asInstanceOf[ScalettaFacade]
+
+      val customUniverse = customScaletta.universe
+      val customCompiler = customUniverse.compiler
+      val customNativeFunctions = customUniverse.methodUniverse.dispatchTable
+      val idInterp0 = customUniverse.getInterpolatorByName(Name("interp0")).get
+      val idInterp1Int = customUniverse.getInterpolatorByName(Name("interp1Int")).get
+      val idInterpMulti = customUniverse.getInterpolatorByName(Name("interpMulti")).get
+
+      it("should compile custom interpolator with 0 splices") {
+        val expr = CustomInterpolate(idInterp0, "hello", Vector.empty)
+        val program = customCompiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Object, 0), expr)
+        val interpreter = interpreterFactory.create(program, customNativeFunctions, customUniverse)
+        val result = interpreter.run(emptyContextReader).value[String]()
+        result shouldBe "interp0:hello"
+      }
+
+      it("should compile custom interpolator with 1 splice and primitive boxing") {
+        val expr = CustomInterpolate(
+          idInterp1Int,
+          "abc",
+          Vector(InterpolatorSegment(int(43), "de"))
+        )
+        val program = customCompiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Int, 0), expr)
+        val interpreter = interpreterFactory.create(program, customNativeFunctions, customUniverse)
+        val result = interpreter.run(emptyContextReader).intValue()
+        result shouldBe 48
+      }
+
+      it("should compile custom interpolator with multiple splices and mixed types") {
+        val expr = CustomInterpolate(
+          idInterpMulti,
+          "pre-",
+          Vector(
+            InterpolatorSegment(int(17), "-mid-"),
+            InterpolatorSegment(boolean(true), "-post")
+          )
+        )
+        val program = customCompiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Object, 0), expr)
+        val interpreter = interpreterFactory.create(program, customNativeFunctions, customUniverse)
+        val result = interpreter.run(emptyContextReader).value[String]()
+        result shouldBe "pre-(17)-mid-(true)-post"
+      }
+
+      it("should compile custom interpolator inside local functions with captures") {
+        val fSignature = UserFunctionSignature(
+          VarSpaceSignature.of(FrameSignature.fromSeq(Seq(
+            CoreTypes.IntT
+          ))),
+          BasicTypes.Int,
+          0
+        )
+        val fBody = CustomInterpolate(
+          idInterp1Int,
+          "a",
+          Vector(InterpolatorSegment(Reference(0, 0), "b"))
+        )
+
+        val expr = WithBindings(
+          Vector(Binding.Val(int(31))),
+          WithBindings(
+            Vector(Binding.Def(fSignature, fBody)),
+            ClosureCall(FunctionValue(0, 0, fSignature, Vector(Reference(1, 0))), Vector.empty, BasicTypes.Int)
+          )
+        )
+
+        val signature = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT)))
+        val program = customCompiler.compile(UserFunctionSignature(signature, BasicTypes.Int, 0), expr)
+        val interpreter = interpreterFactory.create(program, customNativeFunctions, customUniverse)
+        val result = interpreter.run(emptyContextReader).intValue()
+        result shouldBe 33
+      }
+    }
   }
 }

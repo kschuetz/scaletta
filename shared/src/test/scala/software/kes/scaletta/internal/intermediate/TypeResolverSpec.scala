@@ -16,9 +16,15 @@ class TypeResolverSpec extends AnyFunSpec with Matchers {
     (builder.result(), id1, id2)
   }
 
+  private val interpIdInt = InterpolatorId(1)
+  private val interpIdString = InterpolatorId(2)
   private val dummyInterpolatorLookup = new CustomInterpolatorLookup {
     def getCustomInterpolator(id: InterpolatorId): CustomInterpolator =
-      throw new NoSuchElementException(s"Unknown interpolator: $id")
+      id match {
+        case `interpIdInt` => CustomInterpolator(CoreTypes.IntT, FunctionImpl.intResult(_ => 0))
+        case `interpIdString` => CustomInterpolator(CoreTypes.StringT, FunctionImpl.objectResult(_ => "test"))
+        case _ => throw new NoSuchElementException(s"Unknown interpolator: $id")
+      }
   }
 
   private val typeResolver = TypeResolver.create(nativeTable, dummyInterpolatorLookup)
@@ -124,6 +130,22 @@ class TypeResolverSpec extends AnyFunSpec with Matchers {
       )
 
       typeResolver.resolveType(expr, emptyEnv, signature) shouldBe BasicTypes.Int
+    }
+
+    it("should resolve CustomInterpolate return type from lookup") {
+      val exprInt = IntermediateExpression.CustomInterpolate(
+        interpIdInt,
+        "pre",
+        Vector(InterpolatorSegment(IntermediateExpression.Value.int(41), "post"))
+      )
+      typeResolver.resolveType(exprInt, emptyEnv, emptySignature) shouldBe BasicTypes.Int
+
+      val exprString = IntermediateExpression.CustomInterpolate(
+        interpIdString,
+        "pre",
+        Vector.empty
+      )
+      typeResolver.resolveType(exprString, emptyEnv, emptySignature) shouldBe BasicTypes.Object
     }
   }
 }

@@ -79,6 +79,9 @@ final class TypeResolver private(nativeTable: NativeFunctionTable,
       case IntermediateExpression.Format(_, _) =>
         BasicTypes.Object
 
+      case IntermediateExpression.CustomInterpolate(interpolator, _, _) =>
+        BasicTypes.fromType(interpolatorLookup.getCustomInterpolator(interpolator).returnType)
+
       case IntermediateExpression.PartialNativeFunctionApplication(_, _) =>
         BasicTypes.Object
 
