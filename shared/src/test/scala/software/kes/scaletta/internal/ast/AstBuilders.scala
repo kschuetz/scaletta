@@ -3,6 +3,7 @@ package software.kes.scaletta.internal.ast
 import software.kes.scaletta.common.Interpolator
 import software.kes.scaletta.internal.ast.ParsedPhase.Declaration.Def
 import software.kes.scaletta.internal.ast.ParsedPhase._
+import software.kes.scaletta.internal.format.FormatSpecifier
 import software.kes.scaletta.util.functional.Id._
 
 import scala.language.implicitConversions
@@ -29,6 +30,26 @@ object AstBuilders {
 
   def sLit(leading: String, segments: (Expression[Id], String)*): Expression[Id] =
     interpolatedString(Interpolator.fromName("s"), leading, segments: _*)
+
+  def fLit(leading: String, segments: InterpolatorSegment[Id]*): Expression[Id] =
+    InterpolatedString[Id](Interpolator.fromName("f"), leading, segments.toVector)
+
+  def fLitSimple(leading: String, segments: (Expression[Id], String)*): Expression[Id] =
+    InterpolatedString[Id](Interpolator.fromName("f"), leading, segments.toVector.map {
+      case (e, s) => InterpolatorSegment[Id](e, s, None)
+    })
+
+  def fSeg(expression: Expression[Id], trailing: String, format: Option[FormatSpecifier]): InterpolatorSegment[Id] =
+    InterpolatorSegment[Id](expression, trailing, format)
+
+  def fSeg(expression: Expression[Id], trailing: String, format: FormatSpecifier): InterpolatorSegment[Id] =
+    InterpolatorSegment[Id](expression, trailing, Some(format))
+
+  def fSeg(expression: Expression[Id], format: FormatSpecifier): InterpolatorSegment[Id] =
+    InterpolatorSegment[Id](expression, "", Some(format))
+
+  def fSeg(expression: Expression[Id], trailing: String): InterpolatorSegment[Id] =
+    InterpolatorSegment[Id](expression, trailing, None)
 
   def errExpr(error: ParseError): Expression[Id] = Expression.Error[Id](error)
 

@@ -5,6 +5,8 @@ import org.scalatest.matchers.should.Matchers
 import org.scalatest.prop.TableDrivenPropertyChecks
 import software.kes.scaletta.common.Interpolator
 import software.kes.scaletta.internal.ast.AstBuilders._
+import software.kes.scaletta.internal.format.FormatSpecifier._
+import software.kes.scaletta.internal.format.FormatSpecifierError
 import software.kes.scaletta.internal.scanner.Token
 import software.kes.scaletta.testsupport.ParseErrorMatchers._
 import software.kes.scaletta.testsupport.{ParserTestOps, ParserTestSupport}
@@ -107,6 +109,93 @@ final class StringInterpolationParserSpec extends AnyFunSpec with Matchers with 
       }
     }
 
+    describe("Format Specifiers in f Interpolator") {
+
+      it("should parse decimal integral format specifier (%d)") {
+        "f\"$x%d\"" shouldParseTo fLit("", fSeg(ref("x"), DecimalIntegral(Alignment.Unspecified, SignFormat.Default, false)))
+      }
+
+      it("should parse format specifiers with width, flags, and trailing literal") {
+        "f\"value: $x%+10d rest\"" shouldParseTo fLit(
+          "value: ",
+          fSeg(ref("x"), " rest", DecimalIntegral(Alignment.Right(10), SignFormat.AlwaysSign, false))
+        )
+      }
+
+      it("should parse floating point format specifier with precision and width (%10.2f)") {
+        "f\"balance: $$${balance}%-10.2f EUR\"" shouldParseTo fLit(
+          "balance: $",
+          fSeg(ref("balance"), " EUR", FloatingPoint(FloatConversion.DecimalFloat, Alignment.Left(10), SignFormat.Default, false, false, Some(2)))
+        )
+      }
+
+      it("should parse string and general conversions (%s, %b, %h)") {
+        "f\"user: $name%s, active: $active%B, code: $code%8h\"" shouldParseTo fLit(
+          "user: ",
+          fSeg(ref("name"), ", active: ", General(GeneralConversion.StringConversion(false))),
+          fSeg(ref("active"), ", code: ", General(GeneralConversion.BooleanConversion(true))),
+          fSeg(ref("code"), "", General(GeneralConversion.HashCodeConversion(false), Some(8)))
+        )
+      }
+
+      it("should parse character conversions (%c, %C)") {
+        "f\"char: $ch%-3c\"" shouldParseTo fLit(
+          "char: ",
+          fSeg(ref("ch"), "", Character(false, Some(3), Justification.Left))
+        )
+      }
+
+      it("should parse date/time conversions (%tY, %TB)") {
+        "f\"date: $dt%tY\"" shouldParseTo fLit(
+          "date: ",
+          fSeg(ref("dt"), "", DateTime(DateTimeSuffix.Year4Digit, false))
+        )
+      }
+
+      it("should parse octal and hex conversions (%o, %#X)") {
+        "f\"oct: $a%o, hex: $b%#X\"" shouldParseTo fLit(
+          "oct: ",
+          fSeg(ref("a"), ", hex: ", OctalIntegral(Alignment.Unspecified, false)),
+          fSeg(ref("b"), "", HexIntegral(true, Alignment.Unspecified, true))
+        )
+      }
+
+      it("should unescape %% and %n in f interpolator strings") {
+        val expectedNewline = System.lineSeparator()
+        "f\"rate: 100%% %n next: $x%d\"" shouldParseTo fLit(
+          s"rate: 100% $expectedNewline next: ",
+          fSeg(ref("x"), DecimalIntegral(Alignment.Unspecified, SignFormat.Default, false))
+        )
+      }
+
+      it("should parse f interpolators with variable without format specifier") {
+        "f\"$x and $y%d\"" shouldParseTo fLit(
+          "",
+          fSeg(ref("x"), " and "),
+          fSeg(ref("y"), DecimalIntegral(Alignment.Unspecified, SignFormat.Default, false))
+        )
+      }
+    }
+
+    describe("Invariance for Non-f Interpolators") {
+
+      it("should not parse format specifiers in s interpolators") {
+        "s\"value: $x%d rest\"" shouldParseTo sLit("value: ", (ref("x"), "%d rest"))
+      }
+
+      it("should not unescape %% or %n in s interpolators") {
+        "s\"percent: 100%% %n $x%s\"" shouldParseTo sLit("percent: 100%% %n ", (ref("x"), "%s"))
+      }
+
+      it("should not parse format specifiers in raw interpolators") {
+        "raw\"$x%d %% %n\"" shouldParseTo interpolatedString(Interpolator.Raw, "", (ref("x"), "%d %% %n"))
+      }
+
+      it("should not parse format specifiers in custom interpolators") {
+        "custom\"$x%d %% %n\"" shouldParseTo interpolatedString(Interpolator.Custom("custom"), "", (ref("x"), "%d %% %n"))
+      }
+    }
+
     describe("Error Recovery and Diagnostic Handling") {
 
       it("should handle empty escape block (${})") {
@@ -154,6 +243,62 @@ final class StringInterpolationParserSpec extends AnyFunSpec with Matchers with 
         "custom\"unclosed ${x}" shouldRecoverWith (
           ParseError.UnclosedDelimiter(Token.BeginInterpolatedString(Interpolator.Custom("custom")), Token.EndInterpolatedString).spanning(0, 20)
           ) producing interpolatedString(Interpolator.Custom("custom"), "unclosed ", (ref("x"), ""))
+      }
+
+      it("should handle lone percent in f interpolator leading part") {
+        "f\"hello %\"" shouldRecoverWith (
+          ParseError.InvalidFormatSpecifier(FormatSpecifierError.LonePercent).spanning(8, 8)
+          ) producing fLitSimple("hello %")
+      }
+
+      it("should handle invalid escape in f interpolator leading part") {
+        "f\"hello %q world\"" shouldRecoverWith (
+          ParseError.InvalidFormatSpecifier(FormatSpecifierError.InvalidEscape('q')).spanning(8, 9)
+          ) producing fLitSimple("hello %q world")
+      }
+
+      it("should handle unknown conversion in f interpolator specifier") {
+        "f\"value: $x%z\"" shouldRecoverWith (
+          ParseError.InvalidFormatSpecifier(FormatSpecifierError.UnknownConversion('z')).spanning(11, 12)
+          ) producing fLitSimple("value: ", (ref("x"), "%z"))
+      }
+
+      it("should handle conflicting flags in f interpolator specifier") {
+        "f\"value: $x%-05d\"" shouldRecoverWith (
+          ParseError.InvalidFormatSpecifier(FormatSpecifierError.ConflictingFlags('-', '0')).spanning(11, 15)
+          ) producing fLitSimple("value: ", (ref("x"), "%-05d"))
+      }
+
+      it("should handle precision not permitted in f interpolator specifier") {
+        "f\"value: $x%.2d\"" shouldRecoverWith (
+          ParseError.InvalidFormatSpecifier(FormatSpecifierError.PrecisionNotPermitted('d')).spanning(11, 14)
+          ) producing fLitSimple("value: ", (ref("x"), "%.2d"))
+      }
+
+      it("should handle missing datetime suffix in f interpolator specifier") {
+        "f\"value: $x%t\"" shouldRecoverWith (
+          ParseError.InvalidFormatSpecifier(FormatSpecifierError.MissingDateTimeSuffix).spanning(11, 12)
+          ) producing fLitSimple("value: ", (ref("x"), "%t"))
+      }
+
+      it("should handle unknown datetime suffix in f interpolator specifier") {
+        "f\"value: $x%t?\"" shouldRecoverWith (
+          ParseError.InvalidFormatSpecifier(FormatSpecifierError.UnknownDateTimeSuffix('?')).spanning(11, 13)
+          ) producing fLitSimple("value: ", (ref("x"), "%t?"))
+      }
+
+      it("should handle missing conversion in f interpolator specifier") {
+        "f\"value: $x%\"" shouldRecoverWith (
+          ParseError.InvalidFormatSpecifier(FormatSpecifierError.MissingConversion).spanning(11, 11)
+          ) producing fLitSimple("value: ", (ref("x"), "%"))
+      }
+
+      it("should handle multiple invalid format specifiers across segments") {
+        "f\"first $a%z second $b%.2d third $c%\"" shouldRecoverWith(
+          ParseError.InvalidFormatSpecifier(FormatSpecifierError.UnknownConversion('z')).spanning(10, 11),
+          ParseError.InvalidFormatSpecifier(FormatSpecifierError.PrecisionNotPermitted('d')).spanning(22, 25),
+          ParseError.InvalidFormatSpecifier(FormatSpecifierError.MissingConversion).spanning(35, 35)
+        ) producing fLitSimple("first ", (ref("a"), "%z second "), (ref("b"), "%.2d third "), (ref("c"), "%"))
       }
     }
   }

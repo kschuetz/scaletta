@@ -5,6 +5,7 @@ import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
 import software.kes.scaletta.internal.ast.AstBuilders._
 import software.kes.scaletta.internal.ast.ParsedPhase.Literal
+import software.kes.scaletta.internal.format.FormatSpecifier
 import software.kes.scaletta.testsupport.{ParserTestOps, ParserTestSupport}
 
 class ParserComplexExampleSpec extends AnyFunSuite with Matchers {
@@ -461,6 +462,39 @@ class ParserComplexExampleSpec extends AnyFunSuite with Matchers {
             lambda(infix(ref("x"), "+", lit(1)), lambdaParam("x", tName("Int")))
           ),
           ""
+        )
+      )
+  }
+
+  // Complex f Interpolators with Format Specifiers
+  test(example) {
+    """f"Report for $name%s: balance = $$${account.balance}%10.2f EUR, rate = ${rate * 100}%+5.1f%% (%n)"""" shouldParseTo
+      fLit(
+        "Report for ",
+        fSeg(ref("name"), ": balance = $", FormatSpecifier.General(FormatSpecifier.GeneralConversion.StringConversion(false))),
+        fSeg(
+          select(ref("account"), "balance"),
+          " EUR, rate = ",
+          FormatSpecifier.FloatingPoint(
+            FormatSpecifier.FloatConversion.DecimalFloat,
+            FormatSpecifier.Alignment.Right(10),
+            FormatSpecifier.SignFormat.Default,
+            false,
+            false,
+            Some(2)
+          )
+        ),
+        fSeg(
+          infix(ref("rate"), "*", lit(100)),
+          s"% (${System.lineSeparator()})",
+          FormatSpecifier.FloatingPoint(
+            FormatSpecifier.FloatConversion.DecimalFloat,
+            FormatSpecifier.Alignment.Right(5),
+            FormatSpecifier.SignFormat.AlwaysSign,
+            false,
+            false,
+            Some(1)
+          )
         )
       )
   }

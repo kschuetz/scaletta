@@ -1,5 +1,6 @@
 package software.kes.scaletta.internal.parser
 
+import software.kes.scaletta.internal.format.FormatSpecifierError
 import software.kes.scaletta.internal.scanner.Token
 
 sealed trait ParseError
@@ -28,4 +29,6 @@ object ParseError {
   case object InvalidLambdaParameter extends ParseError
 
   case object LambdaParameterNeedsParentheses extends ParseError
+
+  case class InvalidFormatSpecifier(error: FormatSpecifierError) extends ParseError
 }

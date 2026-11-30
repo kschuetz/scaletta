@@ -3,6 +3,7 @@ package software.kes.scaletta.internal.parser
 import software.kes.scaletta.common.Interpolator
 import software.kes.scaletta.internal.ast.ParsedPhase._
 import software.kes.scaletta.internal.ast._
+import software.kes.scaletta.internal.format.{FormatSpecifier, FormatSpecifierParser}
 import software.kes.scaletta.internal.reporting.{CharIndex, Pos}
 import software.kes.scaletta.internal.scanner.{ScanError, Scanner, Token}
 
@@ -194,11 +195,46 @@ final class Parser private() {
     }
 
     private def parseInterpolatedString(token: Pos[Token], interpolator: Interpolator): ExprResult[Pos] = {
+      val isF = interpolator == Interpolator.F
+
       val initial = scanner.peek(1).value match {
         case Token.InterpolatedPart(text) =>
-          scanner.get()
-          text
+          val partPos = scanner.get()
+          if (isF) {
+            FormatSpecifierParser.parse(text, followsVariable = false) match {
+              case FormatSpecifierParser.Result.Success(_, suffix) =>
+                suffix.value
+              case FormatSpecifierParser.Result.Failure(err) =>
+                reportError(Pos(ParseError.InvalidFormatSpecifier(err.value), CharIndex(partPos.begin.value + err.begin.value), CharIndex(partPos.begin.value + err.end.value)))
+                text
+            }
+          } else {
+            text
+          }
         case _ => ""
+      }
+
+      def parseTrailing(): (String, Option[FormatSpecifier]) = {
+        scanner.peek(1).value match {
+          case Token.InterpolatedPart(text) =>
+            val partPos = scanner.get()
+            if (isF) {
+              FormatSpecifierParser.parse(text, followsVariable = true) match {
+                case FormatSpecifierParser.Result.Success(specOpt, suffix) =>
+                  val format = specOpt match {
+                    case Some(s) => Some(s.value)
+                    case None => None
+                  }
+                  (suffix.value, format)
+                case FormatSpecifierParser.Result.Failure(err) =>
+                  reportError(Pos(ParseError.InvalidFormatSpecifier(err.value), CharIndex(partPos.begin.value + err.begin.value), CharIndex(partPos.begin.value + err.end.value)))
+                  (text, None)
+              }
+            } else {
+              (text, None)
+            }
+          case _ => ("", None)
+        }
       }
 
       var unclosedEscape = false
@@ -258,36 +294,21 @@ final class Parser private() {
                   syntheticExpression(error, beginEscape.begin, endEscapePos)
               }
             }
-            val trailing = scanner.peek(1).value match {
-              case Token.InterpolatedPart(text) =>
-                scanner.get()
-                text
-              case _ => ""
-            }
-            go(acc :+ InterpolatorSegment(expr, trailing, None))
+            val (trailing, format) = parseTrailing()
+            go(acc :+ InterpolatorSegment(expr, trailing, format))
           case idToken: Token.Identifier =>
             val idPos = scanner.get()
             val identPos = idPos.as(Identifier(idToken.name))
             val exprPos: Pos[Expression[Pos]] = idPos.as[Expression[Pos]](Reference(identPos))
-            val trailing = scanner.peek(1).value match {
-              case Token.InterpolatedPart(text) =>
-                scanner.get()
-                text
-              case _ => ""
-            }
-            go(acc :+ InterpolatorSegment(exprPos, trailing, None))
+            val (trailing, format) = parseTrailing()
+            go(acc :+ InterpolatorSegment(exprPos, trailing, format))
           case _ =>
             val unexpected = scanner.get()
             val error = ParseError.UnexpectedToken(unexpected.value)
             reportError(Pos(error, unexpected.begin, unexpected.end))
             val expr = syntheticExpression(error, unexpected.begin, unexpected.end)
-            val trailing = scanner.peek(1).value match {
-              case Token.InterpolatedPart(text) =>
-                scanner.get()
-                text
-              case _ => ""
-            }
-            go(acc :+ InterpolatorSegment(expr, trailing, None))
+            val (trailing, format) = parseTrailing()
+            go(acc :+ InterpolatorSegment(expr, trailing, format))
         }
       }
 
