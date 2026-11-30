@@ -1,6 +1,6 @@
 package software.kes.scaletta.internal.intermediate
 
-import software.kes.scaletta.api.NativeFunctionId
+import software.kes.scaletta.api.{InterpolatorId, NativeFunctionId}
 import software.kes.scaletta.common.BasicType
 import software.kes.scaletta.internal.format.FormatSpecifier
 import software.kes.scaletta.internal.runtime.UserFunctionSignature
@@ -50,6 +50,10 @@ object IntermediateExpression {
 
   case class Format(expression: IntermediateExpression,
                     format: FormatSpecifier) extends IntermediateExpression
+
+  case class CustomInterpolate(interpolator: InterpolatorId,
+                               initial: String,
+                               segments: Vector[InterpolatorSegment]) extends IntermediateExpression
 
   case class Convert(value: IntermediateExpression,
                      targetType: BasicType) extends IntermediateExpression
