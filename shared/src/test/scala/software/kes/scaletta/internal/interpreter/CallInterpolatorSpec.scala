@@ -67,7 +67,7 @@ final class CallInterpolatorSpec extends AnyFunSpec with Matchers {
       val assembler = builder.mainAssembler()
 
       assembler.pushImmediateObject("count = ")
-      assembler.pushImmediateInt(43)
+      assembler.pushImmediateObject(Int.box(43))
       assembler.pushImmediateObject(" items")
       assembler.callInterpolator(interpolatorId, spliceCount = 1)
       assembler.emitReturn()
@@ -103,9 +103,9 @@ final class CallInterpolatorSpec extends AnyFunSpec with Matchers {
       val assembler = builder.mainAssembler()
 
       assembler.pushImmediateObject("a") // len 1
-      assembler.pushImmediateInt(11)
+      assembler.pushImmediateObject(Int.box(11))
       assembler.pushImmediateObject("bb") // len 2
-      assembler.pushImmediateInt(31)
+      assembler.pushImmediateObject(Int.box(31))
       assembler.pushImmediateObject("ccc") // len 3
       assembler.callInterpolator(interpolatorId, spliceCount = 2)
       assembler.emitReturn()
@@ -141,7 +141,7 @@ final class CallInterpolatorSpec extends AnyFunSpec with Matchers {
       val assembler = builder.mainAssembler()
 
       assembler.pushImmediateObject("value=")
-      assembler.pushImmediateInt(41)
+      assembler.pushImmediateObject(Int.box(41))
       assembler.pushImmediateObject("!")
       assembler.callInterpolator(interpolatorId, spliceCount = 1)
       assembler.emitReturn()

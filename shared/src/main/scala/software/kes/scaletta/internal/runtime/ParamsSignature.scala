@@ -2,7 +2,7 @@ package software.kes.scaletta.internal.runtime
 
 import software.kes.scaletta.api.{Type, TypeId}
 import software.kes.scaletta.common.{BasicType, BasicTypes}
-import software.kes.scaletta.util.stack.ByteStack
+import software.kes.scaletta.internal.runtime.VarAddress.Encoded
 
 import scala.collection.immutable.ArraySeq
 
@@ -37,26 +37,10 @@ object ParamsSignature {
     new ConcreteParamsSignature(ArraySeq.unsafeWrapArray(out), ArraySeq.unsafeWrapArray(counts))
   }
 
-  def fromControlStack(control: ByteStack, count: Int): ParamsSignature = {
-    if (count == 0) empty
-    else {
-      val counts = new Array[Int](BasicTypes.MaxValue + 1)
-      val out = new Array[VarAddress.Encoded](count)
-      var k = 0
-      while (k < count) {
-        val t = control.unsafeRead(k)
-        val occCount = counts(t)
-        counts(t) += 1
-        val argIndex = count - 1 - k
-        out(argIndex) = VarAddress.encode(t, occCount)
-        k += 1
-      }
-      new ConcreteParamsSignature(ArraySeq.unsafeWrapArray(out), ArraySeq.unsafeWrapArray(counts))
-    }
-  }
+  def forCustomInterpolator(spliceCount: Int): ParamsSignature =
+    new CustomInterpolatorParamsSignature(2 * spliceCount.max(0) + 1)
 
   val empty: ParamsSignature = new ConcreteParamsSignature(ArraySeq.empty, ArraySeq.fill(BasicTypes.MaxValue + 1)(0))
-
 
   /**
    * This is intended for interaction with native functions. It used to create an ArgumentReader from
@@ -89,6 +73,32 @@ object ParamsSignature {
 
     override def toString: String =
       params.map(p => BasicTypes.friendlyName(VarAddress.decodeBasicType(p)))
+        .mkString("ParamsSignature(", ", ", ")")
+  }
+
+  private final class CustomInterpolatorParamsSignature(val paramCount: Int) extends ParamsSignature {
+    def param(index: Int): Encoded = VarAddress.encode(BasicTypes.Object, paramCount - 1 - index)
+
+    def basicTypeOf(index: Int): BasicType = BasicTypes.Object
+
+    def stackOffsetOf(index: Int): Int = paramCount - 1 - index
+
+    def typeCounts(basicType: BasicType): Int =
+      basicType match {
+        case BasicTypes.Object => paramCount
+        case _ => 0
+      }
+
+    override def equals(other: Any): Boolean = other match {
+      case that: CustomInterpolatorParamsSignature =>
+        paramCount == that.paramCount
+      case _ => false
+    }
+
+    override def hashCode(): Int = paramCount.hashCode()
+
+    override def toString: String =
+      (0 until paramCount).map(_ => BasicTypes.friendlyName(BasicTypes.Object))
         .mkString("ParamsSignature(", ", ", ")")
   }
 }

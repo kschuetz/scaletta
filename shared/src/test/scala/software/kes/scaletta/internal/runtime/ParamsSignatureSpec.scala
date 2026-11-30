@@ -4,7 +4,7 @@ import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
 import software.kes.scaletta.common.BasicTypes
 
-class ParamsSignatureSpec extends AnyFunSpec with Matchers {
+final class ParamsSignatureSpec extends AnyFunSpec with Matchers {
   describe("ParamsSignature") {
     it("should correctly map types to stack offsets in reverse order (LIFO)") {
       // (Int, String, Int, Double)
@@ -83,6 +83,29 @@ class ParamsSignatureSpec extends AnyFunSpec with Matchers {
       val encoded = sig.param(0)
       VarAddress.decodeBasicType(encoded) shouldBe BasicTypes.Int
       VarAddress.decodeStackOffset(encoded) shouldBe 0
+    }
+
+    it("should support custom interpolator signatures") {
+      val sig0 = ParamsSignature.forCustomInterpolator(0)
+      sig0.paramCount shouldBe 1
+      sig0.basicTypeOf(0) shouldBe BasicTypes.Object
+      sig0.stackOffsetOf(0) shouldBe 0
+      sig0.typeCounts(BasicTypes.Object) shouldBe 1
+      sig0.typeCounts(BasicTypes.Int) shouldBe 0
+
+      val sig2 = ParamsSignature.forCustomInterpolator(2)
+      sig2.paramCount shouldBe 5
+      for (i <- 0 until 5) {
+        sig2.basicTypeOf(i) shouldBe BasicTypes.Object
+        sig2.stackOffsetOf(i) shouldBe (4 - i)
+      }
+      sig2.typeCounts(BasicTypes.Object) shouldBe 5
+      sig2.typeCounts(BasicTypes.Int) shouldBe 0
+
+      val sig2Same = ParamsSignature.forCustomInterpolator(2)
+      sig2 shouldBe sig2Same
+      sig2.hashCode() shouldBe sig2Same.hashCode()
+      sig2 shouldNot be(sig0)
     }
   }
 }

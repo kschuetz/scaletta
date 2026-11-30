@@ -570,9 +570,8 @@ final class Interpreter private(private val program: Program,
         val interpolatorId = rawOpcode & 0xFFFFFF
         val spliceCount = currentFunction.fetch(instructionPointer)
         instructionPointer += 1
-        val totalArgs = (spliceCount << 1) + 1
         val customInterpolator = customInterpolatorLookup.getCustomInterpolator(InterpolatorId(interpolatorId))
-        val sig = ParamsSignature.fromControlStack(operandStack.control, totalArgs)
+        val sig = ParamsSignature.forCustomInterpolator(spliceCount)
         argumentReader.signature = sig
         customInterpolator.impl match {
           case FunctionImpl.ObjectResult(body) =>
