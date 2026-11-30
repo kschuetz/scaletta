@@ -2,7 +2,7 @@ package software.kes.scaletta.internal
 
 import software.kes.scaletta.api._
 import software.kes.scaletta.internal.builtins._
-import software.kes.scaletta.internal.intermediate.IntermediateExpressionCompiler
+import software.kes.scaletta.internal.intermediate.{IntermediateExpressionCompiler, TypeResolver}
 import software.kes.scaletta.internal.interpolators.{CustomInterpolatorLookup, InterpolatorNameLookup}
 import software.kes.scaletta.internal.symbols.{SignatureQuery, SignatureQueryParameter}
 import software.kes.scaletta.internal.types.TypeUniverse
@@ -28,8 +28,11 @@ final class Universe private(val typeUniverse: TypeUniverse,
   def getInterpolatorByName(name: Name): Option[InterpolatorId] =
     interpolatorNameLookup.getInterpolatorByName(name)
 
+  lazy val typeResolver: TypeResolver =
+    TypeResolver.create(methodUniverse.dispatchTable, customInterpolatorLookup)
+
   lazy val compiler: IntermediateExpressionCompiler =
-    new IntermediateExpressionCompiler(methodUniverse.dispatchTable)
+    new IntermediateExpressionCompiler(methodUniverse.dispatchTable, typeResolver)
 
   def getNativeFunctionDefinition(id: NativeFunctionId): Option[NativeFunctionDefinition] = {
     if (id.value >= 0 && id.value < methodUniverse.dispatchTable.size) {

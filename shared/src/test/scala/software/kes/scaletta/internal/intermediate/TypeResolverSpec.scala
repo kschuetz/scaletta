@@ -2,9 +2,10 @@ package software.kes.scaletta.internal.intermediate
 
 import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
-import software.kes.scaletta.api.FunctionImpl
+import software.kes.scaletta.api.{CustomInterpolator, FunctionImpl, InterpolatorId}
 import software.kes.scaletta.common.BasicTypes
 import software.kes.scaletta.internal.builtins.{NativeFunction, NativeFunctionTable}
+import software.kes.scaletta.internal.interpolators.CustomInterpolatorLookup
 import software.kes.scaletta.internal.runtime._
 
 class TypeResolverSpec extends AnyFunSpec with Matchers {
@@ -15,15 +16,22 @@ class TypeResolverSpec extends AnyFunSpec with Matchers {
     (builder.result(), id1, id2)
   }
 
+  private val dummyInterpolatorLookup = new CustomInterpolatorLookup {
+    def getCustomInterpolator(id: InterpolatorId): CustomInterpolator =
+      throw new NoSuchElementException(s"Unknown interpolator: $id")
+  }
+
+  private val typeResolver = TypeResolver.create(nativeTable, dummyInterpolatorLookup)
+
   private val emptySignature = UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Object, 0)
   private val emptyEnv = CompileEnv.empty
 
   describe("TypeResolver") {
     it("should resolve literal values") {
-      TypeResolver.resolveType(IntermediateExpression.Value.int(41), emptyEnv, emptySignature, nativeTable) shouldBe BasicTypes.Int
-      TypeResolver.resolveType(IntermediateExpression.Value.string("hello"), emptyEnv, emptySignature, nativeTable) shouldBe BasicTypes.Object
-      TypeResolver.resolveType(IntermediateExpression.Value.boolean(true), emptyEnv, emptySignature, nativeTable) shouldBe BasicTypes.Boolean
-      TypeResolver.resolveType(IntermediateExpression.Value.unit(), emptyEnv, emptySignature, nativeTable) shouldBe BasicTypes.Object
+      typeResolver.resolveType(IntermediateExpression.Value.int(41), emptyEnv, emptySignature) shouldBe BasicTypes.Int
+      typeResolver.resolveType(IntermediateExpression.Value.string("hello"), emptyEnv, emptySignature) shouldBe BasicTypes.Object
+      typeResolver.resolveType(IntermediateExpression.Value.boolean(true), emptyEnv, emptySignature) shouldBe BasicTypes.Boolean
+      typeResolver.resolveType(IntermediateExpression.Value.unit(), emptyEnv, emptySignature) shouldBe BasicTypes.Object
     }
 
     it("should resolve references to variables") {
@@ -34,18 +42,18 @@ class TypeResolverSpec extends AnyFunSpec with Matchers {
       )
       val env = CompileEnv(List(Vector(BindingInfo.Val(0), BindingInfo.Val(1))), 2)
 
-      TypeResolver.resolveType(IntermediateExpression.Reference(0, 0), env, signature, nativeTable) shouldBe BasicTypes.Int
-      TypeResolver.resolveType(IntermediateExpression.Reference(0, 1), env, signature, nativeTable) shouldBe BasicTypes.Object
+      typeResolver.resolveType(IntermediateExpression.Reference(0, 0), env, signature) shouldBe BasicTypes.Int
+      typeResolver.resolveType(IntermediateExpression.Reference(0, 1), env, signature) shouldBe BasicTypes.Object
     }
 
     it("should resolve native calls") {
-      TypeResolver.resolveType(IntermediateExpression.NativeCall(idInt, Vector.empty), emptyEnv, emptySignature, nativeTable) shouldBe BasicTypes.Int
-      TypeResolver.resolveType(IntermediateExpression.NativeCall(idBool, Vector.empty), emptyEnv, emptySignature, nativeTable) shouldBe BasicTypes.Boolean
+      typeResolver.resolveType(IntermediateExpression.NativeCall(idInt, Vector.empty), emptyEnv, emptySignature) shouldBe BasicTypes.Int
+      typeResolver.resolveType(IntermediateExpression.NativeCall(idBool, Vector.empty), emptyEnv, emptySignature) shouldBe BasicTypes.Boolean
     }
 
     it("should resolve logical expressions") {
       val expr = IntermediateExpression.And(IntermediateExpression.Value.boolean(true), IntermediateExpression.Value.boolean(false))
-      TypeResolver.resolveType(expr, emptyEnv, emptySignature, nativeTable) shouldBe BasicTypes.Boolean
+      typeResolver.resolveType(expr, emptyEnv, emptySignature) shouldBe BasicTypes.Boolean
     }
 
     it("should resolve conditional expressions") {
@@ -54,7 +62,7 @@ class TypeResolverSpec extends AnyFunSpec with Matchers {
         IntermediateExpression.Value.int(41),
         IntermediateExpression.Value.int(43)
       )
-      TypeResolver.resolveType(expr, emptyEnv, emptySignature, nativeTable) shouldBe BasicTypes.Int
+      typeResolver.resolveType(expr, emptyEnv, emptySignature) shouldBe BasicTypes.Int
     }
 
     it("should resolve WithBindings and local calls") {
@@ -67,7 +75,7 @@ class TypeResolverSpec extends AnyFunSpec with Matchers {
         IntermediateExpression.LocalCall(0, 1, Vector.empty)
       )
 
-      TypeResolver.resolveType(expr, emptyEnv, emptySignature, nativeTable) shouldBe BasicTypes.Float
+      typeResolver.resolveType(expr, emptyEnv, emptySignature) shouldBe BasicTypes.Float
     }
 
     it("should resolve WithBindings and references to bound values") {
@@ -85,12 +93,12 @@ class TypeResolverSpec extends AnyFunSpec with Matchers {
         0
       )
 
-      TypeResolver.resolveType(expr, emptyEnv, signature, nativeTable) shouldBe BasicTypes.Int
+      typeResolver.resolveType(expr, emptyEnv, signature) shouldBe BasicTypes.Int
     }
 
     it("should resolve StringConcat as Object") {
       val expr = IntermediateExpression.StringConcat(Vector(IntermediateExpression.Value.string("a"), IntermediateExpression.Value.int(1)))
-      TypeResolver.resolveType(expr, emptyEnv, emptySignature, nativeTable) shouldBe BasicTypes.Object
+      typeResolver.resolveType(expr, emptyEnv, emptySignature) shouldBe BasicTypes.Object
     }
 
     it("should resolve Format as Object") {
@@ -98,7 +106,7 @@ class TypeResolverSpec extends AnyFunSpec with Matchers {
         IntermediateExpression.Value.int(43),
         software.kes.scaletta.internal.format.FormatSpecifier.DecimalIntegral()
       )
-      TypeResolver.resolveType(expr, emptyEnv, emptySignature, nativeTable) shouldBe BasicTypes.Object
+      typeResolver.resolveType(expr, emptyEnv, emptySignature) shouldBe BasicTypes.Object
     }
 
     it("should resolve WithBindings with LazyVal") {
@@ -115,7 +123,7 @@ class TypeResolverSpec extends AnyFunSpec with Matchers {
         0
       )
 
-      TypeResolver.resolveType(expr, emptyEnv, signature, nativeTable) shouldBe BasicTypes.Int
+      typeResolver.resolveType(expr, emptyEnv, signature) shouldBe BasicTypes.Int
     }
   }
 }

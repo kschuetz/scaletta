@@ -2,13 +2,22 @@ package software.kes.scaletta.internal.intermediate
 
 import software.kes.scaletta.common.{BasicType, BasicTypes}
 import software.kes.scaletta.internal.builtins.NativeFunctionTable
+import software.kes.scaletta.internal.interpolators.CustomInterpolatorLookup
 import software.kes.scaletta.internal.runtime.UserFunctionSignature
 
 object TypeResolver {
+  def create(nativeTable: NativeFunctionTable,
+             interpolatorLookup: CustomInterpolatorLookup): TypeResolver = {
+    new TypeResolver(nativeTable, interpolatorLookup)
+  }
+}
+
+final class TypeResolver private(nativeTable: NativeFunctionTable,
+                                 interpolatorLookup: CustomInterpolatorLookup) {
+
   def resolveType(expression: IntermediateExpression,
                   env: CompileEnv,
-                  signature: UserFunctionSignature,
-                  nativeTable: NativeFunctionTable): BasicType = {
+                  signature: UserFunctionSignature): BasicType = {
     expression match {
       case v: IntermediateExpression.Value =>
         v match {
@@ -56,7 +65,7 @@ object TypeResolver {
 
       case IntermediateExpression.Conditional(_, thenBranch, _) =>
         // Assume both branches have the same type, as validated by TypeChecker earlier in the pipeline
-        resolveType(thenBranch, env, signature, nativeTable)
+        resolveType(thenBranch, env, signature)
 
       case IntermediateExpression.And(_, _) =>
         BasicTypes.Boolean
@@ -80,7 +89,7 @@ object TypeResolver {
         BasicTypes.Object
 
       case IntermediateExpression.Match(_, cases) =>
-        resolveType(cases.head.body, env, signature, nativeTable)
+        resolveType(cases.head.body, env, signature)
 
       case IntermediateExpression.WithBindings(bindings, body) =>
         var currentLayer = Vector.empty[BindingInfo]
@@ -95,7 +104,7 @@ object TypeResolver {
             val placeholder = BindingInfo.LazyVal(absoluteIndex, -1, BasicTypes.Object)
             val envForRhs = env.pushLayer(currentLayer :+ placeholder, newVarCountInBlock + 1)
               .pushLayer(Vector.empty, 0)
-            val underlyingType = resolveType(value, envForRhs, signature, nativeTable)
+            val underlyingType = resolveType(value, envForRhs, signature)
 
             currentLayer = currentLayer :+ BindingInfo.LazyVal(absoluteIndex, -1, underlyingType)
             newVarCountInBlock += 1
@@ -103,7 +112,7 @@ object TypeResolver {
             currentLayer = currentLayer :+ BindingInfo.Def(-1, fSignature.returnType)
         }
         val finalEnvForBlock = env.pushLayer(currentLayer, newVarCountInBlock)
-        resolveType(body, finalEnvForBlock, signature, nativeTable)
+        resolveType(body, finalEnvForBlock, signature)
     }
   }
 }

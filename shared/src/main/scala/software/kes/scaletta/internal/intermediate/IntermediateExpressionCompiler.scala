@@ -14,7 +14,8 @@ import scala.collection.mutable
 
 private final case class PreparedCaptures(capturePlan: CapturePlan, captureBindings: Vector[BindingInfo])
 
-final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTable) {
+final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTable,
+                                           typeResolver: TypeResolver) {
 
   def compile(mainSignature: UserFunctionSignature,
               expression: IntermediateExpression): Program = {
@@ -157,7 +158,7 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
             val useOnStack = if (index == 0) onStack else None
             emit(arg, env, signature, assembler, useOnStack)
             val targetType = nativeFunction.params.basicTypeOf(index)
-            if (TypeResolver.resolveType(arg, env, signature, nativeFunctionTable) != targetType) {
+            if (typeResolver.resolveType(arg, env, signature) != targetType) {
               assembler.convert(targetType)
             }
           }
@@ -299,7 +300,7 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
 
         case IntermediateExpression.Convert(value, targetType) =>
           emit(value, env, signature, assembler, onStack)
-          if (TypeResolver.resolveType(value, env, signature, nativeFunctionTable) != targetType) {
+          if (typeResolver.resolveType(value, env, signature) != targetType) {
             assembler.convert(targetType)
           }
 
@@ -355,7 +356,7 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
                 val placeholder = BindingInfo.LazyVal(absoluteIndex, -1, BasicTypes.Object)
                 val envForRhs = env.pushLayer(currentLayer :+ placeholder, newVarCountInBlock + 1)
                   .pushLayer(Vector.empty, 0)
-                val underlyingType = TypeResolver.resolveType(value, envForRhs, signature, nativeFunctionTable)
+                val underlyingType = typeResolver.resolveType(value, envForRhs, signature)
 
                 assembler.lazyInit(underlyingType, absoluteIndex)
 
@@ -469,7 +470,7 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
                 val placeholder = BindingInfo.LazyVal(absoluteIndex, -1, BasicTypes.Object)
                 val envForRhs = env.pushLayer(currentLayer :+ placeholder, newVarCountInBlock + 1)
                   .pushLayer(Vector.empty, 0)
-                val underlyingType = TypeResolver.resolveType(value, envForRhs, signature, nativeFunctionTable)
+                val underlyingType = typeResolver.resolveType(value, envForRhs, signature)
 
                 assembler.lazyInit(underlyingType, absoluteIndex)
 
@@ -507,7 +508,7 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
           emitTail(body, finalEnvForBlock, signature, assembler, currentOnStack)
 
         case IntermediateExpression.Convert(value, targetType) =>
-          if (TypeResolver.resolveType(value, env, signature, nativeFunctionTable) == targetType) {
+          if (typeResolver.resolveType(value, env, signature) == targetType) {
             emitTail(value, env, signature, assembler, onStack)
           } else {
             emit(expression, env, signature, assembler, onStack)
@@ -536,7 +537,7 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
                           onStack: Option[BindingInfo],
                           tail: Boolean): Unit = {
       val endLabel = assembler.label()
-      val scrutineeType = TypeResolver.resolveType(scrutinee, env, signature, nativeFunctionTable)
+      val scrutineeType = typeResolver.resolveType(scrutinee, env, signature)
       val scrutineeSlot = env.nextVarIndex
       val envWithTemp = env.copy(
         layers = (env.layers.head :+ BindingInfo.Val(scrutineeSlot)) :: env.layers.tail,

@@ -17,6 +17,7 @@ class IntermediateExpressionCompilerSpec extends AnyFunSpec with Matchers {
   private val stdLib = StandardLibraryLookup.create(scaletta.universe)
   private val nativeFunctions = scaletta.universe.methodUniverse.dispatchTable
   private val compiler = scaletta.universe.compiler
+  private val typeResolver = scaletta.universe.typeResolver
 
   import IntermediateExpression.Value._
   import IntermediateExpression._
@@ -295,7 +296,7 @@ class IntermediateExpressionCompilerSpec extends AnyFunSpec with Matchers {
     it("should resolve type of Lambda") {
       val sig = UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Int, 0)
       val expr = Lambda(sig, Vector.empty, int(41))
-      TypeResolver.resolveType(expr, CompileEnv.empty, sig, nativeFunctions) shouldBe BasicTypes.Object
+      typeResolver.resolveType(expr, CompileEnv.empty, sig) shouldBe BasicTypes.Object
     }
 
     it("should compile Lambda without captures") {
