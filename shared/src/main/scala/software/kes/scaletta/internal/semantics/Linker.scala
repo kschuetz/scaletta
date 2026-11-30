@@ -143,7 +143,8 @@ final class Linker private(methodResolver: MethodResolver,
         }
         val newSegments = segments.foldLeft(Vector.empty[LinkedPhase.InterpolatorSegment[Pos]]) {
           case (acc, seg) =>
-            acc :+ LinkedPhase.InterpolatorSegment(linkPosExpression(seg.expression, env, futureInBlock, disallowedSelfRefs), seg.trailing)
+            acc :+ LinkedPhase.InterpolatorSegment(linkPosExpression(seg.expression, env, futureInBlock, disallowedSelfRefs),
+              seg.trailing, seg.format)
         }
         LinkedPhase.InterpolatedString(linkedInterpolator, initial, newSegments)
 

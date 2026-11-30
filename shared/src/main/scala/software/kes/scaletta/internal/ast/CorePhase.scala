@@ -1,5 +1,6 @@
 package software.kes.scaletta.internal.ast
 
+import software.kes.scaletta.internal.format.FormatSpecifier
 import software.kes.scaletta.internal.parser.ParseError
 import software.kes.scaletta.util.functional.{Functor, FunctorK, ~>}
 
@@ -212,9 +213,10 @@ trait CorePhase {
   }
 
   case class InterpolatorSegment[F[_]](expression: F[Expression[F]],
-                                       trailing: String) {
+                                       trailing: String,
+                                       format: Option[FormatSpecifier]) {
     def mapK[G[_]](phi: F ~> G)(implicit F: Functor[F]): InterpolatorSegment[G] =
-      InterpolatorSegment(phi(F.map(expression)(_.mapK(phi))), trailing)
+      InterpolatorSegment(phi(F.map(expression)(_.mapK(phi))), trailing, format)
   }
 
   case class Match[F[_]](expression: F[Expression[F]],

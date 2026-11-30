@@ -23,7 +23,9 @@ object AstBuilders {
   def litUnit: Expression[Id] = Literal.unit()
 
   def interpolatedString(interpolator: Interpolator, leading: String, segments: (Expression[Id], String)*): Expression[Id] =
-    InterpolatedString[Id](interpolator, leading, segments.toVector.map { case (e, s) => InterpolatorSegment[Id](e, s) })
+    InterpolatedString[Id](interpolator, leading, segments.toVector.map {
+      case (e, s) => InterpolatorSegment[Id](e, s, None)
+    })
 
   def sLit(leading: String, segments: (Expression[Id], String)*): Expression[Id] =
     interpolatedString(Interpolator.fromName("s"), leading, segments: _*)

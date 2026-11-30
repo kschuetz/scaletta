@@ -188,12 +188,12 @@ final class TypedPhaseSpec extends AnyFunSpec with Matchers {
       val interp = TypedPhase.InterpolatedString[Pos](
         LinkedInterpolator.Raw,
         "prefix ",
-        Vector(TypedPhase.InterpolatorSegment(body, " suffix"))
+        Vector(TypedPhase.InterpolatorSegment(body, " suffix", None))
       )
       interp.mapK(posToAttr) shouldBe TypedPhase.InterpolatedString[Attributed](
         LinkedInterpolator.Raw,
         "prefix ",
-        Vector(TypedPhase.InterpolatorSegment(expectedBody, " suffix"))
+        Vector(TypedPhase.InterpolatorSegment(expectedBody, " suffix", None))
       )
     }
 

@@ -264,7 +264,7 @@ final class Parser private() {
                 text
               case _ => ""
             }
-            go(acc :+ InterpolatorSegment(expr, trailing))
+            go(acc :+ InterpolatorSegment(expr, trailing, None))
           case idToken: Token.Identifier =>
             val idPos = scanner.get()
             val identPos = idPos.as(Identifier(idToken.name))
@@ -275,7 +275,7 @@ final class Parser private() {
                 text
               case _ => ""
             }
-            go(acc :+ InterpolatorSegment(exprPos, trailing))
+            go(acc :+ InterpolatorSegment(exprPos, trailing, None))
           case _ =>
             val unexpected = scanner.get()
             val error = ParseError.UnexpectedToken(unexpected.value)
@@ -287,7 +287,7 @@ final class Parser private() {
                 text
               case _ => ""
             }
-            go(acc :+ InterpolatorSegment(expr, trailing))
+            go(acc :+ InterpolatorSegment(expr, trailing, None))
         }
       }
 

@@ -450,7 +450,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse, methodResolver: Meth
     val interpInit = InterpAcc(Vector.empty, s1)
     val interpRes = segments.foldLeft(interpInit) { case (acc, seg) =>
       val (attrExpr, nextSt) = checkPosExpression(seg.expression, env, acc.st)
-      InterpAcc(acc.attrSegments :+ TypedPhase.InterpolatorSegment(attrExpr, seg.trailing), nextSt)
+      InterpAcc(acc.attrSegments :+ TypedPhase.InterpolatorSegment(attrExpr, seg.trailing, seg.format), nextSt)
     }
     val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.InterpolatedString(interpolator, leading, interpRes.attrSegments),
       begin, end, interpolator.resultType)

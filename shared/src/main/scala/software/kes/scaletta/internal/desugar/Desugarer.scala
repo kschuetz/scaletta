@@ -101,7 +101,7 @@ final class Desugarer private() {
           initial,
           segments.foldLeft(Vector.empty[DesugaredPhase.InterpolatorSegment[Pos]]) {
             case (acc, seg) =>
-              acc :+ DesugaredPhase.InterpolatorSegment(desugarPosExpression(seg.expression), seg.trailing)
+              acc :+ DesugaredPhase.InterpolatorSegment(desugarPosExpression(seg.expression), seg.trailing, seg.format)
           }
         )
 
