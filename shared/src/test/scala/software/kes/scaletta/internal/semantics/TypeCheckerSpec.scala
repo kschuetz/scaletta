@@ -15,17 +15,6 @@ import software.kes.scaletta.internal.scanner.{IdentifierPolicy, Scanner}
 final class TypeCheckerSpec extends AnyFunSpec with Matchers {
   private val scaletta: ScalettaFacade = Scaletta.create().asInstanceOf[ScalettaFacade]
 
-  private def typeCheck(source: String): TypeCheckingResult = {
-    val reader = SourceReader.create(source.iterator, LineMapBuilder.create(LineMap.create()))
-    val scanner = Scanner.create(reader, IdentifierPolicy.Default)
-    val parsed = Parser.create().parse(scanner).value.getOrElse(fail(s"Failed to parse: $source"))
-    val desugared = Desugarer.create().desugar(parsed.value)
-    val linker = Linker.create(scaletta.universe, ImportScope.default)
-    val linked = linker.link(desugared)
-    val typeChecker = TypeChecker.create(scaletta.universe)
-    typeChecker.typeCheck(Pos(linked, parsed.begin, parsed.end))
-  }
-
   describe("TypeChecker") {
     describe("literals and references") {
       it("attributes literal primitives with their exact types") {
@@ -166,8 +155,7 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
     }
 
     describe("interpolated strings") {
-      // TODO: implement parsing for interpolated strings
-      ignore("attributes interpolated string as String type") {
+      it("attributes interpolated string as String type") {
         val res = typeCheck("s\"value is ${41}\"")
         res.hasErrors shouldBe false
         res.attributed.properType shouldBe CoreTypes.StringT
@@ -206,5 +194,16 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         res.errors.exists(_.value.isInstanceOf[SemanticError.UnreachableCase]) shouldBe true
       }
     }
+  }
+
+  private def typeCheck(source: String): TypeCheckingResult = {
+    val reader = SourceReader.create(source.iterator, LineMapBuilder.create(LineMap.create()))
+    val scanner = Scanner.create(reader, IdentifierPolicy.Default)
+    val parsed = Parser.create().parse(scanner).value.getOrElse(fail(s"Failed to parse: $source"))
+    val desugared = Desugarer.create().desugar(parsed.value)
+    val linker = Linker.create(scaletta.universe, ImportScope.default)
+    val linked = linker.link(desugared)
+    val typeChecker = TypeChecker.create(scaletta.universe)
+    typeChecker.typeCheck(Pos(linked, parsed.begin, parsed.end))
   }
 }

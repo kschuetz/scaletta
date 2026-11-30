@@ -452,7 +452,8 @@ final class TypeChecker private(typeUniverse: TypeUniverse, methodResolver: Meth
       val (attrExpr, nextSt) = checkPosExpression(seg.expression, env, acc.st)
       InterpAcc(acc.attrSegments :+ TypedPhase.InterpolatorSegment(attrExpr, seg.trailing), nextSt)
     }
-    val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.InterpolatedString(interpolator, leading, interpRes.attrSegments), begin, end, CoreTypes.StringT)
+    val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.InterpolatedString(interpolator, leading, interpRes.attrSegments),
+      begin, end, interpolator.resultType)
     (attr, interpRes.st)
   }
 
