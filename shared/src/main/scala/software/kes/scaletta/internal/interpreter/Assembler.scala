@@ -1,6 +1,6 @@
 package software.kes.scaletta.internal.interpreter
 
-import software.kes.scaletta.api.NativeFunctionId
+import software.kes.scaletta.api.{InterpolatorId, NativeFunctionId}
 import software.kes.scaletta.common.{BasicType, BasicTypes}
 import software.kes.scaletta.util.stack.IntStack
 
@@ -260,6 +260,11 @@ final class Assembler(val index: Int,
 
   def callNative(nativeFunctionId: NativeFunctionId): Unit =
     writer.writeAndAdvance(makeOpcode24(Opcodes.CallNative, nativeFunctionId.value))
+
+  def callInterpolator(interpolatorId: InterpolatorId, spliceCount: Int): Unit = {
+    writer.writeAndAdvance(makeOpcode24(Opcodes.CallInterpolator, interpolatorId.value))
+    writer.writeAndAdvance(spliceCount)
+  }
 
   def callLocal(userFunctionIndex: Int): Unit =
     writer.writeAndAdvance(makeOpcode24(Opcodes.CallLocal, userFunctionIndex))

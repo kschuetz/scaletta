@@ -35,4 +35,5 @@ object Opcodes {
   final val ApplyPredicate = 31
   final val Unapply = 32
   final val Format = 33
+  final val CallInterpolator = 34
 }

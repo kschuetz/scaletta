@@ -566,6 +566,99 @@ final class Interpreter private(private val program: Program,
         }
         operandStack.pushObject(result)
 
+      case Opcodes.CallInterpolator =>
+        val interpolatorId = rawOpcode & 0xFFFFFF
+        val spliceCount = currentFunction.fetch(instructionPointer)
+        instructionPointer += 1
+        val totalArgs = (spliceCount << 1) + 1
+        val customInterpolator = customInterpolatorLookup.getCustomInterpolator(InterpolatorId(interpolatorId))
+        val sig = ParamsSignature.fromControlStack(operandStack.control, totalArgs)
+        argumentReader.signature = sig
+        customInterpolator.impl match {
+          case FunctionImpl.ObjectResult(body) =>
+            val result = body(argumentReader)
+            operandStack.contract(sig)
+            operandStack.pushObject(result)
+          case FunctionImpl.BooleanResult(body) =>
+            val result = body(argumentReader)
+            operandStack.contract(sig)
+            operandStack.pushBoolean(result)
+          case FunctionImpl.IntResult(body) =>
+            val result = body(argumentReader)
+            operandStack.contract(sig)
+            operandStack.pushInt(result)
+          case FunctionImpl.LongResult(body) =>
+            val result = body(argumentReader)
+            operandStack.contract(sig)
+            operandStack.pushLong(result)
+          case FunctionImpl.ShortResult(body) =>
+            val result = body(argumentReader)
+            operandStack.contract(sig)
+            operandStack.pushShort(result)
+          case FunctionImpl.ByteResult(body) =>
+            val result = body(argumentReader)
+            operandStack.contract(sig)
+            operandStack.pushByte(result)
+          case FunctionImpl.CharResult(body) =>
+            val result = body(argumentReader)
+            operandStack.contract(sig)
+            operandStack.pushChar(result)
+          case FunctionImpl.DoubleResult(body) =>
+            val result = body(argumentReader)
+            operandStack.contract(sig)
+            operandStack.pushDouble(result)
+          case FunctionImpl.FloatResult(body) =>
+            val result = body(argumentReader)
+            operandStack.contract(sig)
+            operandStack.pushFloat(result)
+          case FunctionImpl.HigherOrder(body) =>
+            val step = body(argumentReader)
+            val id = InterpolatorId(interpolatorId)
+            operandStack.contract(sig)
+            runHigherOrder(step, BasicTypes.fromType(customInterpolator.returnType), userFunctionIndex, instructionPointer, id.toString)
+          case FunctionImpl.ObjectResultWithContext(body) =>
+            val result = body(runtimeContexts, argumentReader)
+            operandStack.contract(sig)
+            operandStack.pushObject(result)
+          case FunctionImpl.BooleanResultWithContext(body) =>
+            val result = body(runtimeContexts, argumentReader)
+            operandStack.contract(sig)
+            operandStack.pushBoolean(result)
+          case FunctionImpl.IntResultWithContext(body) =>
+            val result = body(runtimeContexts, argumentReader)
+            operandStack.contract(sig)
+            operandStack.pushInt(result)
+          case FunctionImpl.LongResultWithContext(body) =>
+            val result = body(runtimeContexts, argumentReader)
+            operandStack.contract(sig)
+            operandStack.pushLong(result)
+          case FunctionImpl.ShortResultWithContext(body) =>
+            val result = body(runtimeContexts, argumentReader)
+            operandStack.contract(sig)
+            operandStack.pushShort(result)
+          case FunctionImpl.ByteResultWithContext(body) =>
+            val result = body(runtimeContexts, argumentReader)
+            operandStack.contract(sig)
+            operandStack.pushByte(result)
+          case FunctionImpl.CharResultWithContext(body) =>
+            val result = body(runtimeContexts, argumentReader)
+            operandStack.contract(sig)
+            operandStack.pushChar(result)
+          case FunctionImpl.DoubleResultWithContext(body) =>
+            val result = body(runtimeContexts, argumentReader)
+            operandStack.contract(sig)
+            operandStack.pushDouble(result)
+          case FunctionImpl.FloatResultWithContext(body) =>
+            val result = body(runtimeContexts, argumentReader)
+            operandStack.contract(sig)
+            operandStack.pushFloat(result)
+          case FunctionImpl.HigherOrderWithContext(body) =>
+            val step = body(runtimeContexts, argumentReader)
+            val id = InterpolatorId(interpolatorId)
+            operandStack.contract(sig)
+            runHigherOrder(step, BasicTypes.fromType(customInterpolator.returnType), userFunctionIndex, instructionPointer, id.toString)
+        }
+
       case _ =>
         throw new RuntimeException(s"Unknown opcode: $opcode")
     }

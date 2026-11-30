@@ -2,6 +2,7 @@ package software.kes.scaletta.internal.runtime
 
 import software.kes.scaletta.api.{Type, TypeId}
 import software.kes.scaletta.common.{BasicType, BasicTypes}
+import software.kes.scaletta.util.stack.ByteStack
 
 import scala.collection.immutable.ArraySeq
 
@@ -22,6 +23,24 @@ object ParamsSignature {
       i -= 1
     }
     new ParamsSignature(ArraySeq.unsafeWrapArray(out), ArraySeq.unsafeWrapArray(counts))
+  }
+
+  def fromControlStack(control: ByteStack, count: Int): ParamsSignature = {
+    if (count == 0) empty
+    else {
+      val counts = new Array[Int](BasicTypes.MaxValue + 1)
+      val out = new Array[VarAddress.Encoded](count)
+      var k = 0
+      while (k < count) {
+        val t = control.unsafeRead(k)
+        val occCount = counts(t)
+        counts(t) += 1
+        val argIndex = count - 1 - k
+        out(argIndex) = VarAddress.encode(t, occCount)
+        k += 1
+      }
+      new ParamsSignature(ArraySeq.unsafeWrapArray(out), ArraySeq.unsafeWrapArray(counts))
+    }
   }
 
   val empty: ParamsSignature = new ParamsSignature(ArraySeq.empty, ArraySeq.fill(BasicTypes.MaxValue + 1)(0))
