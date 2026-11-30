@@ -695,16 +695,15 @@ final class OperandStack(private[interpreter] val control: ByteStack,
   def contract(signature: ParamsSignature): Unit = {
     val count = signature.paramCount
     if (count > 0) {
-      val typeCounts = signature.typeCounts
-      objects.contract(typeCounts(BasicTypes.Object))
-      booleans.contract(typeCounts(BasicTypes.Boolean))
-      ints.contract(typeCounts(BasicTypes.Int))
-      longs.contract(typeCounts(BasicTypes.Long))
-      shorts.contract(typeCounts(BasicTypes.Short))
-      bytes.contract(typeCounts(BasicTypes.Byte))
-      chars.contract(typeCounts(BasicTypes.Char))
-      doubles.contract(typeCounts(BasicTypes.Double))
-      floats.contract(typeCounts(BasicTypes.Float))
+      objects.contract(signature.typeCounts(BasicTypes.Object))
+      booleans.contract(signature.typeCounts(BasicTypes.Boolean))
+      ints.contract(signature.typeCounts(BasicTypes.Int))
+      longs.contract(signature.typeCounts(BasicTypes.Long))
+      shorts.contract(signature.typeCounts(BasicTypes.Short))
+      bytes.contract(signature.typeCounts(BasicTypes.Byte))
+      chars.contract(signature.typeCounts(BasicTypes.Char))
+      doubles.contract(signature.typeCounts(BasicTypes.Double))
+      floats.contract(signature.typeCounts(BasicTypes.Float))
       control.contract(count)
     }
   }

@@ -46,7 +46,6 @@ class ParamsSignatureSpec extends AnyFunSpec with Matchers {
     it("should handle empty signature") {
       val sig = ParamsSignature.empty
       sig.paramCount shouldBe 0
-      sig.params shouldBe empty
       sig.toString shouldBe "ParamsSignature()"
     }
 

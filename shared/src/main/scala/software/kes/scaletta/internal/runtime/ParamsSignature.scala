@@ -6,6 +6,18 @@ import software.kes.scaletta.util.stack.ByteStack
 
 import scala.collection.immutable.ArraySeq
 
+trait ParamsSignature {
+  def paramCount: Int
+
+  def param(index: Int): VarAddress.Encoded
+
+  def basicTypeOf(index: Int): BasicType
+
+  def stackOffsetOf(index: Int): Int
+
+  def typeCounts(basicType: BasicType): Int
+}
+
 object ParamsSignature {
   def of(types: Type[TypeId]*): ParamsSignature =
     fromSeq(types)
@@ -22,7 +34,7 @@ object ParamsSignature {
       out(i) = VarAddress.encode(t, occCount)
       i -= 1
     }
-    new ParamsSignature(ArraySeq.unsafeWrapArray(out), ArraySeq.unsafeWrapArray(counts))
+    new ConcreteParamsSignature(ArraySeq.unsafeWrapArray(out), ArraySeq.unsafeWrapArray(counts))
   }
 
   def fromControlStack(control: ByteStack, count: Int): ParamsSignature = {
@@ -39,41 +51,44 @@ object ParamsSignature {
         out(argIndex) = VarAddress.encode(t, occCount)
         k += 1
       }
-      new ParamsSignature(ArraySeq.unsafeWrapArray(out), ArraySeq.unsafeWrapArray(counts))
+      new ConcreteParamsSignature(ArraySeq.unsafeWrapArray(out), ArraySeq.unsafeWrapArray(counts))
     }
   }
 
-  val empty: ParamsSignature = new ParamsSignature(ArraySeq.empty, ArraySeq.fill(BasicTypes.MaxValue + 1)(0))
-}
+  val empty: ParamsSignature = new ConcreteParamsSignature(ArraySeq.empty, ArraySeq.fill(BasicTypes.MaxValue + 1)(0))
 
-/**
- * This is intended for interaction with native functions. It used to create an ArgumentReader from
- * the operand stack.
- *
- * Each parameter is encoded as a pair of a basic type and a stack offset into the specialized stack
- * for that basic type.
- * This assumes that arguments were pushed onto the stack from left to right.
- * (i.e., the top of the stack will contain the last argument)
- */
-final class ParamsSignature private(val params: ArraySeq[VarAddress.Encoded],
-                                    val typeCounts: ArraySeq[Int]) {
-  def paramCount: Int = params.length
 
-  def param(index: Int): VarAddress.Encoded = params(index)
+  /**
+   * This is intended for interaction with native functions. It used to create an ArgumentReader from
+   * the operand stack.
+   *
+   * Each parameter is encoded as a pair of a basic type and a stack offset into the specialized stack
+   * for that basic type.
+   * This assumes that arguments were pushed onto the stack from left to right.
+   * (i.e., the top of the stack will contain the last argument)
+   */
+  private class ConcreteParamsSignature(val params: ArraySeq[VarAddress.Encoded],
+                                        _typeCounts: ArraySeq[Int]) extends ParamsSignature {
+    def paramCount: Int = params.length
 
-  def basicTypeOf(index: Int): BasicType = VarAddress.decodeBasicType(params(index))
+    def param(index: Int): VarAddress.Encoded = params(index)
 
-  def stackOffsetOf(index: Int): Int = VarAddress.decodeStackOffset(params(index))
+    def basicTypeOf(index: Int): BasicType = VarAddress.decodeBasicType(params(index))
 
-  override def equals(other: Any): Boolean = other match {
-    case that: ParamsSignature =>
-      params == that.params
-    case _ => false
+    def stackOffsetOf(index: Int): Int = VarAddress.decodeStackOffset(params(index))
+
+    def typeCounts(basicType: BasicType): Int = _typeCounts(basicType)
+
+    override def equals(other: Any): Boolean = other match {
+      case that: ConcreteParamsSignature =>
+        params == that.params
+      case _ => false
+    }
+
+    override def hashCode(): Int = params.hashCode()
+
+    override def toString: String =
+      params.map(p => BasicTypes.friendlyName(VarAddress.decodeBasicType(p)))
+        .mkString("ParamsSignature(", ", ", ")")
   }
-
-  override def hashCode(): Int = params.hashCode()
-
-  override def toString: String =
-    params.map(p => BasicTypes.friendlyName(VarAddress.decodeBasicType(p)))
-      .mkString("ParamsSignature(", ", ", ")")
 }
