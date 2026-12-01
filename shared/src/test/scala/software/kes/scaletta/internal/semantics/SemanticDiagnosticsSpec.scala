@@ -4,6 +4,7 @@ import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
 import software.kes.scaletta.api._
 import software.kes.scaletta.internal.ast._
+import software.kes.scaletta.internal.interpolators._
 import software.kes.scaletta.internal.reporting.{CharIndex, LineMap, Pos}
 import software.kes.scaletta.internal.types.TypeResolutionError
 
@@ -319,6 +320,39 @@ final class SemanticDiagnosticsSpec extends AnyFunSpec with Matchers {
 
         diagnostics should have size 1
         diagnostics.head.message shouldBe "Invalid singleton path 'a.b()'"
+      }
+    }
+
+    describe("interpolated string diagnostics") {
+      it("should collect diagnostic from unknown interpolator") {
+        val error = SemanticError.NoSuchInterpolator("customSql")
+        val interp = LinkedPhase.InterpolatedString[Pos](
+          LinkedInterpolator.Error(error),
+          Some(Pos("select * from ", CharIndex(0), CharIndex(14))),
+          Vector.empty
+        )
+        val posExpr: Pos[LinkedPhase.Expression[Pos]] = Pos(interp, CharIndex(0), CharIndex(20))
+        val diagnostics = SemanticDiagnostics.collect(posExpr, lineMap)
+
+        diagnostics should have size 1
+        diagnostics.head.message shouldBe "Unknown interpolator 'customSql'"
+        diagnostics.head.begin shouldBe Position.of(1, 1)
+        diagnostics.head.end shouldBe Position.of(1, 21)
+      }
+
+      it("should collect diagnostics nested within interpolator segments") {
+        val errIdent = Pos[LinkedPhase.Ident](LinkedInfo.Error(SemanticError.UnknownIdentifier("missingVar")), CharIndex(10), CharIndex(20))
+        val segmentExpr = Pos[LinkedPhase.Expression[Pos]](LinkedPhase.Reference[Pos](errIdent), CharIndex(10), CharIndex(20))
+        val interp = LinkedPhase.InterpolatedString[Pos](
+          LinkedInterpolator.S,
+          Some(Pos("hello ", CharIndex(0), CharIndex(6))),
+          Vector(LinkedPhase.InterpolatorSegment[Pos](segmentExpr, Some(Pos(" world", CharIndex(20), CharIndex(26))), None))
+        )
+        val posExpr: Pos[LinkedPhase.Expression[Pos]] = Pos(interp, CharIndex(0), CharIndex(26))
+        val diagnostics = SemanticDiagnostics.collect(posExpr, lineMap)
+
+        diagnostics should have size 1
+        diagnostics.head.message shouldBe "Unknown identifier 'missingVar'"
       }
     }
   }

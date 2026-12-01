@@ -1621,6 +1621,28 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
         }
       }
 
+      it("should resolve f interpolator with format specifier and trailing text") {
+        val ast = link("{ val z = 47; f\"bar ${z}%04d rest\" }")
+        ast match {
+          case LinkedPhase.Block(_, result) =>
+            result.value match {
+              case LinkedPhase.InterpolatedString(interpolator, initial, segments) =>
+                interpolator shouldBe LinkedInterpolator.F
+                initial.map(_.value) shouldBe Some("bar ")
+                segments.size shouldBe 1
+                segments.head.expression.value match {
+                  case LinkedPhase.Reference(id) =>
+                    id.value shouldBe LinkedInfo.Local(0, 0, "z", LocalBindingKind.Val)
+                  case other => fail(s"Expected Reference, got $other")
+                }
+                segments.head.format.isDefined shouldBe true
+                segments.head.trailing.map(_.value) shouldBe Some(" rest")
+              case other => fail(s"Expected InterpolatedString, got $other")
+            }
+          case other => fail(s"Expected Block, got $other")
+        }
+      }
+
       it("should resolve custom registered interpolator to LinkedInterpolator.Custom") {
         val customDefinition = CustomInterpolator(
           StringT,

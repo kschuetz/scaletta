@@ -6,6 +6,7 @@ import software.kes.scaletta.api._
 import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.ast._
 import software.kes.scaletta.internal.desugar.Desugarer
+import software.kes.scaletta.internal.interpolators._
 import software.kes.scaletta.internal.parser.Parser
 import software.kes.scaletta.internal.reader.SourceReader
 import software.kes.scaletta.internal.reporting.{LineMap, LineMapBuilder, Pos}
@@ -155,10 +156,88 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
     }
 
     describe("interpolated strings") {
-      it("attributes interpolated string as String type") {
-        val res = typeCheck("s\"value is ${41}\"")
+      it("attributes standard s interpolator and preserves segment source bounds") {
+        val res = typeCheck("s\"value is ${41} rest\"")
         res.hasErrors shouldBe false
         res.attributed.properType shouldBe CoreTypes.StringT
+        res.attributed.value match {
+          case TypedPhase.InterpolatedString(interpolator, leading, segments) =>
+            interpolator shouldBe LinkedInterpolator.S
+            leading.isDefined shouldBe true
+            leading.foreach { l =>
+              l.value shouldBe "value is "
+              l.properType shouldBe CoreTypes.StringT
+            }
+            segments.size shouldBe 1
+            segments.head.expression.properType shouldBe CoreTypes.IntT
+            segments.head.trailing.isDefined shouldBe true
+            segments.head.trailing.foreach { t =>
+              t.value shouldBe " rest"
+              t.properType shouldBe CoreTypes.StringT
+            }
+            segments.head.format shouldBe None
+          case other => fail(s"Expected InterpolatedString, got $other")
+        }
+      }
+
+      it("attributes f interpolator with format specifier preservation") {
+        val res = typeCheck("f\"num: ${41}%04d done\"")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.StringT
+        res.attributed.value match {
+          case TypedPhase.InterpolatedString(interpolator, leading, segments) =>
+            interpolator shouldBe LinkedInterpolator.F
+            leading.isDefined shouldBe true
+            leading.foreach { l =>
+              l.value shouldBe "num: "
+              l.properType shouldBe CoreTypes.StringT
+            }
+            segments.size shouldBe 1
+            segments.head.expression.properType shouldBe CoreTypes.IntT
+            segments.head.format.isDefined shouldBe true
+            segments.head.format.foreach { fmt =>
+              fmt.properType shouldBe CoreTypes.StringT
+            }
+            segments.head.trailing.isDefined shouldBe true
+            segments.head.trailing.foreach { t =>
+              t.value shouldBe " done"
+              t.properType shouldBe CoreTypes.StringT
+            }
+          case other => fail(s"Expected InterpolatedString, got $other")
+        }
+      }
+
+      it("attributes custom interpolator with custom return type") {
+        val customDefinition = CustomInterpolator(
+          CoreTypes.IntT,
+          FunctionImpl.intResult(_ => 41)
+        )
+        val customModule: ScalettaModule[Unit] =
+          ScalettaModule.interpolatorsOnly { registry =>
+            registry.registerInterpolator(Name("customCount"), customDefinition)
+          }
+        val customScaletta = Scaletta.builder
+          .addModule(customModule)
+          .build
+          .asInstanceOf[ScalettaFacade]
+
+        val reader = SourceReader.create("customCount\"items: ${43}\"".iterator, LineMapBuilder.create(LineMap.create()))
+        val scanner = Scanner.create(reader, IdentifierPolicy.Default)
+        val parsed = Parser.create().parse(scanner).value.getOrElse(fail("Failed to parse"))
+        val desugared = Desugarer.create().desugar(parsed.value)
+        val linker = Linker.create(customScaletta.universe, ImportScope.default)
+        val linked = linker.link(desugared)
+        val typeChecker = TypeChecker.create(customScaletta.universe)
+        val res = typeChecker.typeCheck(Pos(linked, parsed.begin, parsed.end))
+
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("records semantic error on unknown interpolator") {
+        val res = typeCheck("unknown\"val: ${41}\"")
+        res.hasErrors shouldBe true
+        res.errors.exists(_.value.isInstanceOf[SemanticError.NoSuchInterpolator]) shouldBe true
       }
     }
 

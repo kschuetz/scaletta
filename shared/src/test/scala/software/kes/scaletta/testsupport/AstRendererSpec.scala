@@ -2,6 +2,7 @@ package software.kes.scaletta.testsupport
 
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
+import software.kes.scaletta.common.Interpolator
 import software.kes.scaletta.internal.ast.AstBuilders._
 import software.kes.scaletta.internal.ast.ParsedPhase._
 import software.kes.scaletta.internal.ast._
@@ -146,4 +147,11 @@ final class AstRendererSpec extends AnyFunSuite with Matchers {
     AstRenderer.render(block(lit(0), d)) shouldBe "{\n  def f(x: Int): String = 1\n  0\n}"
   }
 
+  test("render interpolated string") {
+    val sExpr = sLit("hello ", (ref(Identifier("x")), " world"))
+    AstRenderer.render(sExpr) shouldBe "s\"hello ${x} world\""
+
+    val rawExpr = interpolatedString(Interpolator.fromName("raw"), "", (ref(Identifier("y")), ""))
+    AstRenderer.render(rawExpr) shouldBe "raw\"${y}\""
+  }
 }
