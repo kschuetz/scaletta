@@ -6,6 +6,7 @@ import software.kes.scaletta.common.Interpolator
 import software.kes.scaletta.internal.ast.AstBuilders._
 import software.kes.scaletta.internal.ast.ParsedPhase._
 import software.kes.scaletta.internal.ast._
+import software.kes.scaletta.internal.format.FormatSpecifier
 import software.kes.scaletta.util.functional.Id._
 
 final class AstRendererSpec extends AnyFunSuite with Matchers {
@@ -153,5 +154,11 @@ final class AstRendererSpec extends AnyFunSuite with Matchers {
 
     val rawExpr = interpolatedString(Interpolator.fromName("raw"), "", (ref(Identifier("y")), ""))
     AstRenderer.render(rawExpr) shouldBe "raw\"${y}\""
+
+    val fExpr = fLit(
+      "value: ",
+      fSeg(ref(Identifier("x")), " end", FormatSpecifier.DecimalIntegral(FormatSpecifier.Alignment.Right(11), FormatSpecifier.SignFormat.AlwaysSign, false))
+    )
+    AstRenderer.render(fExpr) shouldBe "f\"value: ${x}%+11d end\""
   }
 }

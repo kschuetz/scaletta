@@ -354,6 +354,7 @@ private class AstRenderer(settings: Settings,
       write("${")
       render(seg.expression)
       write("}")
+      seg.format.foreach(fmt => write(fmt.toPattern))
       seg.trailing.foreach(write)
     }
     write("\"")
