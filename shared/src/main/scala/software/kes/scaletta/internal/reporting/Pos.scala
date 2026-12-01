@@ -21,6 +21,9 @@ case class Pos[A](value: A,
   def as[B](value: B): Pos[B] =
     Pos(value, begin, end)
 
+  def offsetBy(base: CharIndex): Pos[A] =
+    Pos(value, base + begin.value, base + end.value)
+
   def toPosition(implicit lineMap: LineMap): Position = lineMap.indexToPosition(begin)
 
   def toEndPosition(implicit lineMap: LineMap): Position = lineMap.indexToPosition(end)

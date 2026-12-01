@@ -202,8 +202,8 @@ final class Parser private() {
           val partPos = scanner.get()
           if (isF) {
             FormatSpecifierParser.parse(text, followsVariable = false) match {
-              case FormatSpecifierParser.Result.Success(_, suffix) =>
-                suffix.value
+              case FormatSpecifierParser.Result.Success(_, trailing) =>
+                trailing.value
               case FormatSpecifierParser.Result.Failure(err) =>
                 reportError(Pos(ParseError.InvalidFormatSpecifier(err.value), CharIndex(partPos.begin.value + err.begin.value), CharIndex(partPos.begin.value + err.end.value)))
                 text
@@ -220,12 +220,12 @@ final class Parser private() {
             val partPos = scanner.get()
             if (isF) {
               FormatSpecifierParser.parse(text, followsVariable = true) match {
-                case FormatSpecifierParser.Result.Success(specOpt, suffix) =>
+                case FormatSpecifierParser.Result.Success(specOpt, trailing) =>
                   val format = specOpt match {
                     case Some(s) => Some(s.value)
                     case None => None
                   }
-                  (suffix.value, format)
+                  (trailing.value, format)
                 case FormatSpecifierParser.Result.Failure(err) =>
                   reportError(Pos(ParseError.InvalidFormatSpecifier(err.value), CharIndex(partPos.begin.value + err.begin.value), CharIndex(partPos.begin.value + err.end.value)))
                   (text, None)
@@ -530,7 +530,7 @@ final class Parser private() {
                 params += param
               }
             case None =>
-            // Error already in diagnostics from TypeIdentifierParser
+              // Error already in diagnostics from TypeIdentifierParser
           }
         }
 

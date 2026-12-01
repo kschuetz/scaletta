@@ -4,7 +4,7 @@ import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
 import software.kes.scaletta.api.Position
 
-class PosSpec extends AnyFunSpec with Matchers {
+final class PosSpec extends AnyFunSpec with Matchers {
   describe("Pos") {
     it("should resolve start and end positions using an implicit LineMap") {
       implicit val lineMap: LineMap = LineMap.create()
@@ -46,6 +46,13 @@ class PosSpec extends AnyFunSpec with Matchers {
         implicit val implicitLm: LineMap = lm2
         pos.toPosition shouldBe Position.of(2, 6)
       }
+    }
+
+    it("should shift positions correctly when offsetBy CharIndex") {
+      val relPos = Pos("specifier", CharIndex(3), CharIndex(7))
+      val shifted = relPos.offsetBy(CharIndex(17))
+
+      shifted shouldBe Pos("specifier", CharIndex(20), CharIndex(24))
     }
   }
 }

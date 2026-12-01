@@ -9,7 +9,7 @@ object FormatSpecifierParser {
 
   object Result {
     final case class Success(specifier: Option[Pos[FormatSpecifier]],
-                             suffix: Pos[String]) extends Result
+                             trailing: Pos[String]) extends Result
 
     final case class Failure(error: Pos[FormatSpecifierError]) extends Result
   }
@@ -156,7 +156,7 @@ object FormatSpecifierParser {
       i += 1
       DateTimeSuffix.fromChar(suffixChar) match {
         case None =>
-          return Left(Pos(FormatSpecifierError.UnknownDateTimeSuffix(suffixChar), CharIndex(0), CharIndex(suffixIdx)))
+          Left(Pos(FormatSpecifierError.UnknownDateTimeSuffix(suffixChar), CharIndex(0), CharIndex(suffixIdx)))
         case Some(dtSuffix) =>
           if (hasMinus && hasZero) {
             return Left(Pos(FormatSpecifierError.ConflictingFlags('-', '0'), CharIndex(0), CharIndex(i - 1)))
@@ -338,7 +338,8 @@ object FormatSpecifierParser {
           } else {
             val sign = if (hasPlus) SignFormat.AlwaysSign else if (hasSpace) SignFormat.SpaceForPositive else if (hasParen) SignFormat.EncloseNegative else SignFormat.Default
             val align = if (hasMinus) Alignment.Left(widthOpt.getOrElse(0)) else if (hasZero) Alignment.ZeroPad(widthOpt.getOrElse(0)) else widthOpt.fold[Alignment](Alignment.Unspecified)(Alignment.Right(_))
-            Right((FloatingPoint(FloatConversion.HexadecimalFloat(conv == 'A'), align, sign, hasHash, false, precisionOpt), i))
+            Right((FloatingPoint(FloatConversion.HexadecimalFloat(conv == 'A'), align, sign,
+              alternateForm = hasHash, groupingSeparator = false, precisionOpt), i))
           }
 
         case _ =>
