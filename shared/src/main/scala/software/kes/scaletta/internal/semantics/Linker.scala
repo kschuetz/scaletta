@@ -35,18 +35,14 @@ final class Linker private(methodResolver: MethodResolver,
                            interpolatorNameLookup: InterpolatorNameLookup,
                            importScope: ImportScope) {
 
-  def link(input: Input): Output = linkExpression(input, LexicalScope.empty, Set.empty, Set.empty)
+  def link(input: Input): Output = linkExpression(input, UnifiedScope.empty)
 
   private def linkPosExpression(posExpr: Pos[DesugaredPhase.Expression[Pos]],
-                                env: LexicalScope,
-                                futureInBlock: Set[String],
-                                disallowedSelfRefs: Set[String]): Pos[LinkedPhase.Expression[Pos]] =
-    Pos(linkExpression(posExpr.value, env, futureInBlock, disallowedSelfRefs), posExpr.begin, posExpr.end)
+                                scope: UnifiedScope): Pos[LinkedPhase.Expression[Pos]] =
+    Pos(linkExpression(posExpr.value, scope), posExpr.begin, posExpr.end)
 
   private def linkExpression(expr: DesugaredPhase.Expression[Pos],
-                             env: LexicalScope,
-                             futureInBlock: Set[String],
-                             disallowedSelfRefs: Set[String]): LinkedPhase.Expression[Pos] = {
+                             scope: UnifiedScope): LinkedPhase.Expression[Pos] = {
     expr match {
       case DesugaredPhase.Expression.Error(err) =>
         LinkedPhase.Expression.Error(err)
@@ -55,26 +51,26 @@ final class Linker private(methodResolver: MethodResolver,
         linkLiteral(lit)
 
       case DesugaredPhase.Reference(id) =>
-        LinkedPhase.Reference(linkIdentifier(id, env, futureInBlock, disallowedSelfRefs))
+        LinkedPhase.Reference(linkIdentifier(id, scope))
 
       case DesugaredPhase.Select(qualifier, name) =>
-        LinkedPhase.Select(linkPosExpression(qualifier, env, futureInBlock, disallowedSelfRefs), linkFieldSite(name))
+        LinkedPhase.Select(linkPosExpression(qualifier, scope), linkFieldSite(name))
 
       case DesugaredPhase.Typed(expression, ascription) =>
-        LinkedPhase.Typed(linkPosExpression(expression, env, futureInBlock, disallowedSelfRefs), ascribeTypeIdent(ascription, env, futureInBlock, disallowedSelfRefs))
+        LinkedPhase.Typed(linkPosExpression(expression, scope), ascribeTypeIdent(ascription, scope))
 
       case DesugaredPhase.Tuple(elements) =>
         LinkedPhase.Tuple(
           elements.foldLeft(Vector.empty[Pos[LinkedPhase.Expression[Pos]]]) { (acc, el) =>
-            acc :+ linkPosExpression(el, env, futureInBlock, disallowedSelfRefs)
+            acc :+ linkPosExpression(el, scope)
           }
         )
 
       case DesugaredPhase.Conditional(condition, thenBranch, elseBranch) =>
         LinkedPhase.Conditional(
-          linkPosExpression(condition, env, futureInBlock, disallowedSelfRefs),
-          linkPosExpression(thenBranch, env, futureInBlock, disallowedSelfRefs),
-          linkPosExpression(elseBranch, env, futureInBlock, disallowedSelfRefs)
+          linkPosExpression(condition, scope),
+          linkPosExpression(thenBranch, scope),
+          linkPosExpression(elseBranch, scope)
         )
 
       case DesugaredPhase.Call.Infix(left, operation, typeArgs, right) =>
@@ -85,7 +81,7 @@ final class Linker private(methodResolver: MethodResolver,
         }
         val query = SignatureQuery.of(rightParam)
         val opName = operation.value.name
-        val linkedOpInfo = if (disallowedSelfRefs.contains(opName)) {
+        val linkedOpInfo = if (scope.isDisallowedSelfRef(opName)) {
           LinkedInfo.Error(SemanticError.RecursiveReference(opName))
         } else {
           val candidates = receiverTypeOpt match {
@@ -107,17 +103,17 @@ final class Linker private(methodResolver: MethodResolver,
         }
         val linkedOp = posIdent(linkedOpInfo, operation.begin, operation.end)
         LinkedPhase.Call.Infix(
-          linkPosExpression(left, env, futureInBlock, disallowedSelfRefs),
+          linkPosExpression(left, scope),
           linkedOp,
-          linkTypeArgs(typeArgs, env, futureInBlock, disallowedSelfRefs),
-          linkPosExpression(right, env, futureInBlock, disallowedSelfRefs)
+          linkTypeArgs(typeArgs, scope),
+          linkPosExpression(right, scope)
         )
 
       case DesugaredPhase.Call.Standard(target, typeArgs, args) =>
         val (argArities, query, ascribedArgs) = buildSignatureQueryForArgs(args)
-        val linkedTypeArgs = linkTypeArgs(typeArgs, env, futureInBlock, disallowedSelfRefs)
-        val linkedArgs = linkArgumentGroups(args, env, futureInBlock, disallowedSelfRefs)
-        val linkedTarget = linkCallTarget(target, argArities, query, ascribedArgs, env, futureInBlock, disallowedSelfRefs)
+        val linkedTypeArgs = linkTypeArgs(typeArgs, scope)
+        val linkedArgs = linkArgumentGroups(args, scope)
+        val linkedTarget = linkCallTarget(target, argArities, query, ascribedArgs, scope)
         LinkedPhase.Call.Standard(
           linkedTarget,
           linkedTypeArgs,
@@ -125,7 +121,7 @@ final class Linker private(methodResolver: MethodResolver,
         )
 
       case DesugaredPhase.Lambda(params, body) =>
-        linkLambda(params, body, env, futureInBlock, disallowedSelfRefs)
+        linkLambda(params, body, scope)
 
       case DesugaredPhase.InterpolatedString(interpolator, initial, segments) =>
         val linkedInterpolator: LinkedInterpolator = interpolator match {
@@ -143,16 +139,16 @@ final class Linker private(methodResolver: MethodResolver,
         }
         val newSegments = segments.foldLeft(Vector.empty[LinkedPhase.InterpolatorSegment[Pos]]) {
           case (acc, seg) =>
-            acc :+ LinkedPhase.InterpolatorSegment(linkPosExpression(seg.expression, env, futureInBlock, disallowedSelfRefs),
+            acc :+ LinkedPhase.InterpolatorSegment(linkPosExpression(seg.expression, scope),
               seg.trailing, seg.format)
         }
         LinkedPhase.InterpolatedString(linkedInterpolator, initial, newSegments)
 
       case DesugaredPhase.Match(expression, cases) =>
-        LinkedPhase.Match(linkPosExpression(expression, env, futureInBlock, disallowedSelfRefs), linkCases(cases, env, futureInBlock, disallowedSelfRefs))
+        LinkedPhase.Match(linkPosExpression(expression, scope), linkCases(cases, scope))
 
       case DesugaredPhase.Block(declarations, result) =>
-        linkBlock(declarations, result, env, futureInBlock, disallowedSelfRefs)
+        linkBlock(declarations, result, scope)
     }
   }
 
@@ -160,18 +156,16 @@ final class Linker private(methodResolver: MethodResolver,
                              argArities: Vector[Int],
                              query: SignatureQuery,
                              ascribedArgs: Vector[ProperType[TypeId]],
-                             env: LexicalScope,
-                             futureInBlock: Set[String],
-                             disallowedSelfRefs: Set[String]): Pos[LinkedPhase.Expression[Pos]] = {
+                             scope: UnifiedScope): Pos[LinkedPhase.Expression[Pos]] = {
     target.value match {
       case DesugaredPhase.Reference(id) =>
         val name = id.value.name
-        val linkedInfo = if (disallowedSelfRefs.contains(name)) {
+        val linkedInfo = if (scope.isDisallowedSelfRef(name)) {
           LinkedInfo.Error(SemanticError.RecursiveReference(name))
-        } else if (futureInBlock.contains(name)) {
+        } else if (scope.isFutureInBlock(name)) {
           LinkedInfo.Error(SemanticError.ForwardReference(name))
         } else {
-          env.lookup(name) match {
+          scope.lookup(name) match {
             case Some((depth, binding)) =>
               LinkedInfo.Local(depth, binding.slot, name, binding.kind)
             case None =>
@@ -188,7 +182,7 @@ final class Linker private(methodResolver: MethodResolver,
 
       case DesugaredPhase.Select(qualifier, nameIdent) =>
         val nameStr = nameIdent.value.name
-        val qualifiedPathOpt = extractQualifiedName(qualifier.value, env)
+        val qualifiedPathOpt = extractQualifiedName(qualifier.value, scope)
         val linkedInfo = qualifiedPathOpt match {
           case Some(segments) =>
             val fullPathStr = (segments :+ nameStr).mkString(".")
@@ -212,7 +206,7 @@ final class Linker private(methodResolver: MethodResolver,
         }
         Pos(
           LinkedPhase.Select(
-            linkPosExpression(qualifier, env, futureInBlock, disallowedSelfRefs),
+            linkPosExpression(qualifier, scope),
             posIdent(linkedInfo, nameIdent.begin, nameIdent.end)
           ),
           target.begin,
@@ -220,7 +214,7 @@ final class Linker private(methodResolver: MethodResolver,
         )
 
       case _ =>
-        linkPosExpression(target, env, futureInBlock, disallowedSelfRefs)
+        linkPosExpression(target, scope)
     }
   }
 
@@ -248,12 +242,12 @@ final class Linker private(methodResolver: MethodResolver,
   }
 
   private def extractQualifiedName(expr: DesugaredPhase.Expression[Pos],
-                                   env: LexicalScope): Option[Vector[String]] = {
+                                   scope: UnifiedScope): Option[Vector[String]] = {
     expr match {
-      case DesugaredPhase.Reference(id) if env.lookup(id.value.name).isEmpty =>
+      case DesugaredPhase.Reference(id) if scope.lookup(id.value.name).isEmpty =>
         Some(Vector(id.value.name))
       case DesugaredPhase.Select(q, n) =>
-        extractQualifiedName(q.value, env) match {
+        extractQualifiedName(q.value, scope) match {
           case Some(segments) => Some(segments :+ n.value.name)
           case None => None
         }
@@ -292,7 +286,7 @@ final class Linker private(methodResolver: MethodResolver,
   private def extractAscribedType(expr: DesugaredPhase.Expression[Pos]): Option[ProperType[TypeId]] =
     expr match {
       case DesugaredPhase.Typed(_, ascription) =>
-        resolveTypeIdentifier(ascription.value, LexicalScope.empty, Set.empty, Set.empty) match {
+        resolveTypeIdentifier(ascription.value, UnifiedScope.empty) match {
           case Right(t) => Some(t)
           case Left(_) => None
         }
@@ -300,16 +294,14 @@ final class Linker private(methodResolver: MethodResolver,
     }
 
   private def linkIdentifier(id: Pos[Identifier],
-                             env: LexicalScope,
-                             futureInBlock: Set[String],
-                             disallowedSelfRefs: Set[String]): Pos[LinkedPhase.Ident] = {
+                             scope: UnifiedScope): Pos[LinkedPhase.Ident] = {
     val name = id.value.name
-    val info = if (disallowedSelfRefs.contains(name)) {
+    val info = if (scope.isDisallowedSelfRef(name)) {
       LinkedInfo.Error(SemanticError.RecursiveReference(name))
-    } else if (futureInBlock.contains(name)) {
+    } else if (scope.isFutureInBlock(name)) {
       LinkedInfo.Error(SemanticError.ForwardReference(name))
     } else {
-      env.lookup(name) match {
+      scope.lookup(name) match {
         case Some((depth, binding)) =>
           LinkedInfo.Local(depth, binding.slot, name, binding.kind)
         case None =>
@@ -346,29 +338,25 @@ final class Linker private(methodResolver: MethodResolver,
   }
 
   private def linkTypeArgs(typeArgs: Vector[Pos[DesugaredPhase.TypeArgument[Pos]]],
-                           env: LexicalScope,
-                           futureInBlock: Set[String],
-                           disallowedSelfRefs: Set[String]): Vector[Pos[LinkedPhase.TypeArgument[Pos]]] =
+                           scope: UnifiedScope): Vector[Pos[LinkedPhase.TypeArgument[Pos]]] =
     typeArgs.foldLeft(Vector.empty[Pos[LinkedPhase.TypeArgument[Pos]]]) { (acc, ta) =>
-      acc :+ Pos(LinkedPhase.TypeArgument[Pos](ascribeTypeIdent(ta.value.typ, env, futureInBlock, disallowedSelfRefs)), ta.begin, ta.end)
+      acc :+ Pos(LinkedPhase.TypeArgument[Pos](ascribeTypeIdent(ta.value.typ, scope)), ta.begin, ta.end)
     }
 
   private def linkArgumentGroups(groups: Vector[Pos[DesugaredPhase.ArgumentGroup[Pos]]],
-                                 env: LexicalScope,
-                                 futureInBlock: Set[String],
-                                 disallowedSelfRefs: Set[String]): Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]] = {
+                                 scope: UnifiedScope): Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]] = {
     groups.foldLeft(Vector.empty[Pos[LinkedPhase.ArgumentGroup[Pos]]]) { (acc, ag) =>
       val newArgs = ag.value.arguments.foldLeft(Vector.empty[Pos[LinkedPhase.Argument[Pos]]]) { (aAcc, arg) =>
-        val linkedValue = linkPosExpression(arg.value.value, env, futureInBlock, disallowedSelfRefs)
+        val linkedValue = linkPosExpression(arg.value.value, scope)
         val linkedName = arg.value.name.fold[Option[Pos[LinkedPhase.Ident]]](None) { n =>
-          Some(linkIdentifier(n, env, futureInBlock, disallowedSelfRefs))
+          Some(linkIdentifier(n, scope))
         }
         aAcc :+ Pos(LinkedPhase.Argument(linkedValue, linkedName), arg.begin, arg.end)
       }
       val newSplat = ag.value.splat.fold[Option[Pos[LinkedPhase.Argument[Pos]]]](None) { s =>
-        val linkedValue = linkPosExpression(s.value.value, env, futureInBlock, disallowedSelfRefs)
+        val linkedValue = linkPosExpression(s.value.value, scope)
         val linkedName = s.value.name.fold[Option[Pos[LinkedPhase.Ident]]](None) { n =>
-          Some(linkIdentifier(n, env, futureInBlock, disallowedSelfRefs))
+          Some(linkIdentifier(n, scope))
         }
         Some(Pos(LinkedPhase.Argument(linkedValue, linkedName), s.begin, s.end))
       }
@@ -378,185 +366,213 @@ final class Linker private(methodResolver: MethodResolver,
 
   private def linkLambda(params: Vector[Pos[DesugaredPhase.LambdaParameter[Pos]]],
                          body: Pos[DesugaredPhase.Expression[Pos]],
-                         env: LexicalScope,
-                         futureInBlock: Set[String],
-                         disallowedSelfRefs: Set[String]): LinkedPhase.Lambda[Pos] = {
+                         scope: UnifiedScope): LinkedPhase.Lambda[Pos] = {
     case class Acc(seen: Set[String],
-                   bindings: Vector[ScopeBinding],
+                   bindings: Vector[UnifiedScopeBinding],
                    linkedParams: Vector[Pos[LinkedPhase.LambdaParameter[Pos]]])
 
     val initial = Acc(Set.empty, Vector.empty, Vector.empty)
     val result = params.zipWithIndex.foldLeft(initial) { case (acc, (p, idx)) =>
       val paramName = p.value.name.value.name
       val linkedTyp = p.value.typ.fold[Option[Pos[LinkedPhase.TypeIdent[Pos]]]](None) { t =>
-        Some(ascribeTypeIdent(t, env, futureInBlock, disallowedSelfRefs))
+        Some(ascribeTypeIdent(t, scope))
       }
       if (acc.seen.contains(paramName)) {
         val linkedIdent = posIdent(LinkedInfo.Error(SemanticError.DuplicateDefinition(paramName)), p.value.name.begin, p.value.name.end)
         val linkedParam = Pos(LinkedPhase.LambdaParameter(linkedIdent, linkedTyp), p.begin, p.end)
         acc.copy(linkedParams = acc.linkedParams :+ linkedParam)
       } else {
-        val binding = ScopeBinding(paramName, idx, LocalBindingKind.Parameter)
+        val binding = UnifiedScopeBinding(paramName, idx, LocalBindingKind.Parameter, None)
         val linkedIdent = posIdent(LinkedInfo.Local(0, idx, paramName, LocalBindingKind.Parameter), p.value.name.begin, p.value.name.end)
         val linkedParam = Pos(LinkedPhase.LambdaParameter(linkedIdent, linkedTyp), p.begin, p.end)
         Acc(acc.seen + paramName, acc.bindings :+ binding, acc.linkedParams :+ linkedParam)
       }
     }
 
-    val lambdaEnv = env.pushLayer(result.bindings)
-    val paramNames = result.bindings.map(_.name).toSet
-    val lambdaFuture = futureInBlock -- paramNames
-    val lambdaDisallowed = disallowedSelfRefs -- paramNames
-    val linkedBody = linkPosExpression(body, lambdaEnv, lambdaFuture, lambdaDisallowed)
+    val paramNames = result.bindings.foldLeft(Set.empty[String]) { (acc, b) =>
+      acc + b.name
+    }
+    val lambdaScope = pushBindingFrame(
+      scope,
+      result.bindings,
+      currentFuture(scope) -- paramNames,
+      currentDisallowed(scope) -- paramNames
+    )
+    val linkedBody = linkPosExpression(body, lambdaScope)
     LinkedPhase.Lambda(result.linkedParams, linkedBody)
   }
 
   private def linkCases(cases: Vector[Pos[DesugaredPhase.Case[Pos]]],
-                        env: LexicalScope,
-                        futureInBlock: Set[String],
-                        disallowedSelfRefs: Set[String]): Vector[Pos[LinkedPhase.Case[Pos]]] = {
+                        scope: UnifiedScope): Vector[Pos[LinkedPhase.Case[Pos]]] = {
     cases.foldLeft(Vector.empty[Pos[LinkedPhase.Case[Pos]]]) { (acc, c) =>
-      acc :+ linkCase(c, env, futureInBlock, disallowedSelfRefs)
+      acc :+ linkCase(c, scope)
     }
   }
 
   private def linkCase(c: Pos[DesugaredPhase.Case[Pos]],
-                       env: LexicalScope,
-                       futureInBlock: Set[String],
-                       disallowedSelfRefs: Set[String]): Pos[LinkedPhase.Case[Pos]] = {
+                       scope: UnifiedScope): Pos[LinkedPhase.Case[Pos]] = {
     val varNames = extractPatternVarNames(c.value.pattern)
 
-    val (bindings, bindingMap) = varNames.foldLeft((Vector.empty[ScopeBinding], Map.empty[String, ScopeBinding])) {
+    val (bindings, bindingMap) = varNames.foldLeft((Vector.empty[UnifiedScopeBinding], Map.empty[String, UnifiedScopeBinding])) {
       case ((bList, bMap), name) =>
         if (bMap.contains(name)) {
           (bList, bMap)
         } else {
           val slot = bList.length
-          val binding = ScopeBinding(name, slot, LocalBindingKind.PatternBinding)
+          val binding = UnifiedScopeBinding(name, slot, LocalBindingKind.PatternBinding, None)
           (bList :+ binding, bMap + (name -> binding))
         }
     }
 
-    val caseEnv = env.pushLayer(bindings)
-    val caseNames = bindings.map(_.name).toSet
-    val caseFuture = futureInBlock -- caseNames
-    val caseDisallowed = disallowedSelfRefs -- caseNames
-    val linkedPattern = linkPattern(c.value.pattern, 0, bindingMap, env, futureInBlock, disallowedSelfRefs)
-    val linkedGuard = c.value.guard.fold[Option[Pos[LinkedPhase.Expression[Pos]]]](None) { g =>
-      Some(linkPosExpression(g, caseEnv, caseFuture, caseDisallowed))
+    val caseNames = bindings.foldLeft(Set.empty[String]) { (acc, b) =>
+      acc + b.name
     }
-    val linkedBody = linkPosExpression(c.value.body, caseEnv, caseFuture, caseDisallowed)
+    val caseScope = pushBindingFrame(
+      scope,
+      bindings,
+      currentFuture(scope) -- caseNames,
+      currentDisallowed(scope) -- caseNames
+    )
+    val linkedPattern = linkPattern(c.value.pattern, 0, bindingMap, scope)
+    val linkedGuard = c.value.guard.fold[Option[Pos[LinkedPhase.Expression[Pos]]]](None) { g =>
+      Some(linkPosExpression(g, caseScope))
+    }
+    val linkedBody = linkPosExpression(c.value.body, caseScope)
     Pos(LinkedPhase.Case(linkedPattern, linkedGuard, linkedBody), c.begin, c.end)
   }
 
   private def linkBlock(declarations: Vector[Pos[DesugaredPhase.Declaration[Pos]]],
                         result: Pos[DesugaredPhase.Expression[Pos]],
-                        env: LexicalScope,
-                        futureInBlock: Set[String],
-                        disallowedSelfRefs: Set[String]): LinkedPhase.Block[Pos] = {
-    val allFutureNames: Set[String] = futureInBlock ++ declarations.foldLeft(Set.empty[String]) { (acc, d) =>
+                        scope: UnifiedScope): LinkedPhase.Block[Pos] = {
+    val allFutureNames: Set[String] = declarations.foldLeft(Set.empty[String]) { (acc, d) =>
       acc ++ declaredNamesIn(d)
     }
 
-    case class BlockAcc(currentBindings: Vector[ScopeBinding],
-                        futureNames: Set[String],
-                        disallowed: Set[String],
+    val blockScope = pushBindingFrame(
+      scope,
+      Vector.empty,
+      currentFuture(scope) ++ allFutureNames,
+      currentDisallowed(scope)
+    )
+
+    case class BlockAcc(currentScope: UnifiedScope,
                         linkedDecls: Vector[Pos[LinkedPhase.Declaration[Pos]]])
 
-    val initialAcc = BlockAcc(Vector.empty, allFutureNames, disallowedSelfRefs, Vector.empty)
+    val initialAcc = BlockAcc(blockScope, Vector.empty)
     val blockResult = declarations.foldLeft(initialAcc) { (acc, decl) =>
       val declNames = declaredNamesIn(decl)
-      val remainingFuture = acc.futureNames -- declNames
-      val currentEnv = env.pushLayer(acc.currentBindings)
 
       decl.value match {
         case DesugaredPhase.Declaration.Val(pattern, rhs) =>
-          val linkedRhs = linkPosExpression(rhs, currentEnv, acc.futureNames, acc.disallowed)
+          val linkedRhs = linkPosExpression(rhs, acc.currentScope)
           val varNames = extractPatternVarNames(pattern)
-
-          val (newBindings, bindingMap) = varNames.foldLeft((Vector.empty[ScopeBinding], Map.empty[String, ScopeBinding])) {
+          val disallowedScope = acc.currentScope.modifyCurrentFrame(f =>
+            f.copy(disallowedSelfRefs = f.disallowedSelfRefs ++ varNames)
+          )
+          val (newBindings, bindingMap) = varNames.foldLeft((Vector.empty[UnifiedScopeBinding], Map.empty[String, UnifiedScopeBinding])) {
             case ((bList, bMap), name) =>
-              val isDuplicate = acc.currentBindings.exists(_.name == name) || bMap.contains(name)
+              val isDuplicate = acc.currentScope.lookup(name).exists(_._1 == 0) || bMap.contains(name)
               if (isDuplicate) {
                 (bList, bMap)
               } else {
-                val slot = acc.currentBindings.length + bList.length
-                val binding = ScopeBinding(name, slot, LocalBindingKind.Val)
+                val slot = acc.currentScope.frames.headOption.fold(0)(_.slotCount) + bList.length
+                val binding = UnifiedScopeBinding(name, slot, LocalBindingKind.Val, None)
                 (bList :+ binding, bMap + (name -> binding))
               }
           }
-
-          val linkedPattern = linkPattern(pattern, 0, bindingMap, currentEnv, acc.futureNames, acc.disallowed ++ varNames)
+          val linkedPattern = linkPattern(pattern, 0, bindingMap, disallowedScope)
+          val nextScope = acc.currentScope.modifyCurrentFrame { f =>
+            val updated = f.addBindings(newBindings)
+            updated.copy(futureInBlock = updated.futureInBlock -- declNames)
+          }
           val newDecl: LinkedPhase.Declaration[Pos] = LinkedPhase.Declaration.Val(linkedPattern, linkedRhs)
-          val linkedDecl = Pos(newDecl, decl.begin, decl.end)
-          val nextDisallowed = acc.disallowed -- newBindings.map(_.name).toSet
-          BlockAcc(acc.currentBindings ++ newBindings, remainingFuture, nextDisallowed, acc.linkedDecls :+ linkedDecl)
+          BlockAcc(nextScope, acc.linkedDecls :+ Pos(newDecl, decl.begin, decl.end))
 
         case DesugaredPhase.Declaration.LazyVal(pattern, rhs) =>
-          val linkedRhs = linkPosExpression(rhs, currentEnv, acc.futureNames, acc.disallowed)
+          val linkedRhs = linkPosExpression(rhs, acc.currentScope)
           val varNames = extractPatternVarNames(pattern)
-
-          val (newBindings, bindingMap) = varNames.foldLeft((Vector.empty[ScopeBinding], Map.empty[String, ScopeBinding])) {
+          val disallowedScope = acc.currentScope.modifyCurrentFrame(f =>
+            f.copy(disallowedSelfRefs = f.disallowedSelfRefs ++ varNames)
+          )
+          val (newBindings, bindingMap) = varNames.foldLeft((Vector.empty[UnifiedScopeBinding], Map.empty[String, UnifiedScopeBinding])) {
             case ((bList, bMap), name) =>
-              val isDuplicate = acc.currentBindings.exists(_.name == name) || bMap.contains(name)
+              val isDuplicate = acc.currentScope.lookup(name).exists(_._1 == 0) || bMap.contains(name)
               if (isDuplicate) {
                 (bList, bMap)
               } else {
-                val slot = acc.currentBindings.length + bList.length
-                val binding = ScopeBinding(name, slot, LocalBindingKind.LazyVal)
+                val slot = acc.currentScope.frames.headOption.fold(0)(_.slotCount) + bList.length
+                val binding = UnifiedScopeBinding(name, slot, LocalBindingKind.LazyVal, None)
                 (bList :+ binding, bMap + (name -> binding))
               }
           }
-
-          val linkedPattern = linkPattern(pattern, 0, bindingMap, currentEnv, acc.futureNames, acc.disallowed ++ varNames)
+          val linkedPattern = linkPattern(pattern, 0, bindingMap, disallowedScope)
+          val nextScope = acc.currentScope.modifyCurrentFrame { f =>
+            val updated = f.addBindings(newBindings)
+            updated.copy(futureInBlock = updated.futureInBlock -- declNames)
+          }
           val newDecl: LinkedPhase.Declaration[Pos] = LinkedPhase.Declaration.LazyVal(linkedPattern, linkedRhs)
-          val linkedDecl = Pos(newDecl, decl.begin, decl.end)
-          val nextDisallowed = acc.disallowed -- newBindings.map(_.name).toSet
-          BlockAcc(acc.currentBindings ++ newBindings, remainingFuture, nextDisallowed, acc.linkedDecls :+ linkedDecl)
+          BlockAcc(nextScope, acc.linkedDecls :+ Pos(newDecl, decl.begin, decl.end))
 
         case DesugaredPhase.Declaration.Def(name, paramGroups, returnType, body) =>
           val defName = name.value.name
-          val isDuplicate = acc.currentBindings.exists(_.name == defName)
-          val defSlot = acc.currentBindings.length
-          val defBinding = ScopeBinding(defName, defSlot, LocalBindingKind.Def)
+          val isDuplicate = acc.currentScope.lookup(defName).exists(_._1 == 0)
+          val defSlot = acc.currentScope.frames.headOption.fold(0)(_.slotCount)
+          val defBinding = UnifiedScopeBinding(defName, defSlot, LocalBindingKind.Def, None)
           val linkedName = if (isDuplicate) {
             posIdent(LinkedInfo.Error(SemanticError.DuplicateDefinition(defName)), name.begin, name.end)
           } else {
             posIdent(LinkedInfo.Local(0, defSlot, defName, LocalBindingKind.Def), name.begin, name.end)
           }
 
-          val (paramBindings, linkedParamGroups) = linkFormalParamGroups(paramGroups, currentEnv, remainingFuture, acc.disallowed + defName)
-          val defEnv = currentEnv.pushLayer(paramBindings)
-          val defDisallowed = (acc.disallowed + defName) -- paramBindings.map(_.name).toSet
-          val linkedBody = linkPosExpression(body, defEnv, remainingFuture, defDisallowed)
+          val selfDisallowedScope = acc.currentScope.modifyCurrentFrame(f =>
+            f.copy(
+              futureInBlock = f.futureInBlock - defName,
+              disallowedSelfRefs = f.disallowedSelfRefs + defName
+            )
+          )
+          val (paramBindings, linkedParamGroups) = linkFormalParamGroups(paramGroups, selfDisallowedScope)
+          val paramNames = paramBindings.foldLeft(Set.empty[String]) { (s, b) =>
+            s + b.name
+          }
+          val defBodyScope = pushBindingFrame(
+            selfDisallowedScope,
+            paramBindings,
+            currentFuture(selfDisallowedScope),
+            currentDisallowed(selfDisallowedScope) -- paramNames
+          )
+          val linkedBody = linkPosExpression(body, defBodyScope)
           val linkedReturnType = returnType.fold[Option[Pos[LinkedPhase.TypeIdent[Pos]]]](None) { rt =>
-            Some(ascribeTypeIdent(rt, currentEnv, remainingFuture, acc.disallowed + defName))
+            Some(ascribeTypeIdent(rt, selfDisallowedScope))
           }
 
           val newDecl: LinkedPhase.Declaration[Pos] = LinkedPhase.Declaration.Def(linkedName, linkedParamGroups, linkedReturnType, linkedBody)
-          val linkedDecl = Pos(newDecl, decl.begin, decl.end)
-          val nextBindings = if (isDuplicate) acc.currentBindings else acc.currentBindings :+ defBinding
-          val nextDisallowed = if (isDuplicate) acc.disallowed else acc.disallowed - defName
-          BlockAcc(nextBindings, remainingFuture, nextDisallowed, acc.linkedDecls :+ linkedDecl)
+          val nextScope = acc.currentScope.modifyCurrentFrame { f =>
+            val withFuture = f.copy(futureInBlock = f.futureInBlock -- declNames)
+            if (isDuplicate) {
+              withFuture
+            } else {
+              withFuture.addBinding(defBinding)
+            }
+          }
+          BlockAcc(nextScope, acc.linkedDecls :+ Pos(newDecl, decl.begin, decl.end))
 
         case DesugaredPhase.Declaration.Error(err) =>
           val newDecl: LinkedPhase.Declaration[Pos] = LinkedPhase.Declaration.Error(err)
-          val linkedDecl = Pos(newDecl, decl.begin, decl.end)
-          BlockAcc(acc.currentBindings, remainingFuture, acc.disallowed, acc.linkedDecls :+ linkedDecl)
+          val nextScope = acc.currentScope.modifyCurrentFrame { f =>
+            f.copy(futureInBlock = f.futureInBlock -- declNames)
+          }
+          BlockAcc(nextScope, acc.linkedDecls :+ Pos(newDecl, decl.begin, decl.end))
       }
     }
 
-    val finalBlockEnv = env.pushLayer(blockResult.currentBindings)
-    val linkedResult = linkPosExpression(result, finalBlockEnv, blockResult.futureNames, blockResult.disallowed)
+    val linkedResult = linkPosExpression(result, blockResult.currentScope)
     LinkedPhase.Block(blockResult.linkedDecls, linkedResult)
   }
 
   private def linkPattern(pattern: Pos[DesugaredPhase.Pattern[Pos]],
                           depth: Int,
-                          scopeBindings: Map[String, ScopeBinding],
-                          env: LexicalScope,
-                          futureInBlock: Set[String],
-                          disallowedSelfRefs: Set[String]): Pos[LinkedPhase.Pattern[Pos]] = {
+                          scopeBindings: Map[String, UnifiedScopeBinding],
+                          scope: UnifiedScope): Pos[LinkedPhase.Pattern[Pos]] = {
     val linkedVal: LinkedPhase.Pattern[Pos] = pattern.value match {
       case DesugaredPhase.Pattern.Identifier(name) =>
         val n = name.value.name
@@ -579,24 +595,24 @@ final class Linker private(methodResolver: MethodResolver,
           case None => LinkedInfo.Error(SemanticError.DuplicateDefinition(n))
         }
         val linkedIdent = posIdent(info, name.begin, name.end)
-        val linkedInner = linkPattern(inner, depth, scopeBindings, env, futureInBlock, disallowedSelfRefs)
+        val linkedInner = linkPattern(inner, depth, scopeBindings, scope)
         LinkedPhase.Pattern.As(linkedIdent, linkedInner)
 
       case DesugaredPhase.Pattern.Typed(inner, ascription) =>
-        LinkedPhase.Pattern.Typed(linkPattern(inner, depth, scopeBindings, env, futureInBlock, disallowedSelfRefs), ascribeTypeIdent(ascription, env, futureInBlock, disallowedSelfRefs))
+        LinkedPhase.Pattern.Typed(linkPattern(inner, depth, scopeBindings, scope), ascribeTypeIdent(ascription, scope))
 
       case DesugaredPhase.Pattern.Tuple(elements) =>
         LinkedPhase.Pattern.Tuple(
           elements.foldLeft(Vector.empty[Pos[LinkedPhase.Pattern[Pos]]]) { (acc, el) =>
-            acc :+ linkPattern(el, depth, scopeBindings, env, futureInBlock, disallowedSelfRefs)
+            acc :+ linkPattern(el, depth, scopeBindings, scope)
           }
         )
 
       case DesugaredPhase.Pattern.Product(typeId, args) =>
         LinkedPhase.Pattern.Product(
-          ascribeTypeIdent(typeId, env, futureInBlock, disallowedSelfRefs),
+          ascribeTypeIdent(typeId, scope),
           args.foldLeft(Vector.empty[Pos[LinkedPhase.Pattern[Pos]]]) { (acc, el) =>
-            acc :+ linkPattern(el, depth, scopeBindings, env, futureInBlock, disallowedSelfRefs)
+            acc :+ linkPattern(el, depth, scopeBindings, scope)
           }
         )
 
@@ -645,16 +661,14 @@ final class Linker private(methodResolver: MethodResolver,
   }
 
   private def linkFormalParamGroups(paramGroups: Vector[Pos[DesugaredPhase.FormalParameterGroup[Pos]]],
-                                    env: LexicalScope,
-                                    futureInBlock: Set[String],
-                                    disallowedSelfRefs: Set[String]): (Vector[ScopeBinding], Vector[Pos[LinkedPhase.FormalParameterGroup[Pos]]]) = {
-    case class ParamAcc(bindings: Vector[ScopeBinding],
+                                    scope: UnifiedScope): (Vector[UnifiedScopeBinding], Vector[Pos[LinkedPhase.FormalParameterGroup[Pos]]]) = {
+    case class ParamAcc(bindings: Vector[UnifiedScopeBinding],
                         seen: Set[String],
                         linkedGroups: Vector[Pos[LinkedPhase.FormalParameterGroup[Pos]]])
 
     val initial = ParamAcc(Vector.empty, Set.empty, Vector.empty)
     val res = paramGroups.foldLeft(initial) { (acc, group) =>
-      case class GroupAcc(bindings: Vector[ScopeBinding],
+      case class GroupAcc(bindings: Vector[UnifiedScopeBinding],
                           seen: Set[String],
                           linkedParams: Vector[Pos[LinkedPhase.FormalParameter[Pos]]])
 
@@ -662,19 +676,19 @@ final class Linker private(methodResolver: MethodResolver,
       val gRes = group.value.parameters.foldLeft(gInitial) { (pAcc, p) =>
         val paramName = p.value.name.value.name
         val slot = pAcc.bindings.length
-        val linkedTyp = ascribeTypeIdent(p.value.typ, env, futureInBlock, disallowedSelfRefs)
+        val linkedTyp = ascribeTypeIdent(p.value.typ, scope)
         if (pAcc.seen.contains(paramName)) {
           val linkedIdent = posIdent(LinkedInfo.Error(SemanticError.DuplicateDefinition(paramName)), p.value.name.begin, p.value.name.end)
           val linkedDefault = p.value.default.fold[Option[Pos[LinkedPhase.Expression[Pos]]]](None) { d =>
-            Some(linkPosExpression(d, LexicalScope.empty, Set.empty, Set.empty))
+            Some(linkPosExpression(d, UnifiedScope.empty))
           }
           val linkedP = Pos(LinkedPhase.FormalParameter(linkedIdent, linkedTyp, linkedDefault), p.begin, p.end)
           pAcc.copy(linkedParams = pAcc.linkedParams :+ linkedP)
         } else {
-          val binding = ScopeBinding(paramName, slot, LocalBindingKind.Parameter)
+          val binding = UnifiedScopeBinding(paramName, slot, LocalBindingKind.Parameter, None)
           val linkedIdent = posIdent(LinkedInfo.Local(0, slot, paramName, LocalBindingKind.Parameter), p.value.name.begin, p.value.name.end)
           val linkedDefault = p.value.default.fold[Option[Pos[LinkedPhase.Expression[Pos]]]](None) { d =>
-            Some(linkPosExpression(d, LexicalScope.empty, Set.empty, Set.empty))
+            Some(linkPosExpression(d, UnifiedScope.empty))
           }
           val linkedP = Pos(LinkedPhase.FormalParameter(linkedIdent, linkedTyp, linkedDefault), p.begin, p.end)
           GroupAcc(pAcc.bindings :+ binding, pAcc.seen + paramName, pAcc.linkedParams :+ linkedP)
@@ -685,17 +699,17 @@ final class Linker private(methodResolver: MethodResolver,
         val vName = v.value.name.value.name
         val vSlot = gRes.bindings.length
         val vIdent = posIdent(LinkedInfo.Local(0, vSlot, vName, LocalBindingKind.Parameter), v.value.name.begin, v.value.name.end)
-        val linkedVTyp = ascribeTypeIdent(v.value.typ, env, futureInBlock, disallowedSelfRefs)
+        val linkedVTyp = ascribeTypeIdent(v.value.typ, scope)
         val vDefault = v.value.default.fold[Option[Pos[LinkedPhase.Expression[Pos]]]](None) { d =>
-          Some(linkPosExpression(d, LexicalScope.empty, Set.empty, Set.empty))
+          Some(linkPosExpression(d, UnifiedScope.empty))
         }
         Some(Pos(LinkedPhase.FormalParameter(vIdent, linkedVTyp, vDefault), v.begin, v.end))
       }
 
-      val variadicBinding = group.value.variadic.fold(Vector.empty[ScopeBinding]) { v =>
+      val variadicBinding = group.value.variadic.fold(Vector.empty[UnifiedScopeBinding]) { v =>
         val vName = v.value.name.value.name
         val vSlot = gRes.bindings.length
-        Vector(ScopeBinding(vName, vSlot, LocalBindingKind.Parameter))
+        Vector(UnifiedScopeBinding(vName, vSlot, LocalBindingKind.Parameter, None))
       }
 
       val linkedGroup = Pos(LinkedPhase.FormalParameterGroup(gRes.linkedParams, linkedVariadic), group.begin, group.end)
@@ -705,17 +719,13 @@ final class Linker private(methodResolver: MethodResolver,
   }
 
   private def ascribeTypeIdent(ti: Pos[TypeIdentifier[Pos]],
-                               env: LexicalScope,
-                               futureInBlock: Set[String],
-                               disallowedSelfRefs: Set[String]): Pos[LinkedPhase.TypeIdent[Pos]] = {
-    val resolved = resolveTypeIdentifier(ti.value, env, futureInBlock, disallowedSelfRefs)
+                               scope: UnifiedScope): Pos[LinkedPhase.TypeIdent[Pos]] = {
+    val resolved = resolveTypeIdentifier(ti.value, scope)
     Pos(resolved, ti.begin, ti.end)
   }
 
   private def resolveTypeIdentifier(ti: TypeIdentifier[Pos],
-                                    env: LexicalScope,
-                                    futureInBlock: Set[String],
-                                    disallowedSelfRefs: Set[String]): Either[TypeResolutionError, ProperType[TypeId]] = {
+                                    scope: UnifiedScope): Either[TypeResolutionError, ProperType[TypeId]] = {
     ti match {
       case TypeIdentifier.Name(name) =>
         resolveNamedType(Vector(name.value.name))
@@ -727,38 +737,36 @@ final class Linker private(methodResolver: MethodResolver,
         }
 
       case TypeIdentifier.Applied(qualifier, args) =>
-        resolveAppliedType(qualifier.value, args, env, futureInBlock, disallowedSelfRefs)
+        resolveAppliedType(qualifier.value, args, scope)
 
       case TypeIdentifier.Function(params, result) =>
-        resolveFunctionType(params, result, env, futureInBlock, disallowedSelfRefs)
+        resolveFunctionType(params, result, scope)
 
       case TypeIdentifier.Conjunction(conjunctionType, components) =>
-        resolveConjunctionType(conjunctionType, components, env, futureInBlock, disallowedSelfRefs)
+        resolveConjunctionType(conjunctionType, components, scope)
 
       case TypeIdentifier.Tuple(elements) =>
-        resolveTupleType(elements, env, futureInBlock, disallowedSelfRefs)
+        resolveTupleType(elements, scope)
 
       case TypeIdentifier.Singleton(path) =>
-        resolveSingletonType(path.value, env, futureInBlock, disallowedSelfRefs)
+        resolveSingletonType(path.value, scope)
     }
   }
 
   private def resolveSingletonType(path: TypeIdentifier[Pos],
-                                   env: LexicalScope,
-                                   futureInBlock: Set[String],
-                                   disallowedSelfRefs: Set[String]): Either[TypeResolutionError, ProperType[TypeId]] = {
+                                   scope: UnifiedScope): Either[TypeResolutionError, ProperType[TypeId]] = {
     extractTypeNameSegments(path) match {
       case None =>
         Left(TypeResolutionError.InvalidSingletonPath("<complex path>"))
 
       case Some(segments) if segments.size == 1 =>
         val name = segments.head
-        if (disallowedSelfRefs.contains(name)) {
+        if (scope.isDisallowedSelfRef(name)) {
           Left(TypeResolutionError.RecursiveReference(name))
-        } else if (futureInBlock.contains(name)) {
+        } else if (scope.isFutureInBlock(name)) {
           Left(TypeResolutionError.ForwardReference(name))
         } else {
-          env.lookup(name) match {
+          scope.lookup(name) match {
             case Some((depth, binding)) =>
               Right(Type.Singleton(TermSymbolId.Local(name, depth, binding.slot)))
             case None =>
@@ -842,9 +850,7 @@ final class Linker private(methodResolver: MethodResolver,
 
   private def resolveAppliedType(qualifier: TypeIdentifier[Pos],
                                  args: ::[Pos[TypeIdentifier[Pos]]],
-                                 env: LexicalScope,
-                                 futureInBlock: Set[String],
-                                 disallowedSelfRefs: Set[String]): Either[TypeResolutionError, ProperType[TypeId]] = {
+                                 scope: UnifiedScope): Either[TypeResolutionError, ProperType[TypeId]] = {
     extractTypeNameSegments(qualifier) match {
       case None =>
         Left(TypeResolutionError.UnknownType("<applied type>"))
@@ -854,7 +860,7 @@ final class Linker private(methodResolver: MethodResolver,
         lookupType(segments) match {
           case Left(err) => Left(err)
           case Right(ctor: Type.Constructor[TypeId]) =>
-            sequenceTypeIdents(args.toVector, env, futureInBlock, disallowedSelfRefs) match {
+            sequenceTypeIdents(args.toVector, scope) match {
               case Left(err) => Left(err)
               case Right(argTypes) =>
                 if (argTypes.length == ctor.parameters.length) {
@@ -871,13 +877,11 @@ final class Linker private(methodResolver: MethodResolver,
 
   private def resolveFunctionType(params: Vector[Pos[TypeIdentifier[Pos]]],
                                   result: Pos[TypeIdentifier[Pos]],
-                                  env: LexicalScope,
-                                  futureInBlock: Set[String],
-                                  disallowedSelfRefs: Set[String]): Either[TypeResolutionError, ProperType[TypeId]] = {
-    sequenceTypeIdents(params, env, futureInBlock, disallowedSelfRefs) match {
+                                  scope: UnifiedScope): Either[TypeResolutionError, ProperType[TypeId]] = {
+    sequenceTypeIdents(params, scope) match {
       case Left(err) => Left(err)
       case Right(paramTypes) =>
-        resolveTypeIdentifier(result.value, env, futureInBlock, disallowedSelfRefs) match {
+        resolveTypeIdentifier(result.value, scope) match {
           case Left(err) => Left(err)
           case Right(resultType) => Right(Type.function(paramTypes: _*)(resultType))
         }
@@ -886,10 +890,8 @@ final class Linker private(methodResolver: MethodResolver,
 
   private def resolveConjunctionType(conjunctionType: ConjunctionType,
                                      components: Vector[Pos[TypeIdentifier[Pos]]],
-                                     env: LexicalScope,
-                                     futureInBlock: Set[String],
-                                     disallowedSelfRefs: Set[String]): Either[TypeResolutionError, ProperType[TypeId]] = {
-    sequenceTypeIdents(components, env, futureInBlock, disallowedSelfRefs) match {
+                                     scope: UnifiedScope): Either[TypeResolutionError, ProperType[TypeId]] = {
+    sequenceTypeIdents(components, scope) match {
       case Left(err) => Left(err)
       case Right(types) =>
         types match {
@@ -906,10 +908,8 @@ final class Linker private(methodResolver: MethodResolver,
   }
 
   private def resolveTupleType(elements: Vector[Pos[TypeIdentifier[Pos]]],
-                               env: LexicalScope,
-                               futureInBlock: Set[String],
-                               disallowedSelfRefs: Set[String]): Either[TypeResolutionError, ProperType[TypeId]] = {
-    sequenceTypeIdents(elements, env, futureInBlock, disallowedSelfRefs) match {
+                               scope: UnifiedScope): Either[TypeResolutionError, ProperType[TypeId]] = {
+    sequenceTypeIdents(elements, scope) match {
       case Left(err) => Left(err)
       case Right(types) =>
         types match {
@@ -922,19 +922,37 @@ final class Linker private(methodResolver: MethodResolver,
   }
 
   private def sequenceTypeIdents(items: Vector[Pos[TypeIdentifier[Pos]]],
-                                 env: LexicalScope,
-                                 futureInBlock: Set[String],
-                                 disallowedSelfRefs: Set[String]): Either[TypeResolutionError, Vector[ProperType[TypeId]]] =
+                                 scope: UnifiedScope): Either[TypeResolutionError, Vector[ProperType[TypeId]]] =
     items.foldLeft(Right(Vector.empty[ProperType[TypeId]]): Either[TypeResolutionError, Vector[ProperType[TypeId]]]) { (acc, item) =>
       acc match {
         case Left(err) => Left(err)
         case Right(types) =>
-          resolveTypeIdentifier(item.value, env, futureInBlock, disallowedSelfRefs) match {
+          resolveTypeIdentifier(item.value, scope) match {
             case Left(err) => Left(err)
             case Right(t) => Right(types :+ t)
           }
       }
     }
+
+  private def currentFuture(scope: UnifiedScope): Set[String] =
+    scope.frames.headOption.fold(Set.empty[String])(_.futureInBlock)
+
+  private def currentDisallowed(scope: UnifiedScope): Set[String] =
+    scope.frames.headOption.fold(Set.empty[String])(_.disallowedSelfRefs)
+
+  /**
+   * Moves sentinel sets onto the new innermost frame so all-frames queries match the former merged-set parameters.
+   */
+  private def pushBindingFrame(scope: UnifiedScope,
+                               bindings: Vector[UnifiedScopeBinding],
+                               futureInBlock: Set[String],
+                               disallowedSelfRefs: Set[String]): UnifiedScope = {
+    val cleared = scope.frames match {
+      case Nil => scope
+      case _ => scope.modifyCurrentFrame(f => f.copy(futureInBlock = Set.empty, disallowedSelfRefs = Set.empty))
+    }
+    cleared.pushFrame(ScopeFrame(bindings, futureInBlock, disallowedSelfRefs))
+  }
 
   private def posIdent(info: LinkedInfo, begin: CharIndex, end: CharIndex): Pos[LinkedPhase.Ident] =
     Pos(info, begin, end)
