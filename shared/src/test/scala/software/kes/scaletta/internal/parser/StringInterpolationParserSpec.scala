@@ -5,8 +5,10 @@ import org.scalatest.matchers.should.Matchers
 import org.scalatest.prop.TableDrivenPropertyChecks
 import software.kes.scaletta.common.Interpolator
 import software.kes.scaletta.internal.ast.AstBuilders._
+import software.kes.scaletta.internal.ast.ParsedPhase.InterpolatedString
 import software.kes.scaletta.internal.format.FormatSpecifier._
 import software.kes.scaletta.internal.format.FormatSpecifierError
+import software.kes.scaletta.internal.reporting.{CharIndex, Pos}
 import software.kes.scaletta.internal.scanner.Token
 import software.kes.scaletta.testsupport.ParseErrorMatchers._
 import software.kes.scaletta.testsupport.{ParserTestOps, ParserTestSupport}
@@ -299,6 +301,83 @@ final class StringInterpolationParserSpec extends AnyFunSpec with Matchers with 
           ParseError.InvalidFormatSpecifier(FormatSpecifierError.PrecisionNotPermitted('d')).spanning(22, 25),
           ParseError.InvalidFormatSpecifier(FormatSpecifierError.MissingConversion).spanning(35, 35)
         ) producing fLitSimple("first ", (ref("a"), "%z second "), (ref("b"), "%.2d third "), (ref("c"), "%"))
+      }
+    }
+
+    describe("Dedicated Position Attribution") {
+
+      it("should produce None for absent leading and trailing string slices (s\"$x$y\")") {
+        val result = support.parse("s\"$x$y\"")
+        result.errors shouldBe empty
+        result.value match {
+          case Some(posExpr) =>
+            posExpr.value match {
+              case InterpolatedString(interpolator, leading, segments) =>
+                interpolator shouldBe Interpolator.fromName("s")
+                leading shouldBe None
+                segments should have size 2
+                segments(0).trailing shouldBe None
+                segments(0).format shouldBe None
+                segments(1).trailing shouldBe None
+                segments(1).format shouldBe None
+              case other => fail(s"Expected InterpolatedString, got $other")
+            }
+          case None => fail("Expected successful parse result")
+        }
+      }
+
+      it("should produce exact positional spans for leading and trailing slices (s\"hello $x world\")") {
+        val result = support.parse("s\"hello $x world\"")
+        result.errors shouldBe empty
+        result.value match {
+          case Some(posExpr) =>
+            posExpr.value match {
+              case InterpolatedString(interpolator, leading, segments) =>
+                interpolator shouldBe Interpolator.fromName("s")
+                leading shouldBe Some(Pos("hello ", CharIndex(2), CharIndex(7)))
+                segments should have size 1
+                segments(0).trailing shouldBe Some(Pos(" world", CharIndex(10), CharIndex(15)))
+                segments(0).format shouldBe None
+              case other => fail(s"Expected InterpolatedString, got $other")
+            }
+          case None => fail("Expected successful parse result")
+        }
+      }
+
+      it("should produce exact positional spans for format specifiers and trailing slices (f\"val: $x%+10d rest\")") {
+        val result = support.parse("f\"val: $x%+10d rest\"")
+        result.errors shouldBe empty
+        result.value match {
+          case Some(posExpr) =>
+            posExpr.value match {
+              case InterpolatedString(interpolator, leading, segments) =>
+                interpolator shouldBe Interpolator.F
+                leading shouldBe Some(Pos("val: ", CharIndex(2), CharIndex(6)))
+                segments should have size 1
+                segments(0).format shouldBe Some(Pos(DecimalIntegral(Alignment.Right(10), SignFormat.AlwaysSign, false), CharIndex(9), CharIndex(13)))
+                segments(0).trailing shouldBe Some(Pos(" rest", CharIndex(14), CharIndex(18)))
+              case other => fail(s"Expected InterpolatedString, got $other")
+            }
+          case None => fail("Expected successful parse result")
+        }
+      }
+
+      it("should produce unescaped leading slice with exact bounds (f\"rate: 100%% next: $x%d\")") {
+        val result = support.parse("f\"rate: 100%% next: $x%d\"")
+        result.errors shouldBe empty
+        result.value match {
+          case Some(posExpr) =>
+            posExpr.value match {
+              case InterpolatedString(interpolator, leading, segments) =>
+                interpolator shouldBe Interpolator.F
+                leading shouldBe Some(Pos("rate: 100% next: ", CharIndex(2), CharIndex(19)))
+                segments should have size 1
+                segments(0).format shouldBe Some(Pos(DecimalIntegral(Alignment.Unspecified, SignFormat.Default, false), CharIndex(22), CharIndex(23)))
+                segments(0).trailing shouldBe None
+              case other => fail(s"Expected InterpolatedString, got $other")
+            }
+          case None => fail("Expected successful parse result")
+        }
       }
     }
   }

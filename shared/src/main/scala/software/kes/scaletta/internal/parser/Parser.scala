@@ -203,7 +203,8 @@ final class Parser private() {
           if (isF) {
             FormatSpecifierParser.parse(text, followsVariable = false) match {
               case FormatSpecifierParser.Result.Success(_, trailing) =>
-                if (trailing.value.isEmpty) None else Some(trailing)
+                if (trailing.value.isEmpty) None
+                else Some(Pos(trailing.value, CharIndex(partPos.begin.value + trailing.begin.value), CharIndex(partPos.begin.value + trailing.end.value)))
               case FormatSpecifierParser.Result.Failure(err) =>
                 reportError(Pos(ParseError.InvalidFormatSpecifier(err.value), CharIndex(partPos.begin.value + err.begin.value), CharIndex(partPos.begin.value + err.end.value)))
                 if (text.isEmpty) None else Some(partPos.as(text))
@@ -224,7 +225,8 @@ final class Parser private() {
                   val format = specOpt.map { s =>
                     Pos(s.value, CharIndex(partPos.begin.value + s.begin.value), CharIndex(partPos.begin.value + s.end.value))
                   }
-                  val optTrailing = if (trailing.value.isEmpty) None else Some(trailing)
+                  val optTrailing = if (trailing.value.isEmpty) None
+                  else Some(Pos(trailing.value, CharIndex(partPos.begin.value + trailing.begin.value), CharIndex(partPos.begin.value + trailing.end.value)))
                   (optTrailing, format)
                 case FormatSpecifierParser.Result.Failure(err) =>
                   reportError(Pos(ParseError.InvalidFormatSpecifier(err.value), CharIndex(partPos.begin.value + err.begin.value), CharIndex(partPos.begin.value + err.end.value)))
