@@ -197,43 +197,45 @@ final class Parser private() {
     private def parseInterpolatedString(token: Pos[Token], interpolator: Interpolator): ExprResult[Pos] = {
       val isF = interpolator == Interpolator.F
 
-      val initial = scanner.peek(1).value match {
+      val initial: Option[Pos[String]] = scanner.peek(1).value match {
         case Token.InterpolatedPart(text) =>
           val partPos = scanner.get()
           if (isF) {
             FormatSpecifierParser.parse(text, followsVariable = false) match {
               case FormatSpecifierParser.Result.Success(_, trailing) =>
-                trailing.value
+                if (trailing.value.isEmpty) None else Some(trailing)
               case FormatSpecifierParser.Result.Failure(err) =>
                 reportError(Pos(ParseError.InvalidFormatSpecifier(err.value), CharIndex(partPos.begin.value + err.begin.value), CharIndex(partPos.begin.value + err.end.value)))
-                text
+                if (text.isEmpty) None else Some(partPos.as(text))
             }
           } else {
-            text
+            if (text.isEmpty) None else Some(partPos.as(text))
           }
-        case _ => ""
+        case _ => None
       }
 
-      def parseTrailing(): (String, Option[FormatSpecifier]) = {
+      def parseTrailing(): (Option[Pos[String]], Option[Pos[FormatSpecifier]]) = {
         scanner.peek(1).value match {
           case Token.InterpolatedPart(text) =>
             val partPos = scanner.get()
             if (isF) {
               FormatSpecifierParser.parse(text, followsVariable = true) match {
                 case FormatSpecifierParser.Result.Success(specOpt, trailing) =>
-                  val format = specOpt match {
-                    case Some(s) => Some(s.value)
-                    case None => None
+                  val format = specOpt.map { s =>
+                    Pos(s.value, CharIndex(partPos.begin.value + s.begin.value), CharIndex(partPos.begin.value + s.end.value))
                   }
-                  (trailing.value, format)
+                  val optTrailing = if (trailing.value.isEmpty) None else Some(trailing)
+                  (optTrailing, format)
                 case FormatSpecifierParser.Result.Failure(err) =>
                   reportError(Pos(ParseError.InvalidFormatSpecifier(err.value), CharIndex(partPos.begin.value + err.begin.value), CharIndex(partPos.begin.value + err.end.value)))
-                  (text, None)
+                  val optTrailing = if (text.isEmpty) None else Some(partPos.as(text))
+                  (optTrailing, None)
               }
             } else {
-              (text, None)
+              val optTrailing = if (text.isEmpty) None else Some(partPos.as(text))
+              (optTrailing, None)
             }
-          case _ => ("", None)
+          case _ => (None, None)
         }
       }
 

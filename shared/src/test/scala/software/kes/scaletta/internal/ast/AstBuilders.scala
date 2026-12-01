@@ -23,33 +23,50 @@ object AstBuilders {
 
   def litUnit: Expression[Id] = Literal.unit()
 
-  def interpolatedString(interpolator: Interpolator, leading: String, segments: (Expression[Id], String)*): Expression[Id] =
-    InterpolatedString[Id](interpolator, leading, segments.toVector.map {
-      case (e, s) => InterpolatorSegment[Id](e, s, None)
-    })
+  private def optString(s: String): Option[String] =
+    if (s.isEmpty) None else Some(s)
+
+  def interpolatedString(interpolator: Interpolator,
+                         leading: String,
+                         segments: (Expression[Id], String)*): Expression[Id] =
+    InterpolatedString[Id](
+      interpolator,
+      optString(leading),
+      segments.toVector.map { case (e, s) =>
+        InterpolatorSegment[Id](e, optString(s), None)
+      }
+    )
 
   def sLit(leading: String, segments: (Expression[Id], String)*): Expression[Id] =
     interpolatedString(Interpolator.fromName("s"), leading, segments: _*)
 
   def fLit(leading: String, segments: InterpolatorSegment[Id]*): Expression[Id] =
-    InterpolatedString[Id](Interpolator.fromName("f"), leading, segments.toVector)
+    InterpolatedString[Id](Interpolator.fromName("f"), optString(leading), segments.toVector)
 
   def fLitSimple(leading: String, segments: (Expression[Id], String)*): Expression[Id] =
-    InterpolatedString[Id](Interpolator.fromName("f"), leading, segments.toVector.map {
-      case (e, s) => InterpolatorSegment[Id](e, s, None)
-    })
+    InterpolatedString[Id](
+      Interpolator.fromName("f"),
+      optString(leading),
+      segments.toVector.map { case (e, s) =>
+        InterpolatorSegment[Id](e, optString(s), None)
+      }
+    )
 
-  def fSeg(expression: Expression[Id], trailing: String, format: Option[FormatSpecifier]): InterpolatorSegment[Id] =
-    InterpolatorSegment[Id](expression, trailing, format)
+  def fSeg(expression: Expression[Id],
+           trailing: String,
+           format: Option[FormatSpecifier]): InterpolatorSegment[Id] =
+    InterpolatorSegment[Id](expression, optString(trailing), format)
 
-  def fSeg(expression: Expression[Id], trailing: String, format: FormatSpecifier): InterpolatorSegment[Id] =
-    InterpolatorSegment[Id](expression, trailing, Some(format))
+  def fSeg(expression: Expression[Id],
+           trailing: String,
+           format: FormatSpecifier): InterpolatorSegment[Id] =
+    InterpolatorSegment[Id](expression, optString(trailing), Some(format))
 
   def fSeg(expression: Expression[Id], format: FormatSpecifier): InterpolatorSegment[Id] =
-    InterpolatorSegment[Id](expression, "", Some(format))
+    InterpolatorSegment[Id](expression, None, Some(format))
 
   def fSeg(expression: Expression[Id], trailing: String): InterpolatorSegment[Id] =
-    InterpolatorSegment[Id](expression, trailing, None)
+    InterpolatorSegment[Id](expression, optString(trailing), None)
 
   def errExpr(error: ParseError): Expression[Id] = Expression.Error[Id](error)
 

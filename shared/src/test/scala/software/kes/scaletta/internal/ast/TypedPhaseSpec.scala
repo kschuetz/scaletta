@@ -185,15 +185,21 @@ final class TypedPhaseSpec extends AnyFunSpec with Matchers {
 
       lambda.mapK(posToAttr) shouldBe TypedPhase.Lambda[Attributed](Vector(expectedParam), expectedBody)
 
+      val interpLeading = Pos("prefix ", CharIndex(1), CharIndex(7))
+      val interpTrailing = Pos(" suffix", CharIndex(24), CharIndex(30))
       val interp = TypedPhase.InterpolatedString[Pos](
         LinkedInterpolator.Raw,
-        "prefix ",
-        Vector(TypedPhase.InterpolatorSegment(body, " suffix", None))
+        Some(interpLeading),
+        Vector(TypedPhase.InterpolatorSegment(body, Some(interpTrailing), None))
       )
+
+      val expectedLeading = Attributed("prefix ", CharIndex(1), CharIndex(7), intType)
+      val expectedTrailing = Attributed(" suffix", CharIndex(24), CharIndex(30), intType)
+
       interp.mapK(posToAttr) shouldBe TypedPhase.InterpolatedString[Attributed](
         LinkedInterpolator.Raw,
-        "prefix ",
-        Vector(TypedPhase.InterpolatorSegment(expectedBody, " suffix", None))
+        Some(expectedLeading),
+        Vector(TypedPhase.InterpolatorSegment(expectedBody, Some(expectedTrailing), None))
       )
     }
 

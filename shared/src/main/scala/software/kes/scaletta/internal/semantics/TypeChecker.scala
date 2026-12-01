@@ -436,7 +436,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse, methodResolver: Meth
   }
 
   private def checkInterpolatedString(interpolator: LinkedInterpolator,
-                                      leading: String,
+                                      leading: Option[Pos[String]],
                                       segments: Vector[LinkedPhase.InterpolatorSegment[Pos]],
                                       begin: CharIndex,
                                       end: CharIndex,
@@ -450,9 +450,12 @@ final class TypeChecker private(typeUniverse: TypeUniverse, methodResolver: Meth
     val interpInit = InterpAcc(Vector.empty, s1)
     val interpRes = segments.foldLeft(interpInit) { case (acc, seg) =>
       val (attrExpr, nextSt) = checkPosExpression(seg.expression, env, acc.st)
-      InterpAcc(acc.attrSegments :+ TypedPhase.InterpolatorSegment(attrExpr, seg.trailing, seg.format), nextSt)
+      val attrTrailing = seg.trailing.map(p => Attributed(p.value, p.begin, p.end, CoreTypes.StringT))
+      val attrFormat = seg.format.map(p => Attributed(p.value, p.begin, p.end, CoreTypes.StringT))
+      InterpAcc(acc.attrSegments :+ TypedPhase.InterpolatorSegment(attrExpr, attrTrailing, attrFormat), nextSt)
     }
-    val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.InterpolatedString(interpolator, leading, interpRes.attrSegments),
+    val attrLeading = leading.map(p => Attributed(p.value, p.begin, p.end, CoreTypes.StringT))
+    val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.InterpolatedString(interpolator, attrLeading, interpRes.attrSegments),
       begin, end, interpolator.resultType)
     (attr, interpRes.st)
   }

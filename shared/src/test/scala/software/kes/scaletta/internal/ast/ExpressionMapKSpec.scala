@@ -117,14 +117,14 @@ final class ExpressionMapKSpec extends AnyFunSpec with Matchers {
     it("should transform InterpolatedString") {
       val expr = InterpolatedString[Id](
         Interpolator.S,
-        "pre",
-        Vector(InterpolatorSegment[Id](Literal.IntLiteral[Id](1), "post", None))
+        Some("pre"),
+        Vector(InterpolatorSegment[Id](Literal.IntLiteral[Id](1), Some("post"), None))
       )
       val result = expr.mapK(idToOption)
       result shouldBe InterpolatedString[Option](
         Interpolator.S,
-        "pre",
-        Vector(InterpolatorSegment[Option](Some(Literal.IntLiteral[Option](1)), "post", None))
+        Some(Some("pre")),
+        Vector(InterpolatorSegment[Option](Some(Literal.IntLiteral[Option](1)), Some(Some("post")), None))
       )
     }
 

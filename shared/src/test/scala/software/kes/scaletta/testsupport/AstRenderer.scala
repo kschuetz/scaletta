@@ -345,16 +345,16 @@ private class AstRenderer(settings: Settings,
   }
 
   private def renderInterpolatedString(interpolator: Interpolator,
-                                       leading: String,
+                                       leading: Option[String],
                                        segments: Vector[InterpolatorSegment[Id]]): Unit = {
     write(interpolator.name)
     write("\"")
-    write(leading) // TODO: escape? Interpolated strings might not need escaping of everything
+    leading.foreach(write) // TODO: escape? Interpolated strings might not need escaping of everything
     segments.foreach { seg =>
       write("${")
       render(seg.expression)
       write("}")
-      write(seg.trailing)
+      seg.trailing.foreach(write)
     }
     write("\"")
   }
