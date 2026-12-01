@@ -170,11 +170,9 @@ final class Desugarer private() {
       Identifier(s"$$synth$$$synthCounter")
     }
 
-    def desugarEnums(
-                      enums: Vector[Pos[ParsedPhase.Enumerator[Pos]]],
-                      spanBegin: CharIndex,
-                      spanEnd: CharIndex
-                    ): ExprPos = {
+    def desugarEnums(enums: Vector[Pos[ParsedPhase.Enumerator[Pos]]],
+                     spanBegin: CharIndex,
+                     spanEnd: CharIndex): ExprPos = {
       val leadingBindings = enums.takeWhile {
         case Pos(_: ParsedPhase.Enumerator.ValueBinding[Pos], _, _) => true
         case _ => false

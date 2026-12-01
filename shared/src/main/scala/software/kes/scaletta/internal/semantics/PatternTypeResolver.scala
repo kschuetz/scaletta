@@ -6,10 +6,8 @@ import software.kes.scaletta.internal.types.{TypeResolutionError, TypeUniverse}
 private[semantics] final class PatternTypeResolver(typeUniverse: TypeUniverse) {
   private val hierarchy = typeUniverse.hierarchy
 
-  def productType(
-                   typeId: Either[TypeResolutionError, ProperType[TypeId]],
-                   targetType: ProperType[TypeId]
-                 ): Option[ProperType[TypeId]] = typeId match {
+  def productType(typeId: Either[TypeResolutionError, ProperType[TypeId]],
+                  targetType: ProperType[TypeId]): Option[ProperType[TypeId]] = typeId match {
     case Right(resolvedType) => Some(resolvedType)
     case Left(TypeResolutionError.NotAProperType(name)) =>
       constructor(name) match {

@@ -99,10 +99,8 @@ final class PatternChecker private[scaletta](typeUniverse: TypeUniverse) {
     case LinkedPhase.Pattern.Error(_) => Right(Map.empty)
   }
 
-  private def typePatterns(
-                            patterns: Vector[Pos[LinkedPhase.Pattern[Pos]]],
-                            targetTypes: Vector[ProperType[TypeId]]
-                          ): Either[SemanticError, Map[String, ProperType[TypeId]]] = {
+  private def typePatterns(patterns: Vector[Pos[LinkedPhase.Pattern[Pos]]],
+                           targetTypes: Vector[ProperType[TypeId]]): Either[SemanticError, Map[String, ProperType[TypeId]]] = {
     if (patterns.size != targetTypes.size) {
       Left(SemanticError.TypeMismatch(Type.Top, Type.Top))
     } else {

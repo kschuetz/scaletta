@@ -42,10 +42,8 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
   private def typed(inner: Pos[LinkedPhase.Pattern[Pos]], target: ProperType[TypeId]): Pos[LinkedPhase.Pattern[Pos]] =
     pos(LinkedPhase.Pattern.Typed[Pos](inner, pos(Right(target))))
 
-  private def clause(
-                      pattern: Pos[LinkedPhase.Pattern[Pos]],
-                      guard: Option[Pos[LinkedPhase.Expression[Pos]]] = None
-                    ): Pos[LinkedPhase.Case[Pos]] =
+  private def clause(pattern: Pos[LinkedPhase.Pattern[Pos]],
+                     guard: Option[Pos[LinkedPhase.Expression[Pos]]] = None): Pos[LinkedPhase.Case[Pos]] =
     pos(LinkedPhase.Case[Pos](pattern, guard, pos(LinkedPhase.Literal.UnitLiteral[Pos]())))
 
   private def linkedCases(source: String): Vector[Pos[LinkedPhase.Case[Pos]]] = {

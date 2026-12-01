@@ -19,10 +19,8 @@ sealed trait PatternTypeInfo
 object PatternTypeInfo {
   final case class Product(fields: Vector[ProperType[TypeId]]) extends PatternTypeInfo
 
-  final case class Sum(
-                        constructors: Vector[ProperType[TypeId]],
-                        labels: Vector[String] = Vector.empty
-                      ) extends PatternTypeInfo
+  final case class Sum(constructors: Vector[ProperType[TypeId]],
+                       labels: Vector[String] = Vector.empty) extends PatternTypeInfo
 
   case object BooleanDomain extends PatternTypeInfo
 }

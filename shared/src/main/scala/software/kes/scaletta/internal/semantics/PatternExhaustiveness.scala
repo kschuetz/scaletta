@@ -21,17 +21,13 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
 
   private final case class TypeSliceKey(valueType: ProperType[TypeId]) extends ConstructorKey
 
-  private final case class Constructor(
-                                        key: ConstructorKey,
-                                        argumentTypes: Vector[ProperType[TypeId]],
-                                        matchedType: ProperType[TypeId],
-                                        label: String
-                                      )
+  private final case class Constructor(key: ConstructorKey,
+                                       argumentTypes: Vector[ProperType[TypeId]],
+                                       matchedType: ProperType[TypeId],
+                                       label: String)
 
-  def analyze(
-               scrutineeType: ProperType[TypeId],
-               cases: Vector[Pos[LinkedPhase.Case[Pos]]]
-             ): PatternAnalysisResult = {
+  def analyze(scrutineeType: ProperType[TypeId],
+              cases: Vector[Pos[LinkedPhase.Case[Pos]]]): PatternAnalysisResult = {
     val processed: (Vector[Vector[LinkedPhase.Pattern[Pos]]], Vector[Pos[SemanticError]]) =
       cases.foldLeft((Vector.empty[Vector[LinkedPhase.Pattern[Pos]]], Vector.empty[Pos[SemanticError]])) {
         case ((matrix, diagnostics), clause) =>
@@ -64,11 +60,9 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
     PatternAnalysisResult(processed._2 ++ inexhaustive)
   }
 
-  private def isCovered(
-                         matrix: Vector[Vector[LinkedPhase.Pattern[Pos]]],
-                         query: Vector[LinkedPhase.Pattern[Pos]],
-                         targetTypes: Vector[ProperType[TypeId]]
-                       ): Boolean = {
+  private def isCovered(matrix: Vector[Vector[LinkedPhase.Pattern[Pos]]],
+                        query: Vector[LinkedPhase.Pattern[Pos]],
+                        targetTypes: Vector[ProperType[TypeId]]): Boolean = {
     if (targetTypes.isEmpty) {
       matrix.nonEmpty
     } else if (query.isEmpty) {
@@ -100,13 +94,11 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
     }
   }
 
-  private def openTypeCovered(
-                               matrix: Vector[Vector[LinkedPhase.Pattern[Pos]]],
-                               pattern: LinkedPhase.Pattern[Pos],
-                               queryTail: Vector[LinkedPhase.Pattern[Pos]],
-                               typeTail: Vector[ProperType[TypeId]],
-                               targetType: ProperType[TypeId]
-                             ): Boolean = pattern match {
+  private def openTypeCovered(matrix: Vector[Vector[LinkedPhase.Pattern[Pos]]],
+                              pattern: LinkedPhase.Pattern[Pos],
+                              queryTail: Vector[LinkedPhase.Pattern[Pos]],
+                              typeTail: Vector[ProperType[TypeId]],
+                              targetType: ProperType[TypeId]): Boolean = pattern match {
     case LinkedPhase.Pattern.Wildcard() | LinkedPhase.Pattern.Identifier(_) | LinkedPhase.Pattern.Error(_) =>
       val defaultRows = matrix.foldLeft(Vector.empty[Vector[LinkedPhase.Pattern[Pos]]]) {
         case (rows, row) if row.nonEmpty && isTotalOnOpenType(row.head, targetType) => rows :+ row.tail
@@ -207,10 +199,8 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
       openTypeCovered(matrix, unwrapAs(inner.value), queryTail, typeTail, targetType)
   }
 
-  private def isTotalOnOpenType(
-                                 pattern: LinkedPhase.Pattern[Pos],
-                                 targetType: ProperType[TypeId]
-                               ): Boolean = unwrapAs(pattern) match {
+  private def isTotalOnOpenType(pattern: LinkedPhase.Pattern[Pos],
+                                targetType: ProperType[TypeId]): Boolean = unwrapAs(pattern) match {
     case LinkedPhase.Pattern.Wildcard() | LinkedPhase.Pattern.Identifier(_) | LinkedPhase.Pattern.Error(_) => true
     case LinkedPhase.Pattern.Typed(inner, ascription) =>
       ascription.value match {
@@ -222,10 +212,8 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
     case _ => false
   }
 
-  private def specializeRows(
-                              matrix: Vector[Vector[LinkedPhase.Pattern[Pos]]],
-                              constructor: Constructor
-                            ): Vector[Vector[LinkedPhase.Pattern[Pos]]] =
+  private def specializeRows(matrix: Vector[Vector[LinkedPhase.Pattern[Pos]]],
+                             constructor: Constructor): Vector[Vector[LinkedPhase.Pattern[Pos]]] =
     matrix.foldLeft(Vector.empty[Vector[LinkedPhase.Pattern[Pos]]]) {
       case (rows, row) if row.nonEmpty =>
         specialize(unwrapAs(row.head), constructor) match {
@@ -235,10 +223,8 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
       case (rows, _) => rows
     }
 
-  private def specialize(
-                          pattern: LinkedPhase.Pattern[Pos],
-                          constructor: Constructor
-                        ): Option[Vector[LinkedPhase.Pattern[Pos]]] = pattern match {
+  private def specialize(pattern: LinkedPhase.Pattern[Pos],
+                         constructor: Constructor): Option[Vector[LinkedPhase.Pattern[Pos]]] = pattern match {
     case LinkedPhase.Pattern.Wildcard() | LinkedPhase.Pattern.Identifier(_) | LinkedPhase.Pattern.Error(_) =>
       Some(Vector.fill(constructor.argumentTypes.size)(wildcard))
     case LinkedPhase.Pattern.As(_, inner) => specialize(inner.value, constructor)
@@ -320,12 +306,10 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
     case _ => Constructor(TupleKey(0), Vector.empty, tupleType, "tuple")
   }
 
-  private def productConstructor(
-                                  productType: ProperType[TypeId],
-                                  fallbackArity: Int,
-                                  label: String = "",
-                                  fallbackFields: Vector[ProperType[TypeId]] = Vector.empty
-                                ): Constructor = {
+  private def productConstructor(productType: ProperType[TypeId],
+                                 fallbackArity: Int,
+                                 label: String = "",
+                                 fallbackFields: Vector[ProperType[TypeId]] = Vector.empty): Constructor = {
     val fields = if (fallbackFields.nonEmpty || fallbackArity == 0) {
       fallbackFields
     } else {
@@ -355,18 +339,14 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
       case _ => None
     }
 
-  private def substituteFields(
-                                fields: Vector[ProperType[TypeId]],
-                                appliedType: ProperType[TypeId]
-                              ): Vector[ProperType[TypeId]] =
+  private def substituteFields(fields: Vector[ProperType[TypeId]],
+                               appliedType: ProperType[TypeId]): Vector[ProperType[TypeId]] =
     fields.foldLeft(Vector.empty[ProperType[TypeId]]) { (result, field) =>
       result :+ substituteType(field, appliedType)
     }
 
-  private def substituteType(
-                              template: ProperType[TypeId],
-                              appliedType: ProperType[TypeId]
-                            ): ProperType[TypeId] =
+  private def substituteType(template: ProperType[TypeId],
+                             appliedType: ProperType[TypeId]): ProperType[TypeId] =
     template.substitute(typeArguments(appliedType)).asInstanceOf[ProperType[TypeId]]
 
   private def typeArguments(targetType: ProperType[TypeId]): Vector[Type[TypeId]] = targetType match {
@@ -411,10 +391,8 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
     case other => other.toString
   }
 
-  private def findMissing(
-                           matrix: Vector[Vector[LinkedPhase.Pattern[Pos]]],
-                           targetTypes: Vector[ProperType[TypeId]]
-                         ): Option[Vector[String]] = {
+  private def findMissing(matrix: Vector[Vector[LinkedPhase.Pattern[Pos]]],
+                          targetTypes: Vector[ProperType[TypeId]]): Option[Vector[String]] = {
     if (targetTypes.isEmpty) {
       if (matrix.isEmpty) Some(Vector.empty) else None
     } else {
