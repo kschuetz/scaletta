@@ -1024,7 +1024,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
               (None, None, s2)
           }
 
-          val finalRetType = declaredRetTypeOpt.getOrElse(bodyType)
+          val finalRetType = declaredRetTypeOpt.fold(bodyType)(identity)
           val fnType = Type.Function(paramTypes, finalRetType)
           val (typedInfo, s4) = if (isDuplicate) {
             (TypedInfo.Error(SemanticError.DuplicateDefinition(defName)), s3.addError(Pos(SemanticError.DuplicateDefinition(defName), name.begin, name.end)))
@@ -1034,7 +1034,12 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
           val attrName = attrIdent(typedInfo, name.begin, name.end, fnType)
           val defBinding = UnifiedScopeBinding(defName, defSlot, LocalBindingKind.Def, Some(fnType))
           val nextScope = if (isDuplicate) {
-            acc.currentScope
+            acc.currentScope.modifyCurrentFrame(f =>
+              f.copy(
+                futureInBlock = f.futureInBlock - defName,
+                disallowedSelfRefs = f.disallowedSelfRefs - defName
+              )
+            )
           } else {
             acc.currentScope.modifyCurrentFrame(f => f.addBinding(defBinding))
           }

@@ -619,6 +619,118 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         res.errors.exists(_.value.isInstanceOf[SemanticError.RecursiveReference]) shouldBe true
       }
     }
+
+    describe("local def function attribution and validation") {
+      it("evaluates multi-parameter group definitions and calls") {
+        val res = typeCheck("{ def add(a: Int)(b: Int): Int = a + b; add(41)(43) }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+
+        val resDesugared = typeCheckDesugared("{ def add(a: Int)(b: Int): Int = a + b; add(41)(43) }")
+        resDesugared.hasErrors shouldBe false
+        resDesugared.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("handles formal parameters shadowing outer block bindings without mutating outer scope") {
+        val res = typeCheck("{ val x = 41; def f(x: String): String = x; f(\"scaletta\") }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.StringT
+
+        val resBoth = typeCheck("{ val x = 41; def f(x: String): String = x; val res = f(\"scaletta\"); (x, res) }")
+        resBoth.hasErrors shouldBe false
+        resBoth.attributed.properType shouldBe Type.tuple(CoreTypes.IntT, CoreTypes.StringT)
+
+        val resDesugared = typeCheckDesugared("{ val x = 41; def f(x: String): String = x; val res = f(\"scaletta\"); (x, res) }")
+        resDesugared.hasErrors shouldBe false
+        resDesugared.attributed.properType shouldBe Type.tuple(CoreTypes.IntT, CoreTypes.StringT)
+      }
+
+      it("verifies explicit return type subtyping conformance and reports TypeMismatch on failure") {
+        val resOk = typeCheck("{ def f(n: Int): Any = n; f(41) }")
+        resOk.hasErrors shouldBe false
+        resOk.attributed.properType shouldBe CoreTypes.AnyT
+
+        val resOkDesugared = typeCheckDesugared("{ def f(n: Int): Any = n; f(41) }")
+        resOkDesugared.hasErrors shouldBe false
+        resOkDesugared.attributed.properType shouldBe CoreTypes.AnyT
+
+        val resErr = typeCheck("{ def f(n: Int): String = n; f(41) }")
+        resErr.hasErrors shouldBe true
+        resErr.errors.exists { err =>
+          err.value match {
+            case SemanticError.TypeMismatch(expected, actual) =>
+              expected == CoreTypes.StringT && actual == CoreTypes.IntT
+            case _ => false
+          }
+        } shouldBe true
+
+        val resErrDesugared = typeCheckDesugared("{ def f(n: Int): String = n; f(41) }")
+        resErrDesugared.hasErrors shouldBe true
+        resErrDesugared.errors.exists { err =>
+          err.value match {
+            case SemanticError.TypeMismatch(expected, actual) =>
+              expected == CoreTypes.StringT && actual == CoreTypes.IntT
+            case _ => false
+          }
+        } shouldBe true
+      }
+
+      it("disallows recursive calls inside local def bodies") {
+        val res = typeCheck("{ def f(n: Int): Int = f(n); f(41) }")
+        res.hasErrors shouldBe true
+        res.errors.exists { err =>
+          err.value match {
+            case SemanticError.RecursiveReference(name) => name == "f"
+            case _ => false
+          }
+        } shouldBe true
+
+        val resDesugared = typeCheckDesugared("{ def f(n: Int): Int = f(n); f(41) }")
+        resDesugared.hasErrors shouldBe true
+        resDesugared.errors.exists { err =>
+          err.value match {
+            case SemanticError.RecursiveReference(name) => name == "f"
+            case _ => false
+          }
+        } shouldBe true
+      }
+
+      it("reports DuplicateDefinition when def collides with existing val or def") {
+        val resDefDef = typeCheckDesugared("{ def f(): Int = 41; def f(): Int = 43; f() }")
+        resDefDef.hasErrors shouldBe true
+        resDefDef.errors.exists { err =>
+          err.value match {
+            case SemanticError.DuplicateDefinition(name) => name == "f"
+            case _ => false
+          }
+        } shouldBe true
+
+        val resValDef = typeCheckDesugared("{ val f = 41; def f(): Int = 43; f() }")
+        resValDef.hasErrors shouldBe true
+        resValDef.errors.exists { err =>
+          err.value match {
+            case SemanticError.DuplicateDefinition(name) => name == "f"
+            case _ => false
+          }
+        } shouldBe true
+
+        val resDefVal = typeCheckDesugared("{ def f(): Int = 41; val f = 43; f }")
+        resDefVal.hasErrors shouldBe true
+        resDefVal.errors.exists { err =>
+          err.value match {
+            case SemanticError.DuplicateDefinition(name) => name == "f"
+            case _ => false
+          }
+        } shouldBe true
+      }
+
+      it("accumulates diagnostics in a single pass when def body contains semantic errors") {
+        val res = typeCheckDesugared("{ def f(n: Int): String = n; val y = 43 + \"invalid\"; y }")
+        res.hasErrors shouldBe true
+        res.errors.exists(_.value.isInstanceOf[SemanticError.TypeMismatch]) shouldBe true
+        res.errors.exists(_.value.isInstanceOf[SemanticError.NoSuchMethod]) shouldBe true
+      }
+    }
   }
 
   private def typeCheck(source: String): TypeCheckingResult = {
