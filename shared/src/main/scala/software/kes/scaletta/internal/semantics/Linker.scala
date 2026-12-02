@@ -614,54 +614,68 @@ final class Linker private(methodResolver: MethodResolver,
   private[semantics] def linkPattern(pattern: Pos[DesugaredPhase.Pattern[Pos]],
                                      depth: Int,
                                      scopeBindings: Map[String, UnifiedScopeBinding],
-                                     scope: UnifiedScope): Pos[LinkedPhase.Pattern[Pos]] = {
-    val linkedVal: LinkedPhase.Pattern[Pos] = pattern.value match {
+                                     scope: UnifiedScope): Pos[LinkedPhase.Pattern[Pos]] =
+    linkPatternWithSeen(pattern, depth, scopeBindings, scope, Set.empty)._1
+
+  private def linkPatternWithSeen(pattern: Pos[DesugaredPhase.Pattern[Pos]],
+                                  depth: Int,
+                                  scopeBindings: Map[String, UnifiedScopeBinding],
+                                  scope: UnifiedScope,
+                                  seen: Set[String]): (Pos[LinkedPhase.Pattern[Pos]], Set[String]) = {
+    pattern.value match {
       case DesugaredPhase.Pattern.Identifier(name) =>
         val n = name.value.name
-        val info = scopeBindings.get(n) match {
-          case Some(sb) => LinkedInfo.Local(depth, sb.slot, n, sb.kind)
-          case None => LinkedInfo.Error(SemanticError.DuplicateDefinition(n))
+        val (info, nextSeen) = if (seen.contains(n)) {
+          (LinkedInfo.Error(SemanticError.DuplicateDefinition(n)), seen)
+        } else {
+          val resolved = scopeBindings.get(n).fold[LinkedInfo](LinkedInfo.Error(SemanticError.DuplicateDefinition(n))) { sb =>
+            LinkedInfo.Local(depth, sb.slot, n, sb.kind)
+          }
+          (resolved, seen + n)
         }
-        LinkedPhase.Pattern.Identifier(posIdent(info, name.begin, name.end))
+        (Pos(LinkedPhase.Pattern.Identifier(posIdent(info, name.begin, name.end)), pattern.begin, pattern.end), nextSeen)
 
       case DesugaredPhase.Pattern.Wildcard() =>
-        LinkedPhase.Pattern.Wildcard()
+        (Pos(LinkedPhase.Pattern.Wildcard(), pattern.begin, pattern.end), seen)
 
       case DesugaredPhase.Pattern.Literal(value) =>
-        LinkedPhase.Pattern.Literal(Pos(linkLiteral(value.value), value.begin, value.end))
+        (Pos(LinkedPhase.Pattern.Literal(Pos(linkLiteral(value.value), value.begin, value.end)), pattern.begin, pattern.end), seen)
 
       case DesugaredPhase.Pattern.As(name, inner) =>
         val n = name.value.name
-        val info = scopeBindings.get(n) match {
-          case Some(sb) => LinkedInfo.Local(depth, sb.slot, n, sb.kind)
-          case None => LinkedInfo.Error(SemanticError.DuplicateDefinition(n))
+        val (info, seenAfterName) = if (seen.contains(n)) {
+          (LinkedInfo.Error(SemanticError.DuplicateDefinition(n)), seen)
+        } else {
+          val resolved = scopeBindings.get(n).fold[LinkedInfo](LinkedInfo.Error(SemanticError.DuplicateDefinition(n))) { sb =>
+            LinkedInfo.Local(depth, sb.slot, n, sb.kind)
+          }
+          (resolved, seen + n)
         }
         val linkedIdent = posIdent(info, name.begin, name.end)
-        val linkedInner = linkPattern(inner, depth, scopeBindings, scope)
-        LinkedPhase.Pattern.As(linkedIdent, linkedInner)
+        val (linkedInner, finalSeen) = linkPatternWithSeen(inner, depth, scopeBindings, scope, seenAfterName)
+        (Pos(LinkedPhase.Pattern.As(linkedIdent, linkedInner), pattern.begin, pattern.end), finalSeen)
 
       case DesugaredPhase.Pattern.Typed(inner, ascription) =>
-        LinkedPhase.Pattern.Typed(linkPattern(inner, depth, scopeBindings, scope), ascribeTypeIdent(ascription, scope))
+        val (linkedInner, finalSeen) = linkPatternWithSeen(inner, depth, scopeBindings, scope, seen)
+        (Pos(LinkedPhase.Pattern.Typed(linkedInner, ascribeTypeIdent(ascription, scope)), pattern.begin, pattern.end), finalSeen)
 
       case DesugaredPhase.Pattern.Tuple(elements) =>
-        LinkedPhase.Pattern.Tuple(
-          elements.foldLeft(Vector.empty[Pos[LinkedPhase.Pattern[Pos]]]) { (acc, el) =>
-            acc :+ linkPattern(el, depth, scopeBindings, scope)
-          }
-        )
+        val (linkedElements, finalSeen) = elements.foldLeft((Vector.empty[Pos[LinkedPhase.Pattern[Pos]]], seen)) { case ((acc, s), el) =>
+          val (linkedEl, nextS) = linkPatternWithSeen(el, depth, scopeBindings, scope, s)
+          (acc :+ linkedEl, nextS)
+        }
+        (Pos(LinkedPhase.Pattern.Tuple(linkedElements), pattern.begin, pattern.end), finalSeen)
 
       case DesugaredPhase.Pattern.Product(typeId, args) =>
-        LinkedPhase.Pattern.Product(
-          ascribeTypeIdent(typeId, scope),
-          args.foldLeft(Vector.empty[Pos[LinkedPhase.Pattern[Pos]]]) { (acc, el) =>
-            acc :+ linkPattern(el, depth, scopeBindings, scope)
-          }
-        )
+        val (linkedArgs, finalSeen) = args.foldLeft((Vector.empty[Pos[LinkedPhase.Pattern[Pos]]], seen)) { case ((acc, s), arg) =>
+          val (linkedArg, nextS) = linkPatternWithSeen(arg, depth, scopeBindings, scope, s)
+          (acc :+ linkedArg, nextS)
+        }
+        (Pos(LinkedPhase.Pattern.Product(ascribeTypeIdent(typeId, scope), linkedArgs), pattern.begin, pattern.end), finalSeen)
 
       case DesugaredPhase.Pattern.Error(err) =>
-        LinkedPhase.Pattern.Error(err)
+        (Pos(LinkedPhase.Pattern.Error(err), pattern.begin, pattern.end), seen)
     }
-    Pos(linkedVal, pattern.begin, pattern.end)
   }
 
   private def extractPatternVarNames(pattern: Pos[DesugaredPhase.Pattern[Pos]]): Vector[String] = {

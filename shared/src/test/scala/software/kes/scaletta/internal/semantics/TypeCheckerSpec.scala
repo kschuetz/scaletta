@@ -329,6 +329,108 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         res.attributed.properType shouldBe CoreTypes.IntT
       }
 
+      it("infers distinct heterogeneous types in tuple destructuring") {
+        val resA = typeCheck("{ val (a, b) = (41, \"scaletta\"); a }")
+        resA.hasErrors shouldBe false
+        resA.attributed.properType shouldBe CoreTypes.IntT
+
+        val resB = typeCheck("{ val (a, b) = (41, \"scaletta\"); b }")
+        resB.hasErrors shouldBe false
+        resB.attributed.properType shouldBe CoreTypes.StringT
+
+        val resLazyA = typeCheck("{ lazy val (a, b) = (41, \"scaletta\"); a }")
+        resLazyA.hasErrors shouldBe false
+        resLazyA.attributed.properType shouldBe CoreTypes.IntT
+
+        val resLazyB = typeCheck("{ lazy val (a, b) = (41, \"scaletta\"); b }")
+        resLazyB.hasErrors shouldBe false
+        resLazyB.attributed.properType shouldBe CoreTypes.StringT
+      }
+
+      it("attributes typed pattern ascriptions in val and lazy val declarations") {
+        val resVal = typeCheck("{ val (x: Int, y: String) = (43, \"verified\"); x }")
+        resVal.hasErrors shouldBe false
+        resVal.attributed.properType shouldBe CoreTypes.IntT
+
+        val resValY = typeCheck("{ val (x: Int, y: String) = (43, \"verified\"); y }")
+        resValY.hasErrors shouldBe false
+        resValY.attributed.properType shouldBe CoreTypes.StringT
+
+        val resLazy = typeCheck("{ lazy val (x: Int, y: String) = (43, \"verified\"); x }")
+        resLazy.hasErrors shouldBe false
+        resLazy.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("infers compound and component types in As alias pattern bindings") {
+        val resPair = typeCheck("{ val pair @ (first, second) = (47, true); pair }")
+        resPair.hasErrors shouldBe false
+        resPair.attributed.properType shouldBe Type.tuple(CoreTypes.IntT, CoreTypes.BooleanT)
+
+        val resFirst = typeCheck("{ val pair @ (first, second) = (47, true); first }")
+        resFirst.hasErrors shouldBe false
+        resFirst.attributed.properType shouldBe CoreTypes.IntT
+
+        val resSecond = typeCheck("{ val pair @ (first, second) = (47, true); second }")
+        resSecond.hasErrors shouldBe false
+        resSecond.attributed.properType shouldBe CoreTypes.BooleanT
+
+        val resLazyPair = typeCheck("{ lazy val pair @ (first, second) = (47, true); pair }")
+        resLazyPair.hasErrors shouldBe false
+        resLazyPair.attributed.properType shouldBe Type.tuple(CoreTypes.IntT, CoreTypes.BooleanT)
+      }
+
+      it("reports RefutableValPattern for refutable literal and compound patterns in val declarations") {
+        val resLit = typeCheck("{ val 41 = 43; 47 }")
+        resLit.hasErrors shouldBe true
+        resLit.errors.exists(_.value.isInstanceOf[SemanticError.RefutableValPattern]) shouldBe true
+
+        val resTup = typeCheck("{ val (x, 41) = (43, 47); x }")
+        resTup.hasErrors shouldBe true
+        resTup.errors.exists(_.value.isInstanceOf[SemanticError.RefutableValPattern]) shouldBe true
+
+        val resLazyLit = typeCheck("{ lazy val 41 = 43; 47 }")
+        resLazyLit.hasErrors shouldBe true
+        resLazyLit.errors.exists(_.value.isInstanceOf[SemanticError.RefutableValPattern]) shouldBe true
+
+        val resLazyTup = typeCheck("{ lazy val (x, 41) = (43, 47); x }")
+        resLazyTup.hasErrors shouldBe true
+        resLazyTup.errors.exists(_.value.isInstanceOf[SemanticError.RefutableValPattern]) shouldBe true
+      }
+
+      it("reports DuplicateDefinition for duplicate bindings in pattern destructuring") {
+        val resVal = typeCheck("{ val (x, x) = (41, 43); x }")
+        resVal.hasErrors shouldBe true
+        resVal.errors.exists { err =>
+          err.value match {
+            case SemanticError.DuplicateDefinition(name) => name == "x"
+            case _ => false
+          }
+        } shouldBe true
+
+        val resLazy = typeCheck("{ lazy val (x, x) = (41, 43); x }")
+        resLazy.hasErrors shouldBe true
+        resLazy.errors.exists { err =>
+          err.value match {
+            case SemanticError.DuplicateDefinition(name) => name == "x"
+            case _ => false
+          }
+        } shouldBe true
+      }
+
+      it("resolves sequential method chaining on unannotated val bindings") {
+        val resVal = typeCheck("{ val s1 = \"scaletta\"; val s2 = \"rocks\"; val cmp = s1 < s2; cmp }")
+        resVal.hasErrors shouldBe false
+        resVal.attributed.properType shouldBe CoreTypes.BooleanT
+
+        val resLazy = typeCheck("{ lazy val s1 = \"scaletta\"; lazy val s2 = \"rocks\"; lazy val cmp = s1 < s2; cmp }")
+        resLazy.hasErrors shouldBe false
+        resLazy.attributed.properType shouldBe CoreTypes.BooleanT
+
+        val resArith = typeCheck("{ val a = 41; val b = a + 43; val c = b + 47; c }")
+        resArith.hasErrors shouldBe false
+        resArith.attributed.properType shouldBe CoreTypes.IntT
+      }
+
       it("propagates types from nested tuple destructuring to subsequent expressions") {
         val res = typeCheck("{ val (a, (b, c)) = (41, (\"scaletta\", 47)); val sum = a + c; sum }")
         res.hasErrors shouldBe false

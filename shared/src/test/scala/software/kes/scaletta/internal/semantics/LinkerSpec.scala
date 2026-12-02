@@ -115,6 +115,113 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
           case other => fail(s"Expected outer Block, got $other")
         }
       }
+
+      it("should allocate sequential slots for tuple destructuring in val declarations") {
+        val ast = link("{ val (a, b) = (41, \"scaletta\"); a }")
+        ast match {
+          case LinkedPhase.Block(decls, result) =>
+            decls.size shouldBe 1
+            decls.head.value match {
+              case LinkedPhase.Declaration.Val(pattern, _) =>
+                pattern.value match {
+                  case LinkedPhase.Pattern.Tuple(elements) =>
+                    elements.head.value match {
+                      case LinkedPhase.Pattern.Identifier(id) =>
+                        id.value shouldBe LinkedInfo.Local(0, 0, "a", LocalBindingKind.Val)
+                      case other => fail(s"Expected Pattern.Identifier, got $other")
+                    }
+                    elements(1).value match {
+                      case LinkedPhase.Pattern.Identifier(id) =>
+                        id.value shouldBe LinkedInfo.Local(0, 1, "b", LocalBindingKind.Val)
+                      case other => fail(s"Expected Pattern.Identifier, got $other")
+                    }
+                  case other => fail(s"Expected Pattern.Tuple, got $other")
+                }
+              case other => fail(s"Expected Val, got $other")
+            }
+            result.value match {
+              case LinkedPhase.Reference(id) =>
+                id.value shouldBe LinkedInfo.Local(0, 0, "a", LocalBindingKind.Val)
+              case other => fail(s"Expected Reference, got $other")
+            }
+          case other => fail(s"Expected Block, got $other")
+        }
+      }
+
+      it("should allocate sequential slots for As alias pattern bindings in val declarations") {
+        val ast = link("{ val pair @ (first, second) = (47, true); pair }")
+        ast match {
+          case LinkedPhase.Block(decls, result) =>
+            decls.head.value match {
+              case LinkedPhase.Declaration.Val(pattern, _) =>
+                pattern.value match {
+                  case LinkedPhase.Pattern.As(name, inner) =>
+                    name.value shouldBe LinkedInfo.Local(0, 0, "pair", LocalBindingKind.Val)
+                    inner.value match {
+                      case LinkedPhase.Pattern.Tuple(elements) =>
+                        elements.head.value match {
+                          case LinkedPhase.Pattern.Identifier(id) =>
+                            id.value shouldBe LinkedInfo.Local(0, 1, "first", LocalBindingKind.Val)
+                          case other => fail(s"Expected Pattern.Identifier, got $other")
+                        }
+                        elements(1).value match {
+                          case LinkedPhase.Pattern.Identifier(id) =>
+                            id.value shouldBe LinkedInfo.Local(0, 2, "second", LocalBindingKind.Val)
+                          case other => fail(s"Expected Pattern.Identifier, got $other")
+                        }
+                      case other => fail(s"Expected Pattern.Tuple, got $other")
+                    }
+                  case other => fail(s"Expected Pattern.As, got $other")
+                }
+              case other => fail(s"Expected Val, got $other")
+            }
+            result.value match {
+              case LinkedPhase.Reference(id) =>
+                id.value shouldBe LinkedInfo.Local(0, 0, "pair", LocalBindingKind.Val)
+              case other => fail(s"Expected Reference, got $other")
+            }
+          case other => fail(s"Expected Block, got $other")
+        }
+      }
+
+      it("should link typed pattern ascriptions in val declarations") {
+        val ast = link("{ val (x: Int, y: String) = (43, \"verified\"); x }")
+        ast match {
+          case LinkedPhase.Block(decls, result) =>
+            decls.head.value match {
+              case LinkedPhase.Declaration.Val(pattern, _) =>
+                pattern.value match {
+                  case LinkedPhase.Pattern.Tuple(elements) =>
+                    elements.head.value match {
+                      case LinkedPhase.Pattern.Typed(inner, _) =>
+                        inner.value match {
+                          case LinkedPhase.Pattern.Identifier(id) =>
+                            id.value shouldBe LinkedInfo.Local(0, 0, "x", LocalBindingKind.Val)
+                          case other => fail(s"Expected Pattern.Identifier, got $other")
+                        }
+                      case other => fail(s"Expected Pattern.Typed, got $other")
+                    }
+                    elements(1).value match {
+                      case LinkedPhase.Pattern.Typed(inner, _) =>
+                        inner.value match {
+                          case LinkedPhase.Pattern.Identifier(id) =>
+                            id.value shouldBe LinkedInfo.Local(0, 1, "y", LocalBindingKind.Val)
+                          case other => fail(s"Expected Pattern.Identifier, got $other")
+                        }
+                      case other => fail(s"Expected Pattern.Typed, got $other")
+                    }
+                  case other => fail(s"Expected Pattern.Tuple, got $other")
+                }
+              case other => fail(s"Expected Val, got $other")
+            }
+            result.value match {
+              case LinkedPhase.Reference(id) =>
+                id.value shouldBe LinkedInfo.Local(0, 0, "x", LocalBindingKind.Val)
+              case other => fail(s"Expected Reference, got $other")
+            }
+          case other => fail(s"Expected Block, got $other")
+        }
+      }
     }
 
     describe("forward references") {
@@ -452,6 +559,32 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
                   case LinkedPhase.Pattern.Identifier(id) =>
                     id.value shouldBe LinkedInfo.Error(SemanticError.DuplicateDefinition("x"))
                   case other => fail(s"Expected Pattern.Identifier, got $other")
+                }
+              case other => fail(s"Expected Val, got $other")
+            }
+          case other => fail(s"Expected Block, got $other")
+        }
+      }
+
+      it("should flag duplicate identifiers within the same pattern destructuring in val declarations") {
+        val ast = link("{ val (x, x) = (41, 43); x }")
+        ast match {
+          case LinkedPhase.Block(decls, _) =>
+            decls.head.value match {
+              case LinkedPhase.Declaration.Val(pattern, _) =>
+                pattern.value match {
+                  case LinkedPhase.Pattern.Tuple(elements) =>
+                    elements.head.value match {
+                      case LinkedPhase.Pattern.Identifier(id) =>
+                        id.value shouldBe LinkedInfo.Local(0, 0, "x", LocalBindingKind.Val)
+                      case other => fail(s"Expected Pattern.Identifier, got $other")
+                    }
+                    elements(1).value match {
+                      case LinkedPhase.Pattern.Identifier(id) =>
+                        id.value shouldBe LinkedInfo.Error(SemanticError.DuplicateDefinition("x"))
+                      case other => fail(s"Expected Pattern.Identifier with Error, got $other")
+                    }
+                  case other => fail(s"Expected Pattern.Tuple, got $other")
                 }
               case other => fail(s"Expected Val, got $other")
             }
