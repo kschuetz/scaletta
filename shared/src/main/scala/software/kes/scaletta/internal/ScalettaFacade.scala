@@ -9,7 +9,7 @@ import software.kes.scaletta.internal.parser.{ParseOptions, Parser}
 import software.kes.scaletta.internal.reader.SourceReader
 import software.kes.scaletta.internal.reporting.{LineMapBuilder, Pos}
 import software.kes.scaletta.internal.scanner.Scanner
-import software.kes.scaletta.internal.semantics.{Linker, SemanticDiagnostics}
+import software.kes.scaletta.internal.semantics.{SemanticDiagnostics, TypeChecker}
 import software.kes.scaletta.internal.types.TypeRegistryImpl
 import software.kes.scaletta.util.NonEmptyVector
 
@@ -91,10 +91,10 @@ final class ScalettaFacade(settings: Settings,
       case Some(parsedExpr) if !parseResult.hasErrors =>
         val desugarer = Desugarer.create()
         val desugared = desugarer.desugar(parsedExpr.value)
-        val linker = Linker.create(universe, importScope)
-        val linked = linker.link(desugared)
+        val typeChecker = TypeChecker.create(universe, importScope)
+        val typeCheckResult = typeChecker.typeCheckDesugared(desugared)
 
-        val semanticErrors = SemanticDiagnostics.collect(linked, lineMap)
+        val semanticErrors = SemanticDiagnostics.toDiagnostics(typeCheckResult.errors, lineMap)
         val allErrors = parseErrors ++ semanticErrors
 
         if (allErrors.isEmpty) {
