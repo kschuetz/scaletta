@@ -92,6 +92,12 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
           }
         } shouldBe true
       }
+
+      it("reports TypeResolution error on unknown type ascription") {
+        val res = typeCheck("41: NonExistentType")
+        res.hasErrors shouldBe true
+        res.errors.exists(_.value.isInstanceOf[SemanticError.TypeResolution]) shouldBe true
+      }
     }
 
     describe("block declarations and lexical scoping") {
@@ -124,6 +130,18 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         res.hasErrors shouldBe true
         res.errors.exists(_.value.isInstanceOf[SemanticError.TypeMismatch]) shouldBe true
       }
+
+      it("reports TypeResolution error on unknown def return type") {
+        val res = typeCheck("{ def bad(): UnknownType = 41; bad() }")
+        res.hasErrors shouldBe true
+        res.errors.exists(_.value.isInstanceOf[SemanticError.TypeResolution]) shouldBe true
+      }
+
+      it("reports TypeResolution error on unknown def parameter type") {
+        val res = typeCheck("{ def bad(x: UnknownType): Int = 41; bad(43) }")
+        res.hasErrors shouldBe true
+        res.errors.exists(_.value.isInstanceOf[SemanticError.TypeResolution]) shouldBe true
+      }
     }
 
     describe("conditional expressions and branch unification") {
@@ -152,6 +170,12 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         val res = typeCheck("(x: Int) => x + 1")
         res.hasErrors shouldBe false
         res.attributed.properType shouldBe Type.Function(Vector(CoreTypes.IntT), CoreTypes.IntT)
+      }
+
+      it("reports TypeResolution error on unknown lambda parameter type") {
+        val res = typeCheck("(x: UnknownType) => 41")
+        res.hasErrors shouldBe true
+        res.errors.exists(_.value.isInstanceOf[SemanticError.TypeResolution]) shouldBe true
       }
     }
 

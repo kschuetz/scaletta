@@ -73,6 +73,31 @@ object SemanticDiagnostics {
       "Unreachable case pattern in match expression"
     case SemanticError.UnsatisfiedContextRequirement(contextType) =>
       s"Required runtime context '$contextType' is not satisfied"
+    case SemanticError.TypeResolution(error) =>
+      formatTypeResolutionError(error)
+  }
+
+  def formatTypeResolutionError(error: TypeResolutionError): String = error match {
+    case TypeResolutionError.UnknownType(name) =>
+      s"Unknown type '$name'"
+    case TypeResolutionError.AmbiguousType(name, candidateCount) =>
+      s"Ambiguous type '$name' ($candidateCount candidates)"
+    case TypeResolutionError.NotAProperType(name) =>
+      s"Type '$name' is not a proper type"
+    case TypeResolutionError.NotApplicable(name) =>
+      s"Type '$name' is not applicable"
+    case TypeResolutionError.WrongArity(name, expected, actual) =>
+      s"Type '$name' expects $expected type arguments, but got $actual"
+    case TypeResolutionError.UnknownTerm(name) =>
+      s"Unknown term '$name'"
+    case TypeResolutionError.AmbiguousTerm(name, candidateCount) =>
+      s"Ambiguous term '$name' ($candidateCount candidates)"
+    case TypeResolutionError.ForwardReference(name) =>
+      s"Forward reference to '$name' is not allowed"
+    case TypeResolutionError.RecursiveReference(name) =>
+      s"Recursive reference to '$name' is not allowed"
+    case TypeResolutionError.InvalidSingletonPath(name) =>
+      s"Invalid singleton path '$name'"
   }
 
   def formatParameter(param: ApiFormalParameter): String =
@@ -337,26 +362,6 @@ final class SemanticDiagnostics private(lineMap: LineMap) {
   private def formatType(t: Type[_]): String =
     SemanticDiagnostics.formatType(t)
 
-  private def formatTypeResolutionError(error: TypeResolutionError): String = error match {
-    case TypeResolutionError.UnknownType(name) =>
-      s"Unknown type '$name'"
-    case TypeResolutionError.AmbiguousType(name, candidateCount) =>
-      s"Ambiguous type '$name' ($candidateCount candidates)"
-    case TypeResolutionError.NotAProperType(name) =>
-      s"Type '$name' is not a proper type"
-    case TypeResolutionError.NotApplicable(name) =>
-      s"Type '$name' is not applicable"
-    case TypeResolutionError.WrongArity(name, expected, actual) =>
-      s"Type '$name' expects $expected type arguments, but got $actual"
-    case TypeResolutionError.UnknownTerm(name) =>
-      s"Unknown term '$name'"
-    case TypeResolutionError.AmbiguousTerm(name, candidateCount) =>
-      s"Ambiguous term '$name' ($candidateCount candidates)"
-    case TypeResolutionError.ForwardReference(name) =>
-      s"Forward reference to '$name' is not allowed"
-    case TypeResolutionError.RecursiveReference(name) =>
-      s"Recursive reference to '$name' is not allowed"
-    case TypeResolutionError.InvalidSingletonPath(name) =>
-      s"Invalid singleton path '$name'"
-  }
+  private def formatTypeResolutionError(error: TypeResolutionError): String =
+    SemanticDiagnostics.formatTypeResolutionError(error)
 }

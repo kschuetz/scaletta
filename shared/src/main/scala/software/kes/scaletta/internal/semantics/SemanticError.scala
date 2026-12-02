@@ -1,6 +1,7 @@
 package software.kes.scaletta.internal.semantics
 
 import software.kes.scaletta.api.{ProperType, TypeId}
+import software.kes.scaletta.internal.types.TypeResolutionError
 
 sealed trait SemanticError
 
@@ -47,4 +48,7 @@ object SemanticError {
 
   // Runtime context errors
   final case class UnsatisfiedContextRequirement(contextType: TypeId) extends SemanticError
+
+  // Type resolution errors
+  final case class TypeResolution(error: TypeResolutionError) extends SemanticError
 }

@@ -66,8 +66,7 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
       result.errors.exists(_.message.contains("Duplicate definition of 'x'")) shouldBe true
     }
 
-    // TODO: fix later
-    ignore("should return errors for unknown type ascriptions") {
+    it("should return errors for unknown type ascriptions") {
       val scaletta = Scaletta.builder.build
       val result = scaletta.compile("41: NonExistentType")
 
