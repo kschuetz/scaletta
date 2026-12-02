@@ -7,6 +7,7 @@ import software.kes.scaletta.internal.ast._
 import software.kes.scaletta.internal.builtins.MethodResolver
 import software.kes.scaletta.internal.interpolators.{CustomInterpolatorLookup, InterpolatorNameLookup, LinkedInterpolator}
 import software.kes.scaletta.internal.reporting.{CharIndex, Pos}
+import software.kes.scaletta.internal.runtime.CoreTypes
 import software.kes.scaletta.internal.semantics.Linker.{Input, Output}
 import software.kes.scaletta.internal.symbols.{SignatureQuery, SignatureQueryParameter}
 import software.kes.scaletta.internal.types.{ConjunctionType, TypeNameIndex, TypeResolutionError}
@@ -37,12 +38,12 @@ final class Linker private(methodResolver: MethodResolver,
 
   def link(input: Input): Output = linkExpression(input, UnifiedScope.empty)
 
-  private def linkPosExpression(posExpr: Pos[DesugaredPhase.Expression[Pos]],
-                                scope: UnifiedScope): Pos[LinkedPhase.Expression[Pos]] =
+  private[semantics] def linkPosExpression(posExpr: Pos[DesugaredPhase.Expression[Pos]],
+                                           scope: UnifiedScope): Pos[LinkedPhase.Expression[Pos]] =
     Pos(linkExpression(posExpr.value, scope), posExpr.begin, posExpr.end)
 
-  private def linkExpression(expr: DesugaredPhase.Expression[Pos],
-                             scope: UnifiedScope): LinkedPhase.Expression[Pos] = {
+  private[semantics] def linkExpression(expr: DesugaredPhase.Expression[Pos],
+                                        scope: UnifiedScope): LinkedPhase.Expression[Pos] = {
     expr match {
       case DesugaredPhase.Expression.Error(err) =>
         LinkedPhase.Expression.Error(err)
@@ -74,8 +75,8 @@ final class Linker private(methodResolver: MethodResolver,
         )
 
       case DesugaredPhase.Call.Infix(left, operation, typeArgs, right) =>
-        val receiverTypeOpt = extractAscribedType(left.value)
-        val rightParam = extractAscribedType(right.value) match {
+        val receiverTypeOpt = resolveReceiverType(left.value, scope)
+        val rightParam = extractAscribedType(right.value, scope) match {
           case Some(t) => SignatureQueryParameter.OfType(t)
           case None => SignatureQueryParameter.Unknown
         }
@@ -93,7 +94,7 @@ final class Linker private(methodResolver: MethodResolver,
           if (candidates.nonEmpty) {
             LinkedInfo.MethodCandidates(opName, Vector(1), candidates.toVector)
           } else {
-            val ascribedArgs = extractAscribedType(right.value).toVector
+            val ascribedArgs = extractAscribedType(right.value, scope).toVector
             val err = receiverTypeOpt match {
               case Some(recType) => SemanticError.NoSuchMethod(recType, opName, ascribedArgs)
               case None => SemanticError.NoSuchFunction(opName, ascribedArgs)
@@ -110,7 +111,7 @@ final class Linker private(methodResolver: MethodResolver,
         )
 
       case DesugaredPhase.Call.Standard(target, typeArgs, args) =>
-        val (argArities, query, ascribedArgs) = buildSignatureQueryForArgs(args)
+        val (argArities, query, ascribedArgs) = buildSignatureQueryForArgs(args, scope)
         val linkedTypeArgs = linkTypeArgs(typeArgs, scope)
         val linkedArgs = linkArgumentGroups(args, scope)
         val linkedTarget = linkCallTarget(target, argArities, query, ascribedArgs, scope)
@@ -196,13 +197,13 @@ final class Linker private(methodResolver: MethodResolver,
                 if (staticCandidates.nonEmpty) {
                   LinkedInfo.StaticFunctionCandidates(nameStr, argArities, staticCandidates.toVector)
                 } else {
-                  resolveMethodOnSelect(qualifier.value, nameStr, argArities, query, ascribedArgs)
+                  resolveMethodOnSelect(qualifier.value, nameStr, argArities, query, ascribedArgs, scope)
                 }
               case None =>
-                resolveMethodOnSelect(qualifier.value, nameStr, argArities, query, ascribedArgs)
+                resolveMethodOnSelect(qualifier.value, nameStr, argArities, query, ascribedArgs, scope)
             }
           case None =>
-            resolveMethodOnSelect(qualifier.value, nameStr, argArities, query, ascribedArgs)
+            resolveMethodOnSelect(qualifier.value, nameStr, argArities, query, ascribedArgs, scope)
         }
         Pos(
           LinkedPhase.Select(
@@ -222,8 +223,9 @@ final class Linker private(methodResolver: MethodResolver,
                                     nameStr: String,
                                     argArities: Vector[Int],
                                     query: SignatureQuery,
-                                    ascribedArgs: Vector[ProperType[TypeId]]): LinkedInfo = {
-    val receiverTypeOpt = extractAscribedType(qualifier)
+                                    ascribedArgs: Vector[ProperType[TypeId]],
+                                    scope: UnifiedScope): LinkedInfo = {
+    val receiverTypeOpt = resolveReceiverType(qualifier, scope)
     val candidates = receiverTypeOpt match {
       case Some(recType) =>
         methodResolver.getMethodCandidates(recType, Name(nameStr), query)
@@ -256,7 +258,8 @@ final class Linker private(methodResolver: MethodResolver,
     }
   }
 
-  private def buildSignatureQueryForArgs(groups: Vector[Pos[DesugaredPhase.ArgumentGroup[Pos]]]): (Vector[Int], SignatureQuery, Vector[ProperType[TypeId]]) = {
+  private def buildSignatureQueryForArgs(groups: Vector[Pos[DesugaredPhase.ArgumentGroup[Pos]]],
+                                         scope: UnifiedScope): (Vector[Int], SignatureQuery, Vector[ProperType[TypeId]]) = {
     case class Acc(arities: Vector[Int],
                    queryGroups: Vector[SignatureQuery.Group],
                    ascribedTypes: Vector[ProperType[TypeId]])
@@ -267,7 +270,7 @@ final class Linker private(methodResolver: MethodResolver,
                           ascribed: Vector[ProperType[TypeId]])
       val gInitial = GroupAcc(Vector.empty, Vector.empty)
       val gRes = group.value.arguments.foldLeft(gInitial) { (gAcc, arg) =>
-        extractAscribedType(arg.value.value.value) match {
+        extractAscribedType(arg.value.value.value, scope) match {
           case Some(t) =>
             GroupAcc(gAcc.params :+ SignatureQueryParameter.OfType(t), gAcc.ascribed :+ t)
           case None =>
@@ -283,14 +286,47 @@ final class Linker private(methodResolver: MethodResolver,
     (res.arities, SignatureQuery.ofGroups(res.queryGroups: _*), res.ascribedTypes)
   }
 
-  private def extractAscribedType(expr: DesugaredPhase.Expression[Pos]): Option[ProperType[TypeId]] =
+  private def extractAscribedType(expr: DesugaredPhase.Expression[Pos],
+                                  scope: UnifiedScope): Option[ProperType[TypeId]] =
     expr match {
       case DesugaredPhase.Typed(_, ascription) =>
-        resolveTypeIdentifier(ascription.value, UnifiedScope.empty) match {
-          case Right(t) => Some(t)
+        resolveTypeIdentifier(ascription.value, scope) match {
+          case Right(tpe) => Some(tpe)
           case Left(_) => None
         }
-      case _ => None
+      case _ =>
+        None
+    }
+
+  private def literalType(lit: DesugaredPhase.Literal[Pos]): ProperType[TypeId] = lit match {
+    case DesugaredPhase.Literal.IntLiteral(_) => CoreTypes.IntT
+    case DesugaredPhase.Literal.LongLiteral(_) => CoreTypes.LongT
+    case DesugaredPhase.Literal.FloatLiteral(_) => CoreTypes.FloatT
+    case DesugaredPhase.Literal.DoubleLiteral(_) => CoreTypes.DoubleT
+    case DesugaredPhase.Literal.True() => CoreTypes.BooleanT
+    case DesugaredPhase.Literal.False() => CoreTypes.BooleanT
+    case DesugaredPhase.Literal.Null() => CoreTypes.NullT
+    case DesugaredPhase.Literal.CharLiteral(_) => CoreTypes.CharT
+    case DesugaredPhase.Literal.StringLiteral(_) => CoreTypes.StringT
+    case DesugaredPhase.Literal.UnitLiteral() => CoreTypes.UnitT
+  }
+
+  private def resolveReceiverType(expr: DesugaredPhase.Expression[Pos],
+                                  scope: UnifiedScope): Option[ProperType[TypeId]] =
+    expr match {
+      case DesugaredPhase.Typed(_, ascription) =>
+        resolveTypeIdentifier(ascription.value, scope) match {
+          case Right(tpe) => Some(tpe)
+          case Left(_) => None
+        }
+      case lit: DesugaredPhase.Literal[Pos] @unchecked =>
+        Some(literalType(lit))
+      case DesugaredPhase.Reference(id) =>
+        scope.lookup(id.value.name).flatMap { case (_, binding) =>
+          binding.tpe
+        }
+      case _ =>
+        None
     }
 
   private def linkIdentifier(id: Pos[Identifier],
@@ -569,10 +605,10 @@ final class Linker private(methodResolver: MethodResolver,
     LinkedPhase.Block(blockResult.linkedDecls, linkedResult)
   }
 
-  private def linkPattern(pattern: Pos[DesugaredPhase.Pattern[Pos]],
-                          depth: Int,
-                          scopeBindings: Map[String, UnifiedScopeBinding],
-                          scope: UnifiedScope): Pos[LinkedPhase.Pattern[Pos]] = {
+  private[semantics] def linkPattern(pattern: Pos[DesugaredPhase.Pattern[Pos]],
+                                     depth: Int,
+                                     scopeBindings: Map[String, UnifiedScopeBinding],
+                                     scope: UnifiedScope): Pos[LinkedPhase.Pattern[Pos]] = {
     val linkedVal: LinkedPhase.Pattern[Pos] = pattern.value match {
       case DesugaredPhase.Pattern.Identifier(name) =>
         val n = name.value.name
@@ -660,8 +696,8 @@ final class Linker private(methodResolver: MethodResolver,
     }
   }
 
-  private def linkFormalParamGroups(paramGroups: Vector[Pos[DesugaredPhase.FormalParameterGroup[Pos]]],
-                                    scope: UnifiedScope): (Vector[UnifiedScopeBinding], Vector[Pos[LinkedPhase.FormalParameterGroup[Pos]]]) = {
+  private[semantics] def linkFormalParamGroups(paramGroups: Vector[Pos[DesugaredPhase.FormalParameterGroup[Pos]]],
+                                               scope: UnifiedScope): (Vector[UnifiedScopeBinding], Vector[Pos[LinkedPhase.FormalParameterGroup[Pos]]]) = {
     case class ParamAcc(bindings: Vector[UnifiedScopeBinding],
                         seen: Set[String],
                         linkedGroups: Vector[Pos[LinkedPhase.FormalParameterGroup[Pos]]])
@@ -718,8 +754,8 @@ final class Linker private(methodResolver: MethodResolver,
     (res.bindings, res.linkedGroups)
   }
 
-  private def ascribeTypeIdent(ti: Pos[TypeIdentifier[Pos]],
-                               scope: UnifiedScope): Pos[LinkedPhase.TypeIdent[Pos]] = {
+  private[semantics] def ascribeTypeIdent(ti: Pos[TypeIdentifier[Pos]],
+                                          scope: UnifiedScope): Pos[LinkedPhase.TypeIdent[Pos]] = {
     val resolved = resolveTypeIdentifier(ti.value, scope)
     Pos(resolved, ti.begin, ti.end)
   }
