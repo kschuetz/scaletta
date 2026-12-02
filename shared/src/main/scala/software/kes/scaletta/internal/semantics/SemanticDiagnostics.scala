@@ -27,6 +27,54 @@ object SemanticDiagnostics {
     collector.collectFromPosExpression(posExpression)
   }
 
+  def toDiagnostic(posError: Pos[SemanticError], lineMap: LineMap): DiagnosticMessage = {
+    val begin = lineMap.indexToPosition(posError.begin)
+    val end = lineMap.indexToPosition(posError.end)
+    DiagnosticMessage(formatSemanticError(posError.value), begin, end)
+  }
+
+  def toDiagnostics(errors: Vector[Pos[SemanticError]], lineMap: LineMap): Vector[DiagnosticMessage] =
+    errors.foldLeft(Vector.empty[DiagnosticMessage]) { (acc, err) =>
+      acc :+ toDiagnostic(err, lineMap)
+    }
+
+  def formatSemanticError(error: SemanticError): String = error match {
+    case SemanticError.ForwardReference(name) =>
+      s"Forward reference to '$name' is not allowed"
+    case SemanticError.RecursiveReference(name) =>
+      s"Recursive reference to '$name' is not allowed"
+    case SemanticError.UnknownIdentifier(name) =>
+      s"Unknown identifier '$name'"
+    case SemanticError.DuplicateDefinition(name) =>
+      s"Duplicate definition of '$name'"
+    case SemanticError.TypeMismatch(expected, actual) =>
+      s"Type mismatch: expected ${formatType(expected)}, found ${formatType(actual)}"
+    case SemanticError.ConditionNotBoolean(actual) =>
+      s"Condition expression must be of type Boolean, but found ${formatType(actual)}"
+    case SemanticError.NoSuchMethod(receiverType, name, argTypes) =>
+      val argsFormatted = formatTypeList(argTypes)
+      s"No matching method '$name' on type ${formatType(receiverType)} with arguments ($argsFormatted)"
+    case SemanticError.NoSuchFunction(name, argTypes) =>
+      val argsFormatted = formatTypeList(argTypes)
+      s"No matching function '$name' with arguments ($argsFormatted)"
+    case SemanticError.AmbiguousCall(name, candidateCount) =>
+      s"Ambiguous call to '$name' ($candidateCount candidates)"
+    case SemanticError.NoSuchField(receiverType, name) =>
+      s"No field '$name' found on type ${formatType(receiverType)}"
+    case SemanticError.NotCallable(targetType) =>
+      s"Expression of type ${formatType(targetType)} cannot be called as a function"
+    case SemanticError.NoSuchInterpolator(name) =>
+      s"Unknown interpolator '$name'"
+    case SemanticError.RefutableValPattern(description) =>
+      s"Pattern in val definition must be irrefutable: $description"
+    case SemanticError.InexhaustiveMatch(description) =>
+      s"Match expression is not exhaustive: $description"
+    case SemanticError.UnreachableCase() =>
+      "Unreachable case pattern in match expression"
+    case SemanticError.UnsatisfiedContextRequirement(contextType) =>
+      s"Required runtime context '$contextType' is not satisfied"
+  }
+
   def formatParameter(param: ApiFormalParameter): String =
     s"${param.name.toString}: ${formatType(param.typ)}"
 
@@ -280,42 +328,8 @@ final class SemanticDiagnostics private(lineMap: LineMap) {
     DiagnosticMessage(message, begin, end)
   }
 
-  private def formatSemanticError(error: SemanticError): String = error match {
-    case SemanticError.ForwardReference(name) =>
-      s"Forward reference to '$name' is not allowed"
-    case SemanticError.RecursiveReference(name) =>
-      s"Recursive reference to '$name' is not allowed"
-    case SemanticError.UnknownIdentifier(name) =>
-      s"Unknown identifier '$name'"
-    case SemanticError.DuplicateDefinition(name) =>
-      s"Duplicate definition of '$name'"
-    case SemanticError.TypeMismatch(expected, actual) =>
-      s"Type mismatch: expected ${formatType(expected)}, found ${formatType(actual)}"
-    case SemanticError.ConditionNotBoolean(actual) =>
-      s"Condition expression must be of type Boolean, but found ${formatType(actual)}"
-    case SemanticError.NoSuchMethod(receiverType, name, argTypes) =>
-      val argsFormatted = formatTypeList(argTypes)
-      s"No matching method '$name' on type ${formatType(receiverType)} with arguments ($argsFormatted)"
-    case SemanticError.NoSuchFunction(name, argTypes) =>
-      val argsFormatted = formatTypeList(argTypes)
-      s"No matching function '$name' with arguments ($argsFormatted)"
-    case SemanticError.AmbiguousCall(name, candidateCount) =>
-      s"Ambiguous call to '$name' ($candidateCount candidates)"
-    case SemanticError.NoSuchField(receiverType, name) =>
-      s"No field '$name' found on type ${formatType(receiverType)}"
-    case SemanticError.NotCallable(targetType) =>
-      s"Expression of type ${formatType(targetType)} cannot be called as a function"
-    case SemanticError.NoSuchInterpolator(name) =>
-      s"Unknown interpolator '$name'"
-    case SemanticError.RefutableValPattern(description) =>
-      s"Pattern in val definition must be irrefutable: $description"
-    case SemanticError.InexhaustiveMatch(description) =>
-      s"Match expression is not exhaustive: $description"
-    case SemanticError.UnreachableCase() =>
-      "Unreachable case pattern in match expression"
-    case SemanticError.UnsatisfiedContextRequirement(contextType) =>
-      s"Required runtime context '$contextType' is not satisfied"
-  }
+  private def formatSemanticError(error: SemanticError): String =
+    SemanticDiagnostics.formatSemanticError(error)
 
   private def formatTypeList(types: Vector[ProperType[TypeId]]): String =
     SemanticDiagnostics.formatTypeList(types)

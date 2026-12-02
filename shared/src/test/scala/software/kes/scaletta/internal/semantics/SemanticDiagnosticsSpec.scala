@@ -355,5 +355,76 @@ final class SemanticDiagnosticsSpec extends AnyFunSpec with Matchers {
         diagnostics.head.message shouldBe "Unknown identifier 'missingVar'"
       }
     }
+
+    describe("companion object direct conversion methods") {
+      it("should convert Pos[SemanticError] to DiagnosticMessage via toDiagnostic") {
+        val error: SemanticError = SemanticError.ForwardReference("alpha")
+        val posError: Pos[SemanticError] = Pos(error, CharIndex(5), CharIndex(17))
+        val diag = SemanticDiagnostics.toDiagnostic(posError, lineMap)
+
+        diag.message shouldBe "Forward reference to 'alpha' is not allowed"
+        diag.begin shouldBe lineMap.indexToPosition(CharIndex(5))
+        diag.end shouldBe lineMap.indexToPosition(CharIndex(17))
+      }
+
+      it("should convert Vector[Pos[SemanticError]] to Vector[DiagnosticMessage] preserving order via toDiagnostics") {
+        val err1: Pos[SemanticError] = Pos(SemanticError.UnknownIdentifier("x"), CharIndex(2), CharIndex(3))
+        val err2: Pos[SemanticError] = Pos(SemanticError.DuplicateDefinition("y"), CharIndex(7), CharIndex(8))
+        val err3: Pos[SemanticError] = Pos(SemanticError.InexhaustiveMatch("missing case"), CharIndex(11), CharIndex(19))
+
+        val input = Vector(err1, err2, err3)
+        val diagnostics = SemanticDiagnostics.toDiagnostics(input, lineMap)
+
+        diagnostics should have size 3
+        diagnostics(0).message shouldBe "Unknown identifier 'x'"
+        diagnostics(0).begin shouldBe lineMap.indexToPosition(CharIndex(2))
+        diagnostics(1).message shouldBe "Duplicate definition of 'y'"
+        diagnostics(1).begin shouldBe lineMap.indexToPosition(CharIndex(7))
+        diagnostics(2).message shouldBe "Match expression is not exhaustive: missing case"
+        diagnostics(2).begin shouldBe lineMap.indexToPosition(CharIndex(11))
+      }
+
+      it("should return empty vector for empty input via toDiagnostics") {
+        val diagnostics = SemanticDiagnostics.toDiagnostics(Vector.empty, lineMap)
+        diagnostics shouldBe empty
+      }
+    }
+
+    describe("formatSemanticError on companion object") {
+      it("should format all SemanticError variants directly") {
+        SemanticDiagnostics.formatSemanticError(SemanticError.ForwardReference("item")) shouldBe
+          "Forward reference to 'item' is not allowed"
+        SemanticDiagnostics.formatSemanticError(SemanticError.RecursiveReference("calc")) shouldBe
+          "Recursive reference to 'calc' is not allowed"
+        SemanticDiagnostics.formatSemanticError(SemanticError.UnknownIdentifier("missing")) shouldBe
+          "Unknown identifier 'missing'"
+        SemanticDiagnostics.formatSemanticError(SemanticError.DuplicateDefinition("duplicated")) shouldBe
+          "Duplicate definition of 'duplicated'"
+        SemanticDiagnostics.formatSemanticError(SemanticError.TypeMismatch(typeInt, typeString)) shouldBe
+          "Type mismatch: expected TypeId(1), found TypeId(3)"
+        SemanticDiagnostics.formatSemanticError(SemanticError.ConditionNotBoolean(typeInt)) shouldBe
+          "Condition expression must be of type Boolean, but found TypeId(1)"
+        SemanticDiagnostics.formatSemanticError(SemanticError.NoSuchMethod(typeInt, "testMethod", Vector(typeString))) shouldBe
+          "No matching method 'testMethod' on type TypeId(1) with arguments (TypeId(3))"
+        SemanticDiagnostics.formatSemanticError(SemanticError.NoSuchFunction("testFunc", Vector(typeBoolean))) shouldBe
+          "No matching function 'testFunc' with arguments (TypeId(5))"
+        SemanticDiagnostics.formatSemanticError(SemanticError.AmbiguousCall("ambigFunc", 43)) shouldBe
+          "Ambiguous call to 'ambigFunc' (43 candidates)"
+        SemanticDiagnostics.formatSemanticError(SemanticError.NoSuchField(typeString, "lengthField")) shouldBe
+          "No field 'lengthField' found on type TypeId(3)"
+        SemanticDiagnostics.formatSemanticError(SemanticError.NotCallable(typeInt)) shouldBe
+          "Expression of type TypeId(1) cannot be called as a function"
+        SemanticDiagnostics.formatSemanticError(SemanticError.NoSuchInterpolator("customInterp")) shouldBe
+          "Unknown interpolator 'customInterp'"
+        SemanticDiagnostics.formatSemanticError(SemanticError.RefutableValPattern("pattern desc")) shouldBe
+          "Pattern in val definition must be irrefutable: pattern desc"
+        SemanticDiagnostics.formatSemanticError(SemanticError.InexhaustiveMatch("missing 41")) shouldBe
+          "Match expression is not exhaustive: missing 41"
+        SemanticDiagnostics.formatSemanticError(SemanticError.UnreachableCase()) shouldBe
+          "Unreachable case pattern in match expression"
+        SemanticDiagnostics.formatSemanticError(SemanticError.UnsatisfiedContextRequirement(TypeId(47))) shouldBe
+          "Required runtime context 'TypeId(47)' is not satisfied"
+      }
+    }
   }
 }
