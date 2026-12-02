@@ -273,6 +273,37 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         res.errors.exists(_.value.isInstanceOf[SemanticError.UnreachableCase]) shouldBe true
       }
     }
+    describe("interleaved block traversal") {
+      it("resolves overloads using inferred types of preceding val declarations") {
+        val res = typeCheckDesugared("{ val x = 41; val y = x + 43; y }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("resolves overloads using inferred types of preceding lazy val declarations") {
+        val res = typeCheckDesugared("{ lazy val x = 41; lazy val y = x + 43; y }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("resolves overloads using inferred return type of preceding def declarations") {
+        val res = typeCheckDesugared("{ def getVal() = 41; val y = getVal() + 43; y }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("detects forward reference errors in desugared interleaved blocks") {
+        val res = typeCheckDesugared("{ val a = b; val b = 41; a }")
+        res.hasErrors shouldBe true
+        res.errors.exists(_.value.isInstanceOf[SemanticError.ForwardReference]) shouldBe true
+      }
+
+      it("detects disallowed self reference in recursive def body") {
+        val res = typeCheckDesugared("{ def loop(n: Int): Int = loop(n); loop(41) }")
+        res.hasErrors shouldBe true
+        res.errors.exists(_.value.isInstanceOf[SemanticError.RecursiveReference]) shouldBe true
+      }
+    }
   }
 
   private def typeCheck(source: String): TypeCheckingResult = {
@@ -284,5 +315,14 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
     val linked = linker.link(desugared)
     val typeChecker = TypeChecker.create(scaletta.universe)
     typeChecker.typeCheck(Pos(linked, parsed.begin, parsed.end))
+  }
+
+  private def typeCheckDesugared(source: String): TypeCheckingResult = {
+    val reader = SourceReader.create(source.iterator, LineMapBuilder.create(LineMap.create()))
+    val scanner = Scanner.create(reader, IdentifierPolicy.Default)
+    val parsed = Parser.create().parse(scanner).value.getOrElse(fail(s"Failed to parse: $source"))
+    val desugared = Desugarer.create().desugar(parsed.value)
+    val typeChecker = TypeChecker.create(scaletta.universe)
+    typeChecker.typeCheckDesugared(Pos(desugared, parsed.begin, parsed.end))
   }
 }
