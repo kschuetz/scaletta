@@ -499,6 +499,62 @@ class ParserComplexExampleSpec extends AnyFunSuite with Matchers {
       )
   }
 
+  // Complex Interleaved Block with Val, Lazy Val, Curried Def, and Pattern Alias
+  test(example) {
+    """{
+      |  val (a, b) = (41, "scaletta")
+      |  lazy val c = a + 43
+      |  def multiply(x: Int)(y: Int): Int = x * y
+      |  val pair @ (first, second) = (c, true)
+      |  multiply(first)(47)
+      |}""".stripMargin shouldParseTo
+      block(
+        call(ref("multiply")).group(ref("first")).group(lit(47)).build(),
+        valDecl(pTuple(pId("a"), pId("b")), tuple(lit(41), lit("scaletta"))),
+        lazyValDecl(pId("c"), infix(ref("a"), "+", lit(43))),
+        defDecl("multiply")
+          .group(param("x", "Int"))
+          .group(param("y", "Int"))
+          .returnType("Int")
+          .body(infix(ref("x"), "*", ref("y"))),
+        valDecl(pAs("pair", pTuple(pId("first"), pId("second"))), tuple(ref("c"), lit(true)))
+      )
+  }
+
+  // Deeply Nested Blocks with Local Functions, Value Shadowing, and Infix Arithmetic
+  test(example) {
+    """{
+      |  val base = 53
+      |  def compute(offset: Int): Int = {
+      |    val base = offset + 59
+      |    lazy val factor = 61
+      |    def scale(n: Int): Int = n * factor
+      |    scale(base)
+      |  }
+      |  val result = compute(base)
+      |  result + 67
+      |}""".stripMargin shouldParseTo
+      block(
+        infix(ref("result"), "+", lit(67)),
+        valId("base", lit(53)),
+        defDecl("compute")
+          .group(param("offset", "Int"))
+          .returnType("Int")
+          .body(
+            block(
+              callSimple(ref("scale"), ref("base")),
+              valId("base", infix(ref("offset"), "+", lit(59))),
+              lazyValDecl(pId("factor"), lit(61)),
+              defDecl("scale")
+                .group(param("n", "Int"))
+                .returnType("Int")
+                .body(infix(ref("n"), "*", ref("factor")))
+            )
+          ),
+        valId("result", callSimple(ref("compute"), ref("base")))
+      )
+  }
+
   private def example(implicit pos: Position): String =
     s"Example on line ${pos.lineNumber}"
 

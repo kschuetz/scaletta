@@ -7,9 +7,9 @@ import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.ast._
 import software.kes.scaletta.internal.desugar.Desugarer
 import software.kes.scaletta.internal.interpolators._
-import software.kes.scaletta.internal.parser.Parser
+import software.kes.scaletta.internal.parser.{ParseError, Parser}
 import software.kes.scaletta.internal.reader.SourceReader
-import software.kes.scaletta.internal.reporting.{LineMap, LineMapBuilder, Pos}
+import software.kes.scaletta.internal.reporting.{CharIndex, LineMap, LineMapBuilder, Pos}
 import software.kes.scaletta.internal.runtime.CoreTypes
 import software.kes.scaletta.internal.scanner.{IdentifierPolicy, Scanner}
 
@@ -729,6 +729,129 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         res.hasErrors shouldBe true
         res.errors.exists(_.value.isInstanceOf[SemanticError.TypeMismatch]) shouldBe true
         res.errors.exists(_.value.isInstanceOf[SemanticError.NoSuchMethod]) shouldBe true
+      }
+    }
+
+    describe("single-pass error recovery and block integration suites") {
+      it("accumulates multiple distinct diagnostics in a single pass across mixed declarations") {
+        val res = typeCheckDesugared(
+          """{
+            |  val 41 = 43;
+            |  def b(x: Int): String = x;
+            |  val c = unknown;
+            |  c
+            |}""".stripMargin
+        )
+        res.hasErrors shouldBe true
+        res.errors.size shouldBe 3
+        res.errors.exists(_.value.isInstanceOf[SemanticError.RefutableValPattern]) shouldBe true
+        res.errors.exists(_.value.isInstanceOf[SemanticError.TypeMismatch]) shouldBe true
+        res.errors.exists(_.value.isInstanceOf[SemanticError.UnknownIdentifier]) shouldBe true
+      }
+
+      it("recovers and allows subsequent valid declarations and terminal expressions to resolve following errors") {
+        val res = typeCheckDesugared(
+          """{
+            |  val bad = unknown;
+            |  val valid = 47;
+            |  valid + 53
+            |}""".stripMargin
+        )
+        res.hasErrors shouldBe true
+        res.errors.size shouldBe 1
+        res.errors.exists(_.value.isInstanceOf[SemanticError.UnknownIdentifier]) shouldBe true
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("recovers and binds variables from refutable patterns for downstream resolution") {
+        val res = typeCheckDesugared(
+          """{
+            |  val (41, y) = (43, 47);
+            |  y + 53
+            |}""".stripMargin
+        )
+        res.hasErrors shouldBe true
+        res.errors.exists(_.value.isInstanceOf[SemanticError.RefutableValPattern]) shouldBe true
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("recovers and preserves def bindings for downstream calls when def body has errors") {
+        val res = typeCheckDesugared(
+          """{
+            |  def bad(x: Int): Int = unknown;
+            |  val res = bad(41);
+            |  res + 43
+            |}""".stripMargin
+        )
+        res.hasErrors shouldBe true
+        res.errors.exists(_.value.isInstanceOf[SemanticError.UnknownIdentifier]) shouldBe true
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("attributes syntax and semantic error declarations to TypedPhase.Declaration.Error with UnitT without breaking scope") {
+        val errDecl = Pos[DesugaredPhase.Declaration[Pos]](
+          DesugaredPhase.Declaration.Error(ParseError.UnexpectedToken(software.kes.scaletta.internal.scanner.Token.Semicolon)),
+          CharIndex(0),
+          CharIndex(5)
+        )
+        val validVal = Pos[DesugaredPhase.Declaration[Pos]](
+          DesugaredPhase.Declaration.Val(
+            Pos(DesugaredPhase.Pattern.Identifier(Pos(software.kes.scaletta.internal.ast.Identifier("x"), CharIndex(6), CharIndex(7))), CharIndex(6), CharIndex(7)),
+            Pos(DesugaredPhase.Literal.int(41), CharIndex(10), CharIndex(12))
+          ),
+          CharIndex(6),
+          CharIndex(12)
+        )
+        val resultExpr = Pos[DesugaredPhase.Expression[Pos]](
+          DesugaredPhase.Reference(Pos(software.kes.scaletta.internal.ast.Identifier("x"), CharIndex(14), CharIndex(15))),
+          CharIndex(14),
+          CharIndex(15)
+        )
+        val block = Pos[DesugaredPhase.Expression[Pos]](
+          DesugaredPhase.Block(Vector(errDecl, validVal), resultExpr),
+          CharIndex(0),
+          CharIndex(15)
+        )
+        val typeChecker = TypeChecker.create(scaletta.universe)
+        val res = typeChecker.typeCheckDesugared(block)
+        res.attributed.properType shouldBe CoreTypes.IntT
+        res.attributed.value match {
+          case TypedPhase.Block(decls, _) =>
+            decls.head.value match {
+              case TypedPhase.Declaration.Error(err) =>
+                err shouldBe ParseError.UnexpectedToken(software.kes.scaletta.internal.scanner.Token.Semicolon)
+              case other => fail(s"Expected Declaration.Error, got $other")
+            }
+            decls.head.properType shouldBe CoreTypes.UnitT
+          case other => fail(s"Expected Block, got $other")
+        }
+      }
+
+      it("attributes complex interleaved blocks with vals, lazy vals, curried defs, and pattern aliases") {
+        val res = typeCheckDesugared(
+          """{
+            |  val (a, b) = (41, "scaletta");
+            |  lazy val c = a + 43;
+            |  def multiply(x: Int)(y: Int): Int = x * y;
+            |  val pair @ (first, second) = (c, true);
+            |  multiply(first)(47)
+            |}""".stripMargin
+        )
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("guarantees full futureInBlock sentinel set eviction upon evaluating the terminal expression") {
+        val res = typeCheckDesugared(
+          """{
+            |  val a = 41;
+            |  val b = a + 43;
+            |  val c = b + 47;
+            |  a + b + c
+            |}""".stripMargin
+        )
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
       }
     }
   }

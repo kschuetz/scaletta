@@ -7,7 +7,7 @@ import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.ast._
 import software.kes.scaletta.internal.desugar.Desugarer
 import software.kes.scaletta.internal.interpolators.LinkedInterpolator
-import software.kes.scaletta.internal.parser.Parser
+import software.kes.scaletta.internal.parser.{ParseError, Parser}
 import software.kes.scaletta.internal.reader.SourceReader
 import software.kes.scaletta.internal.reporting.{CharIndex, LineMap, LineMapBuilder, Pos}
 import software.kes.scaletta.internal.runtime.CoreTypes._
@@ -1993,6 +1993,44 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
               case other => fail(s"Expected inner Block, got $other")
             }
           case other => fail(s"Expected outer Block, got $other")
+        }
+      }
+
+      it("preserves scope frame slots and resolves subsequent declarations after Declaration.Error") {
+        val errDecl = Pos[DesugaredPhase.Declaration[Pos]](
+          DesugaredPhase.Declaration.Error(ParseError.UnexpectedToken(software.kes.scaletta.internal.scanner.Token.Semicolon)),
+          CharIndex(0),
+          CharIndex(5)
+        )
+        val validVal = Pos[DesugaredPhase.Declaration[Pos]](
+          DesugaredPhase.Declaration.Val(
+            Pos(DesugaredPhase.Pattern.Identifier(Pos(software.kes.scaletta.internal.ast.Identifier("x"), CharIndex(6), CharIndex(7))), CharIndex(6), CharIndex(7)),
+            Pos(DesugaredPhase.Literal.int(41), CharIndex(10), CharIndex(12))
+          ),
+          CharIndex(6),
+          CharIndex(12)
+        )
+        val resultExpr = Pos[DesugaredPhase.Expression[Pos]](
+          DesugaredPhase.Reference(Pos(software.kes.scaletta.internal.ast.Identifier("x"), CharIndex(14), CharIndex(15))),
+          CharIndex(14),
+          CharIndex(15)
+        )
+        val block = DesugaredPhase.Block(Vector(errDecl, validVal), resultExpr)
+        val linked = linkAst(block)
+        linked match {
+          case LinkedPhase.Block(decls, result) =>
+            decls.size shouldBe 2
+            decls(0).value match {
+              case LinkedPhase.Declaration.Error(err) =>
+                err shouldBe ParseError.UnexpectedToken(software.kes.scaletta.internal.scanner.Token.Semicolon)
+              case other => fail(s"Expected Declaration.Error, got $other")
+            }
+            result.value match {
+              case LinkedPhase.Reference(id) =>
+                id.value shouldBe LinkedInfo.Local(0, 0, "x", LocalBindingKind.Val)
+              case other => fail(s"Expected Reference, got $other")
+            }
+          case other => fail(s"Expected Block, got $other")
         }
       }
     }
