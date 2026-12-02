@@ -273,7 +273,220 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         res.errors.exists(_.value.isInstanceOf[SemanticError.UnreachableCase]) shouldBe true
       }
     }
-    describe("interleaved block traversal") {
+
+    describe("interleaved block resolution") {
+      it("resolves infix operators on unannotated local val bindings") {
+        val res = typeCheck("{ val a = 41; val b = a + 43; b }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+        res.attributed.value match {
+          case TypedPhase.Block(decls, result) =>
+            decls.size shouldBe 2
+            decls(1).value match {
+              case TypedPhase.Declaration.Val(_, rhs) =>
+                rhs.value match {
+                  case TypedPhase.Call.Infix(left, op, _, right) =>
+                    left.properType shouldBe CoreTypes.IntT
+                    right.properType shouldBe CoreTypes.IntT
+                    op.value shouldBe a[TypedInfo.MethodCall]
+                  case other => fail(s"Expected Infix Call, got $other")
+                }
+              case other => fail(s"Expected Val, got $other")
+            }
+          case other => fail(s"Expected Block, got $other")
+        }
+      }
+
+      it("resolves multi-step sequential dependencies across local val bindings") {
+        val res = typeCheck("{ val x = 41; val y = x + 43; val z = y + 47; z }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("resolves comparison operators on unannotated local variables") {
+        val res = typeCheck("{ val a = 41; val b = 43; val cmp = a < b; cmp }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.BooleanT
+      }
+
+      it("resolves equality operators on unannotated local variables") {
+        val res = typeCheck("{ val a = 41; val b = 43; val eq = a == b; eq }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.BooleanT
+      }
+
+      it("resolves string comparisons on unannotated local variables") {
+        val res = typeCheck("{ val s1 = \"scaletta\"; val s2 = \"rocks\"; val cmp = s1 < s2; cmp }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.BooleanT
+      }
+    }
+
+    describe("destructuring, tuples, and lazy val declarations") {
+      it("propagates individual element types from tuple pattern destructuring to subsequent expressions") {
+        val res = typeCheck("{ val (a, b) = (41, \"scaletta\"); val next = a + 43; next }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("propagates types from nested tuple destructuring to subsequent expressions") {
+        val res = typeCheck("{ val (a, (b, c)) = (41, (\"scaletta\", 47)); val sum = a + c; sum }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("propagates inferred types from lazy val declarations") {
+        val res = typeCheck("{ lazy val x = 41; val y = x + 43; y }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("resolves sequential dependencies across multiple lazy val declarations") {
+        val res = typeCheck("{ lazy val x = 41; lazy val y = x + 43; lazy val z = y + 47; z }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+    }
+
+    describe("local def return type inference and overload disambiguation") {
+      it("infers return type of local def and propagates function type to call sites") {
+        val res = typeCheck("{ def inc(n: Int) = n + 1; val res = inc(41); res }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("supports local def referencing earlier local val bindings with explicit return type") {
+        val res = typeCheck("{ val base = 41; def addBase(n: Int): Int = n + base; addBase(43) }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("supports local def referencing earlier local val bindings with inferred return type") {
+        val res = typeCheck("{ val base = 41; def addBase(n: Int) = n + base; addBase(43) }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("supports multi-parameter local def with inferred return type") {
+        val res = typeCheck("{ def add(x: Int, y: Int) = x + y; val res = add(41, 43); res }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("supports local def chaining where one def calls another") {
+        val res = typeCheck("{ def double(x: Int): Int = x + x; def quad(x: Int) = double(double(x)); quad(41) }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+    }
+
+    describe("nested lexical scopes and identifier shadowing") {
+      it("correctly resolves outer variables with inferred types within nested blocks") {
+        val res = typeCheck("{ val outer = 41; { val inner = outer + 43; inner } }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("handles variable shadowing with different types across nested scopes") {
+        val res = typeCheck("{ val x = 41; val y = { val x = \"scaletta\"; x }; (x, y) }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe Type.tuple(CoreTypes.IntT, CoreTypes.StringT)
+      }
+
+      it("preserves outer variable type after nested block scope exit") {
+        val res = typeCheck("{ val x = 41; val _ = { val x = \"shadowed\"; x }; val res = x + 43; res }")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+    }
+
+    describe("forward reference and illegal recursive reference errors") {
+      it("reports ForwardReference when referring to a val declared later in the block") {
+        val res = typeCheck("{ val a = b; val b = 41; a }")
+        res.hasErrors shouldBe true
+        res.errors.exists { err =>
+          err.value match {
+            case SemanticError.ForwardReference(name) => name == "b"
+            case _ => false
+          }
+        } shouldBe true
+      }
+
+      it("reports RecursiveReference when a val references itself in its own RHS") {
+        val res = typeCheck("{ val x = x + 1; x }")
+        res.hasErrors shouldBe true
+        res.errors.exists { err =>
+          err.value match {
+            case SemanticError.RecursiveReference(name) => name == "x"
+            case _ => false
+          }
+        } shouldBe true
+      }
+
+      it("reports RecursiveReference when a lazy val references itself in its own RHS") {
+        val res = typeCheck("{ lazy val x: Int = x + 1; x }")
+        res.hasErrors shouldBe true
+        res.errors.exists { err =>
+          err.value match {
+            case SemanticError.RecursiveReference(name) => name == "x"
+            case _ => false
+          }
+        } shouldBe true
+      }
+
+      it("reports RecursiveReference when a def references itself in its own body") {
+        val res = typeCheck("{ def loop(n: Int): Int = loop(n); loop(41) }")
+        res.hasErrors shouldBe true
+        res.errors.exists { err =>
+          err.value match {
+            case SemanticError.RecursiveReference(name) => name == "loop"
+            case _ => false
+          }
+        } shouldBe true
+      }
+
+      it("reports DuplicateDefinition when declaring identical identifiers in the same scope") {
+        val res = typeCheck("{ val x = 41; val x = 43; x }")
+        res.hasErrors shouldBe true
+        res.errors.exists { err =>
+          err.value match {
+            case SemanticError.DuplicateDefinition(name) => name == "x"
+            case _ => false
+          }
+        } shouldBe true
+      }
+
+      it("reports DuplicateDefinition for duplicate def names in the same scope") {
+        val res = typeCheck("{ def foo(): Int = 41; def foo(): Int = 43; foo() }")
+        res.hasErrors shouldBe true
+        res.errors.exists { err =>
+          err.value match {
+            case SemanticError.DuplicateDefinition(name) => name == "foo"
+            case _ => false
+          }
+        } shouldBe true
+      }
+
+      it("reports RefutableValPattern when val pattern is not irrefutable") {
+        val res = typeCheck("{ val (x, 41) = (43, 47); x }")
+        res.hasErrors shouldBe true
+        res.errors.exists(_.value.isInstanceOf[SemanticError.RefutableValPattern]) shouldBe true
+      }
+
+      it("reports TypeMismatch when def body does not match declared return type") {
+        val res = typeCheck("{ def bad(): String = 41; bad() }")
+        res.hasErrors shouldBe true
+        res.errors.exists { err =>
+          err.value match {
+            case SemanticError.TypeMismatch(expected, actual) =>
+              expected == CoreTypes.StringT && actual == CoreTypes.IntT
+            case _ => false
+          }
+        } shouldBe true
+      }
+    }
+
+    describe("interleaved block traversal with typeCheckDesugared") {
       it("resolves overloads using inferred types of preceding val declarations") {
         val res = typeCheckDesugared("{ val x = 41; val y = x + 43; y }")
         res.hasErrors shouldBe false

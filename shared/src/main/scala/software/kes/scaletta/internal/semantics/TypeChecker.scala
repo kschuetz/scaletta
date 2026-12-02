@@ -913,18 +913,21 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
     val blockRes = declarations.foldLeft(initialAcc) { (acc, decl) =>
       decl.value match {
         case DesugaredPhase.Declaration.Val(pattern, rhs) =>
+          val varNames = extractPatternVarNames(pattern)
+          val selfDisallowedScope = acc.currentScope.modifyCurrentFrame(f =>
+            f.copy(
+              futureInBlock = f.futureInBlock -- varNames,
+              disallowedSelfRefs = f.disallowedSelfRefs ++ varNames
+            )
+          )
           // 1. Link RHS against current scope (prior declarations have concrete types)
-          val linkedRhs = linker.linkPosExpression(rhs, acc.currentScope)
-          val (rhsAttr, s1) = checkPosExpression(linkedRhs, acc.currentScope, acc.st)
+          val linkedRhs = linker.linkPosExpression(rhs, selfDisallowedScope)
+          val (rhsAttr, s1) = checkPosExpression(linkedRhs, selfDisallowedScope, acc.st)
           val rhsType = rhsAttr.properType
 
           // 2. Disallow self-references in pattern, allocate bindings with known rhsType, link pattern
-          val varNames = extractPatternVarNames(pattern)
-          val disallowedScope = acc.currentScope.modifyCurrentFrame(f =>
-            f.copy(disallowedSelfRefs = f.disallowedSelfRefs ++ varNames)
-          )
           val (newBindings, bindingMap) = allocatePatternBindings(varNames, acc.currentScope, LocalBindingKind.Val, Some(rhsType))
-          val linkedPattern = linker.linkPattern(pattern, 0, bindingMap, disallowedScope)
+          val linkedPattern = linker.linkPattern(pattern, 0, bindingMap, selfDisallowedScope)
 
           // 3. Verify irrefutability and check pattern
           val irrefutableErrOpt = patternChecker.checkValPatternIrrefutable(linkedPattern, rhsType)
@@ -946,16 +949,19 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
           BlockAcc(nextScope, acc.attrDecls :+ attrDecl, s3)
 
         case DesugaredPhase.Declaration.LazyVal(pattern, rhs) =>
-          val linkedRhs = linker.linkPosExpression(rhs, acc.currentScope)
-          val (rhsAttr, s1) = checkPosExpression(linkedRhs, acc.currentScope, acc.st)
+          val varNames = extractPatternVarNames(pattern)
+          val selfDisallowedScope = acc.currentScope.modifyCurrentFrame(f =>
+            f.copy(
+              futureInBlock = f.futureInBlock -- varNames,
+              disallowedSelfRefs = f.disallowedSelfRefs ++ varNames
+            )
+          )
+          val linkedRhs = linker.linkPosExpression(rhs, selfDisallowedScope)
+          val (rhsAttr, s1) = checkPosExpression(linkedRhs, selfDisallowedScope, acc.st)
           val rhsType = rhsAttr.properType
 
-          val varNames = extractPatternVarNames(pattern)
-          val disallowedScope = acc.currentScope.modifyCurrentFrame(f =>
-            f.copy(disallowedSelfRefs = f.disallowedSelfRefs ++ varNames)
-          )
           val (newBindings, bindingMap) = allocatePatternBindings(varNames, acc.currentScope, LocalBindingKind.LazyVal, Some(rhsType))
-          val linkedPattern = linker.linkPattern(pattern, 0, bindingMap, disallowedScope)
+          val linkedPattern = linker.linkPattern(pattern, 0, bindingMap, selfDisallowedScope)
 
           val irrefutableErrOpt = patternChecker.checkValPatternIrrefutable(linkedPattern, rhsType)
           val s2 = irrefutableErrOpt.fold(s1)(err => s1.addError(Pos(err, pattern.begin, pattern.end)))
@@ -1020,10 +1026,10 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
 
           val finalRetType = declaredRetTypeOpt.getOrElse(bodyType)
           val fnType = Type.Function(paramTypes, finalRetType)
-          val typedInfo = if (isDuplicate) {
-            TypedInfo.Error(SemanticError.DuplicateDefinition(defName))
+          val (typedInfo, s4) = if (isDuplicate) {
+            (TypedInfo.Error(SemanticError.DuplicateDefinition(defName)), s3.addError(Pos(SemanticError.DuplicateDefinition(defName), name.begin, name.end)))
           } else {
-            TypedInfo.Local(0, defSlot, defName, LocalBindingKind.Def, fnType)
+            (TypedInfo.Local(0, defSlot, defName, LocalBindingKind.Def, fnType), s3)
           }
           val attrName = attrIdent(typedInfo, name.begin, name.end, fnType)
           val defBinding = UnifiedScopeBinding(defName, defSlot, LocalBindingKind.Def, Some(fnType))
@@ -1040,7 +1046,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
               decl.end,
               CoreTypes.UnitT
             )
-          BlockAcc(nextScope, acc.attrDecls :+ attrDecl, s3)
+          BlockAcc(nextScope, acc.attrDecls :+ attrDecl, s4)
 
         case DesugaredPhase.Declaration.Error(err) =>
           val attrDecl: Attributed[TypedPhase.Declaration[Attributed]] =
@@ -1099,11 +1105,13 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
           BlockAcc(nextScope, acc.attrDecls :+ attrDecl, s3)
 
         case LinkedPhase.Declaration.Def(name, paramGroups, returnType, body) =>
-          val (defSlot, defName) = name.value match {
-            case LinkedInfo.Local(_, slot, n, _) => (slot, n)
-            case _ => (acc.currentScope.frames.headOption.fold(0)(_.slotCount), "")
+          val (defSlot, defName, s0) = name.value match {
+            case LinkedInfo.Local(_, slot, n, _) => (slot, n, acc.st)
+            case LinkedInfo.Error(err) =>
+              (acc.currentScope.frames.headOption.fold(0)(_.slotCount), "", acc.st.addError(Pos(err, name.begin, name.end)))
+            case _ => (acc.currentScope.frames.headOption.fold(0)(_.slotCount), "", acc.st)
           }
-          val (attrParamGroups, paramBindings, paramTypes, s1) = checkFormalParamGroups(paramGroups, acc.currentScope, acc.st)
+          val (attrParamGroups, paramBindings, paramTypes, s1) = checkFormalParamGroups(paramGroups, acc.currentScope, s0)
           val defScope = acc.currentScope.pushFrame(
             ScopeFrame(
               bindings = paramBindings,
@@ -1128,10 +1136,16 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
           }
           val finalRetType = declaredRetTypeOpt.getOrElse(bodyType)
           val fnType = Type.Function(paramTypes, finalRetType)
-          val typedInfo = TypedInfo.Local(0, defSlot, defName, LocalBindingKind.Def, fnType)
+          val typedInfo = name.value match {
+            case LinkedInfo.Error(err) => TypedInfo.Error(err)
+            case _ => TypedInfo.Local(0, defSlot, defName, LocalBindingKind.Def, fnType)
+          }
           val attrName = attrIdent(typedInfo, name.begin, name.end, fnType)
           val defBinding = UnifiedScopeBinding(defName, defSlot, LocalBindingKind.Def, Some(fnType))
-          val nextScope = acc.currentScope.modifyCurrentFrame(f => f.addBinding(defBinding))
+          val nextScope = name.value match {
+            case LinkedInfo.Error(_) => acc.currentScope
+            case _ => acc.currentScope.modifyCurrentFrame(f => f.addBinding(defBinding))
+          }
           val attrDecl: Attributed[TypedPhase.Declaration[Attributed]] = Attributed[TypedPhase.Declaration[Attributed]](TypedPhase.Declaration.Def(attrName, attrParamGroups, attrRetType, bodyAttr), decl.begin, decl.end, CoreTypes.UnitT)
           BlockAcc(nextScope, acc.attrDecls :+ attrDecl, s3)
 

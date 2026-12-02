@@ -459,6 +459,36 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
         }
       }
 
+      it("should flag duplicate def definitions in the same scope") {
+        val ast = link("{ def f(x: Int): Int = x; def f(x: Int): Int = x + 1; f(41) }")
+        ast match {
+          case LinkedPhase.Block(decls, _) =>
+            decls(1).value match {
+              case LinkedPhase.Declaration.Def(name, _, _, _) =>
+                name.value match {
+                  case LinkedInfo.Error(SemanticError.DuplicateDefinition("f")) => succeed
+                  case other => fail(s"Expected DuplicateDefinition error, got $other")
+                }
+              case other => fail(s"Expected Def, got $other")
+            }
+          case other => fail(s"Expected Block, got $other")
+        }
+      }
+
+      it("should flag duplicate parameters in a def declaration") {
+        val ast = link("{ def f(x: Int, x: Int): Int = x; f(41, 43) }")
+        ast match {
+          case LinkedPhase.Block(decls, _) =>
+            decls.head.value match {
+              case LinkedPhase.Declaration.Def(_, paramGroups, _, _) =>
+                val params = paramGroups.head.value.parameters
+                params(1).value.name.value shouldBe LinkedInfo.Error(SemanticError.DuplicateDefinition("x"))
+              case other => fail(s"Expected Def, got $other")
+            }
+          case other => fail(s"Expected Block, got $other")
+        }
+      }
+
       it("should flag duplicate parameters in a lambda AST") {
         val p1Name = Pos(Identifier("x"), CharIndex(1), CharIndex(2))
         val p1 = Pos(DesugaredPhase.LambdaParameter[Pos](p1Name, None), CharIndex(1), CharIndex(2))
@@ -576,6 +606,103 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
                       case other => fail(s"Expected Reference, got $other")
                     }
                   case other => fail(s"Expected Call.Standard, got $other")
+                }
+              case other => fail(s"Expected Def, got $other")
+            }
+          case other => fail(s"Expected Block, got $other")
+        }
+      }
+
+      it("should assign sequential slot indices across mixed val, lazy val, and def declarations") {
+        val ast = link("{ val a = 41; lazy val b = a; def c(x: Int): Int = x + a; c(43) }")
+        ast match {
+          case LinkedPhase.Block(decls, result) =>
+            decls.size shouldBe 3
+            decls.head.value match {
+              case LinkedPhase.Declaration.Val(pattern, _) =>
+                pattern.value match {
+                  case LinkedPhase.Pattern.Identifier(id) =>
+                    id.value shouldBe LinkedInfo.Local(0, 0, "a", LocalBindingKind.Val)
+                  case other => fail(s"Expected Pattern.Identifier, got $other")
+                }
+              case other => fail(s"Expected Val, got $other")
+            }
+            decls(1).value match {
+              case LinkedPhase.Declaration.LazyVal(pattern, _) =>
+                pattern.value match {
+                  case LinkedPhase.Pattern.Identifier(id) =>
+                    id.value shouldBe LinkedInfo.Local(0, 1, "b", LocalBindingKind.LazyVal)
+                  case other => fail(s"Expected Pattern.Identifier, got $other")
+                }
+              case other => fail(s"Expected LazyVal, got $other")
+            }
+            decls(2).value match {
+              case LinkedPhase.Declaration.Def(name, _, _, body) =>
+                name.value shouldBe LinkedInfo.Local(0, 2, "c", LocalBindingKind.Def)
+                body.value match {
+                  case LinkedPhase.Call.Infix(left, _, _, right) =>
+                    left.value match {
+                      case LinkedPhase.Reference(id) =>
+                        id.value shouldBe LinkedInfo.Local(0, 0, "x", LocalBindingKind.Parameter)
+                      case other => fail(s"Expected Reference, got $other")
+                    }
+                    right.value match {
+                      case LinkedPhase.Reference(id) =>
+                        id.value shouldBe LinkedInfo.Local(1, 0, "a", LocalBindingKind.Val)
+                      case other => fail(s"Expected Reference, got $other")
+                    }
+                  case other => fail(s"Expected Infix call, got $other")
+                }
+              case other => fail(s"Expected Def, got $other")
+            }
+            result.value match {
+              case LinkedPhase.Call.Standard(target, _, _) =>
+                target.value match {
+                  case LinkedPhase.Reference(id) =>
+                    id.value shouldBe LinkedInfo.Local(0, 2, "c", LocalBindingKind.Def)
+                  case other => fail(s"Expected Reference, got $other")
+                }
+              case other => fail(s"Expected Standard call, got $other")
+            }
+          case other => fail(s"Expected Block, got $other")
+        }
+      }
+
+      it("should flag forward reference when val references a def defined later in the block") {
+        val ast = link("{ val x = f(41); def f(n: Int): Int = n + 1; x }")
+        ast match {
+          case LinkedPhase.Block(decls, _) =>
+            decls.head.value match {
+              case LinkedPhase.Declaration.Val(_, rhs) =>
+                rhs.value match {
+                  case LinkedPhase.Call.Standard(target, _, _) =>
+                    target.value match {
+                      case LinkedPhase.Reference(id) =>
+                        id.value shouldBe LinkedInfo.Error(SemanticError.ForwardReference("f"))
+                      case other => fail(s"Expected Reference, got $other")
+                    }
+                  case other => fail(s"Expected Standard call, got $other")
+                }
+              case other => fail(s"Expected Val, got $other")
+            }
+          case other => fail(s"Expected Block, got $other")
+        }
+      }
+
+      it("should flag forward reference when def body references a val defined later in the block") {
+        val ast = link("{ def f(n: Int): Int = n + y; val y = 41; f(43) }")
+        ast match {
+          case LinkedPhase.Block(decls, _) =>
+            decls.head.value match {
+              case LinkedPhase.Declaration.Def(_, _, _, body) =>
+                body.value match {
+                  case LinkedPhase.Call.Infix(_, _, _, right) =>
+                    right.value match {
+                      case LinkedPhase.Reference(id) =>
+                        id.value shouldBe LinkedInfo.Error(SemanticError.ForwardReference("y"))
+                      case other => fail(s"Expected Reference, got $other")
+                    }
+                  case other => fail(s"Expected Infix call, got $other")
                 }
               case other => fail(s"Expected Def, got $other")
             }
@@ -1386,7 +1513,7 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
     }
 
     describe("lazy val and val self-reference and forward reference checks") {
-      it("should flag self-reference in lazy val rhs as forward reference error") {
+      it("should flag self-reference in lazy val rhs as recursive reference error") {
         val ast = link("{ lazy val x: Int = x + 1; x }")
         ast match {
           case LinkedPhase.Block(decls, _) =>
@@ -1396,7 +1523,7 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
                   case LinkedPhase.Call.Infix(left, _, _, _) =>
                     left.value match {
                       case LinkedPhase.Reference(id) =>
-                        id.value shouldBe LinkedInfo.Error(SemanticError.ForwardReference("x"))
+                        id.value shouldBe LinkedInfo.Error(SemanticError.RecursiveReference("x"))
                       case other => fail(s"Expected Reference, got $other")
                     }
                   case other => fail(s"Expected Infix, got $other")
@@ -1419,7 +1546,7 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
                       case LinkedPhase.Call.Infix(left, _, _, _) =>
                         left.value match {
                           case LinkedPhase.Reference(id) =>
-                            id.value shouldBe LinkedInfo.Error(SemanticError.ForwardReference("x"))
+                            id.value shouldBe LinkedInfo.Error(SemanticError.RecursiveReference("x"))
                           case other => fail(s"Expected Reference, got $other")
                         }
                       case other => fail(s"Expected Infix, got $other")
@@ -1462,7 +1589,7 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
         }
       }
 
-      it("should flag self-reference in val rhs as forward reference error") {
+      it("should flag self-reference in val rhs as recursive reference error") {
         val ast = link("{ val x: Int = x + 1; x }")
         ast match {
           case LinkedPhase.Block(decls, _) =>
@@ -1472,7 +1599,7 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
                   case LinkedPhase.Call.Infix(left, _, _, _) =>
                     left.value match {
                       case LinkedPhase.Reference(id) =>
-                        id.value shouldBe LinkedInfo.Error(SemanticError.ForwardReference("x"))
+                        id.value shouldBe LinkedInfo.Error(SemanticError.RecursiveReference("x"))
                       case other => fail(s"Expected Reference, got $other")
                     }
                   case other => fail(s"Expected Infix, got $other")

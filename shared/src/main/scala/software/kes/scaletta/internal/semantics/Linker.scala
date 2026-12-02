@@ -500,11 +500,14 @@ final class Linker private(methodResolver: MethodResolver,
 
       decl.value match {
         case DesugaredPhase.Declaration.Val(pattern, rhs) =>
-          val linkedRhs = linkPosExpression(rhs, acc.currentScope)
           val varNames = extractPatternVarNames(pattern)
-          val disallowedScope = acc.currentScope.modifyCurrentFrame(f =>
-            f.copy(disallowedSelfRefs = f.disallowedSelfRefs ++ varNames)
+          val selfDisallowedScope = acc.currentScope.modifyCurrentFrame(f =>
+            f.copy(
+              futureInBlock = f.futureInBlock -- varNames,
+              disallowedSelfRefs = f.disallowedSelfRefs ++ varNames
+            )
           )
+          val linkedRhs = linkPosExpression(rhs, selfDisallowedScope)
           val (newBindings, bindingMap) = varNames.foldLeft((Vector.empty[UnifiedScopeBinding], Map.empty[String, UnifiedScopeBinding])) {
             case ((bList, bMap), name) =>
               val isDuplicate = acc.currentScope.lookup(name).exists(_._1 == 0) || bMap.contains(name)
@@ -516,7 +519,7 @@ final class Linker private(methodResolver: MethodResolver,
                 (bList :+ binding, bMap + (name -> binding))
               }
           }
-          val linkedPattern = linkPattern(pattern, 0, bindingMap, disallowedScope)
+          val linkedPattern = linkPattern(pattern, 0, bindingMap, selfDisallowedScope)
           val nextScope = acc.currentScope.modifyCurrentFrame { f =>
             val updated = f.addBindings(newBindings)
             updated.copy(futureInBlock = updated.futureInBlock -- declNames)
@@ -525,11 +528,14 @@ final class Linker private(methodResolver: MethodResolver,
           BlockAcc(nextScope, acc.linkedDecls :+ Pos(newDecl, decl.begin, decl.end))
 
         case DesugaredPhase.Declaration.LazyVal(pattern, rhs) =>
-          val linkedRhs = linkPosExpression(rhs, acc.currentScope)
           val varNames = extractPatternVarNames(pattern)
-          val disallowedScope = acc.currentScope.modifyCurrentFrame(f =>
-            f.copy(disallowedSelfRefs = f.disallowedSelfRefs ++ varNames)
+          val selfDisallowedScope = acc.currentScope.modifyCurrentFrame(f =>
+            f.copy(
+              futureInBlock = f.futureInBlock -- varNames,
+              disallowedSelfRefs = f.disallowedSelfRefs ++ varNames
+            )
           )
+          val linkedRhs = linkPosExpression(rhs, selfDisallowedScope)
           val (newBindings, bindingMap) = varNames.foldLeft((Vector.empty[UnifiedScopeBinding], Map.empty[String, UnifiedScopeBinding])) {
             case ((bList, bMap), name) =>
               val isDuplicate = acc.currentScope.lookup(name).exists(_._1 == 0) || bMap.contains(name)
@@ -541,7 +547,7 @@ final class Linker private(methodResolver: MethodResolver,
                 (bList :+ binding, bMap + (name -> binding))
               }
           }
-          val linkedPattern = linkPattern(pattern, 0, bindingMap, disallowedScope)
+          val linkedPattern = linkPattern(pattern, 0, bindingMap, selfDisallowedScope)
           val nextScope = acc.currentScope.modifyCurrentFrame { f =>
             val updated = f.addBindings(newBindings)
             updated.copy(futureInBlock = updated.futureInBlock -- declNames)
