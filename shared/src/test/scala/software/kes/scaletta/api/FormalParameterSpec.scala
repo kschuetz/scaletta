@@ -11,6 +11,7 @@ class FormalParameterSpec extends AnyFunSuite with Matchers {
     p.name.value shouldBe "x"
     p.typ shouldBe typ
     p.default shouldBe None
+    p.callByName shouldBe false
   }
 
   test("FormalParameter.apply should allow default value") {
@@ -19,6 +20,49 @@ class FormalParameterSpec extends AnyFunSuite with Matchers {
     p.name.value shouldBe "y"
     p.typ shouldBe typ
     p.default shouldBe Some(100)
+    p.callByName shouldBe false
+  }
+
+  test("FormalParameter.apply should allow explicit callByName flag") {
+    val typ = Type.Nominal(TypeId(45))
+    val p = FormalParameter("x", typ, None, callByName = true)
+    p.name.value shouldBe "x"
+    p.typ shouldBe typ
+    p.default shouldBe None
+    p.callByName shouldBe true
+  }
+
+  test("FormalParameter.byName should create callByName parameter with no default") {
+    val typ = Type.Nominal(TypeId(46))
+    val p = FormalParameter.byName("x", typ)
+    p.name.value shouldBe "x"
+    p.typ shouldBe typ
+    p.default shouldBe None
+    p.callByName shouldBe true
+
+    val pWithDefault = FormalParameter.byName("y", typ, Some(10))
+    pWithDefault.name.value shouldBe "y"
+    pWithDefault.typ shouldBe typ
+    pWithDefault.default shouldBe Some(10)
+    pWithDefault.callByName shouldBe true
+  }
+
+  test("FormalParameter.byName fluent helper should return a copy with callByName = true") {
+    val typ = Type.Nominal(TypeId(47))
+    val p1 = FormalParameter("x", typ)
+    p1.callByName shouldBe false
+
+    val p2 = p1.byName
+    p2.name shouldBe p1.name
+    p2.typ shouldBe p1.typ
+    p2.default shouldBe p1.default
+    p2.callByName shouldBe true
+
+    val p3 = FormalParameter("y", typ, Some(42)).byName
+    p3.name.value shouldBe "y"
+    p3.typ shouldBe typ
+    p3.default shouldBe Some(42)
+    p3.callByName shouldBe true
   }
 
   test("DSL should allow ofType operator for FormalParameter construction") {
@@ -28,6 +72,17 @@ class FormalParameterSpec extends AnyFunSuite with Matchers {
     p.name.value shouldBe "z"
     p.typ shouldBe typ
     p.default shouldBe None
+    p.callByName shouldBe false
+  }
+
+  test("DSL should allow ofByNameType operator for by-name FormalParameter construction") {
+    import software.kes.scaletta.api.dsl._
+    val typ = Type.Nominal(TypeId(48))
+    val p = "z" ofByNameType typ
+    p.name.value shouldBe "z"
+    p.typ shouldBe typ
+    p.default shouldBe None
+    p.callByName shouldBe true
   }
 
   test("DSL should allow implicit conversion from String to Name") {

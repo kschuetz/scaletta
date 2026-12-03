@@ -3,6 +3,9 @@ package software.kes.scaletta.api
 import software.kes.scaletta.internal.runtime.CoreTypes
 
 object FormalParameter {
+  def byName(name: Name, typ: ProperType[TypeId], default: Option[Any] = None): FormalParameter =
+    FormalParameter(name, typ, default, callByName = true)
+
   def any(name: Name, default: Option[Any] = None): FormalParameter =
     FormalParameter(name, CoreTypes.AnyT, default)
 
@@ -36,7 +39,11 @@ object FormalParameter {
 
 case class FormalParameter(name: Name,
                            typ: ProperType[TypeId],
-                           default: Option[Any] = None) {
+                           default: Option[Any] = None,
+                           callByName: Boolean = false) {
   def withDefault(value: Any): FormalParameter =
     copy(default = Some(value))
+
+  def byName: FormalParameter =
+    copy(callByName = true)
 }  
