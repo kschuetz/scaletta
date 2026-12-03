@@ -153,7 +153,7 @@ trait ArgumentReader {
    * Read the argument at index as a thunk to the specified type.
    * Use only if you are sure the argument is a thunk, otherwise a RuntimeException will be thrown.
    */
-  def unsafeReadThunk[A](index: Int): Thunk =
+  def unsafeReadThunk(index: Int): Thunk =
     read(index).asInstanceOf[Thunk]
 
   /**

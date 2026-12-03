@@ -1,6 +1,6 @@
 package software.kes.scaletta.internal.interpreter
 
-import software.kes.scaletta.api.{ArgumentReader, CallTarget, Callback}
+import software.kes.scaletta.api.{ArgumentReader, CallTarget, Callback, Thunk}
 import software.kes.scaletta.common.BasicTypes
 import software.kes.scaletta.internal.runtime.ParamsSignature
 import software.kes.scaletta.util.conversions.ObjectToPrimitive
@@ -172,6 +172,9 @@ private[interpreter] class OperandStackArgumentReader(stack: OperandStack,
 
   override def unsafeReadFunction(index: Int): Callback =
     read(index).asInstanceOf[Callback]
+
+  override def unsafeReadThunk(index: Int): Thunk =
+    unsafeReadObject(index).asInstanceOf[Thunk]
 
   def unsafeReadBooleanArray(index: Int): ArraySeq[Boolean] =
     unsafeReadObject(index).asInstanceOf[ArraySeq[Boolean]]

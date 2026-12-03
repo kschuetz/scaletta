@@ -536,6 +536,43 @@ final class Interpreter private(private val program: Program,
         transferParameters(currentFunction.frameSignature, currentFunction.parameterCount)
         transferCaptures(closure.capturedFrame, currentFunction.varSpaceSignature, currentFunction.parameterCount)
 
+      case Opcodes.MakeThunk =>
+        val functionIndex = rawOpcode & 0xFFFFFF
+        val capturePlanIndex = currentFunction.fetch(instructionPointer)
+        instructionPointer += 1
+        val capturedFrame = if (capturePlanIndex == 0) CapturedFrame.empty else {
+          val capturePlan = program.constantPool.getObject(capturePlanIndex).asInstanceOf[CapturePlan]
+          val cf = capturedFramePool.acquire(capturePlan.signature)
+          capturePlan.capture(varSpace, cf)
+          cf
+        }
+        operandStack.pushObject(new RuntimeThunk(functionIndex, capturedFrame))
+
+      case Opcodes.CallThunk =>
+        val thunk = operandStack.unsafePopObject().asInstanceOf[RuntimeThunk]
+        callStack.push(userFunctionIndex)
+        callStack.push(instructionPointer)
+        userFunctionIndex = thunk.functionIndex
+        instructionPointer = 0
+        currentFunction = program.functions(userFunctionIndex)
+        variableStack.expandFrame(currentFunction.frameSignature)
+        varSpace.setSignature(currentFunction.varSpaceSignature)
+        transferCaptures(thunk.capturedFrame, currentFunction.varSpaceSignature, 0)
+
+      case Opcodes.TailCallThunk =>
+        val thunk = operandStack.unsafePopObject().asInstanceOf[RuntimeThunk]
+        instructionPointer = 0
+
+        if (thunk.functionIndex != userFunctionIndex) {
+          val prevFunction = currentFunction
+          userFunctionIndex = thunk.functionIndex
+          currentFunction = program.functions(userFunctionIndex)
+          variableStack.contractFrame(prevFunction.frameSignature)
+          variableStack.expandFrame(currentFunction.frameSignature)
+          varSpace.setSignature(currentFunction.varSpaceSignature)
+        }
+        transferCaptures(thunk.capturedFrame, currentFunction.varSpaceSignature, 0)
+
       case Opcodes.ApplyPredicate =>
         val predicate = operandStack.unsafePopObject().asInstanceOf[Any => Boolean]
         val value = operandStack.pop()
@@ -727,6 +764,16 @@ final class Interpreter private(private val program: Program,
     transferCaptures(closure.capturedFrame, currentFunction.varSpaceSignature, currentFunction.parameterCount)
   }
 
+  private def dispatchThunk(thunk: RuntimeThunk): Unit = {
+    val targetFunction = program.functions(thunk.functionIndex)
+    userFunctionIndex = thunk.functionIndex
+    instructionPointer = 0
+    currentFunction = targetFunction
+    variableStack.expandFrame(currentFunction.frameSignature)
+    varSpace.setSignature(currentFunction.varSpaceSignature)
+    transferCaptures(thunk.capturedFrame, currentFunction.varSpaceSignature, 0)
+  }
+
   private[interpreter] def runHigherOrder(initialStep: NativeStep,
                                           resultTypeTag: Byte,
                                           returnFuncIdx: Int,
@@ -751,6 +798,17 @@ final class Interpreter private(private val program: Program,
               pushNativeCont(k, resultTypeTag, returnFuncIdx, returnIP)
               try {
                 dispatchCallTarget(rct)
+              } catch {
+                case e: Throwable =>
+                  clearTopNativeCont()
+                  throw e
+              }
+              dispatched = true
+              loop = false
+            case thunk: RuntimeThunk =>
+              pushNativeCont(k, resultTypeTag, returnFuncIdx, returnIP)
+              try {
+                dispatchThunk(thunk)
               } catch {
                 case e: Throwable =>
                   clearTopNativeCont()
