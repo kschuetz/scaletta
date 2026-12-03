@@ -580,5 +580,52 @@ class IntermediateExpressionCompilerSpec extends AnyFunSpec with Matchers {
         result shouldBe 33
       }
     }
+
+    it("should compile and evaluate a 0-capture Thunk via ForceThunk") {
+      val thunkSig = UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Int, 0)
+      val thunkExpr = Thunk(thunkSig, Vector.empty, int(43))
+      val expr = ForceThunk(thunkExpr, BasicTypes.Int)
+
+      val program = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Int, 0), expr)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
+      interpreter.run(emptyContextReader).intValue() shouldBe 43
+    }
+
+    it("should compile a Thunk capturing lexical variables and evaluate via ForceThunk") {
+      val thunkFrame = FrameSignature.fromSeq(Seq(CoreTypes.IntT))
+      val thunkSig = UserFunctionSignature(VarSpaceSignature.of(thunkFrame), BasicTypes.Int, 0)
+
+      // { val a = 41; val t = thunk { a + 2 }; force(t) }
+      val thunkBody = NativeCall(stdLib.arithmetic.int.add.int, Vector(Reference(0, 0), int(2)))
+      val thunkExpr = Thunk(thunkSig, Vector(Reference(0, 0)), thunkBody)
+
+      val expr = WithBindings(
+        Vector(
+          Binding.Val(int(41)),
+          Binding.Val(thunkExpr)
+        ),
+        ForceThunk(Reference(0, 1), BasicTypes.Int)
+      )
+
+      val mainSig = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT, CoreTypes.AnyRefT)))
+      val program = compiler.compile(UserFunctionSignature(mainSig, BasicTypes.Int, 0), expr)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
+      interpreter.run(emptyContextReader).intValue() shouldBe 43
+    }
+
+    it("should compile ForceThunk in tail position using tailCallThunk") {
+      val targetSig = UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Int, 0)
+      val targetThunk = Thunk(targetSig, Vector.empty, int(47))
+
+      val trampSig = UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Int, 0)
+      val trampBody = ForceThunk(targetThunk, BasicTypes.Int)
+      val trampThunk = Thunk(trampSig, Vector.empty, trampBody)
+
+      val expr = ForceThunk(trampThunk, BasicTypes.Int)
+
+      val program = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Int, 0), expr)
+      val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
+      interpreter.run(emptyContextReader).intValue() shouldBe 47
+    }
   }
 }

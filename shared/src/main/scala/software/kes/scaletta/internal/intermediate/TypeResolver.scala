@@ -63,6 +63,12 @@ final class TypeResolver private(nativeTable: NativeFunctionTable,
       case IntermediateExpression.FunctionValue(_, _, _, _) =>
         BasicTypes.Object
 
+      case IntermediateExpression.Thunk(_, _, _) =>
+        BasicTypes.Object
+
+      case IntermediateExpression.ForceThunk(_, returnType) =>
+        returnType
+
       case IntermediateExpression.Conditional(_, thenBranch, _) =>
         // Assume both branches have the same type, as validated by TypeChecker earlier in the pipeline
         resolveType(thenBranch, env, signature)

@@ -20,6 +20,9 @@ object IntermediateExpression {
                          arguments: Vector[IntermediateExpression],
                          returnType: BasicType) extends IntermediateExpression
 
+  case class ForceThunk(target: IntermediateExpression,
+                        returnType: BasicType) extends IntermediateExpression
+
   case class Conditional(condition: IntermediateExpression,
                          thenBranch: IntermediateExpression,
                          elseBranch: IntermediateExpression) extends IntermediateExpression
@@ -33,6 +36,10 @@ object IntermediateExpression {
   case class Lambda(signature: UserFunctionSignature,
                     captures: Vector[IntermediateExpression.Reference],
                     body: IntermediateExpression) extends IntermediateExpression
+
+  case class Thunk(signature: UserFunctionSignature,
+                   captures: Vector[IntermediateExpression.Reference],
+                   body: IntermediateExpression) extends IntermediateExpression
 
   case class FunctionValue(scope: Int,
                            slot: Int,

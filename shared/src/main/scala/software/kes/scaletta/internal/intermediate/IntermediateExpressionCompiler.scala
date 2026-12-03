@@ -59,6 +59,11 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
           scan(body, depth + 1)
         case IntermediateExpression.FunctionValue(_, _, _, captures) =>
           captures.foreach(scan(_, depth))
+        case IntermediateExpression.Thunk(_, captures, body) =>
+          captures.foreach(scan(_, depth))
+          scan(body, depth + 1)
+        case IntermediateExpression.ForceThunk(target, _) =>
+          scan(target, depth)
         case IntermediateExpression.PartialNativeFunctionApplication(_, arguments) =>
           arguments.flatten.foreach(scan(_, depth))
         case IntermediateExpression.And(lhs, rhs) =>
@@ -216,6 +221,20 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
           val captureBindings = captures.map(ref => env.resolve(ref.scope, ref.slot))
           val prepared = prepareCaptures(captureBindings, signature, 0)
           assembler.makeClosure(functionIndex, prepared.capturePlan)
+
+        case IntermediateExpression.Thunk(thunkSignature, captures, thunkBody) =>
+          onStack.foreach(_ => assembler.pop())
+          val captureBindings = captures.map(ref => env.resolve(ref.scope, ref.slot))
+          val prepared = prepareCaptures(captureBindings, signature, 0)
+          val added = programBuilder.addFunction(thunkSignature)
+          assembler.makeThunk(added.index, prepared.capturePlan)
+
+          val thunkInitialEnv = createInitialEnv(thunkSignature, prepared.captureBindings)
+          workQueue.enqueue((thunkBody, thunkSignature, thunkInitialEnv, added))
+
+        case IntermediateExpression.ForceThunk(target, _) =>
+          emit(target, env, signature, assembler, onStack)
+          assembler.callThunk()
 
         case IntermediateExpression.PartialNativeFunctionApplication(functionId, partialArgs) =>
           onStack.foreach(_ => assembler.pop())
@@ -526,6 +545,10 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
             emit(expression, env, signature, assembler, onStack)
           }
 
+        case IntermediateExpression.ForceThunk(target, _) =>
+          emit(target, env, signature, assembler, onStack)
+          assembler.tailCallThunk()
+
         case IntermediateExpression.Match(scrutinee, cases) =>
           emitMatch(scrutinee, cases, env, signature, assembler, onStack, tail = true)
 
@@ -756,6 +779,8 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
         case IntermediateExpression.ClosureCall(target, args, _) =>
           if (args.nonEmpty) startsByReferenceTo(args.head, env, info)
           else startsByReferenceTo(target, env, info)
+        case IntermediateExpression.ForceThunk(target, _) =>
+          startsByReferenceTo(target, env, info)
         case IntermediateExpression.Tuple(elements) => startsByReferenceTo(elements.head, env, info)
         case _ => false
       }
