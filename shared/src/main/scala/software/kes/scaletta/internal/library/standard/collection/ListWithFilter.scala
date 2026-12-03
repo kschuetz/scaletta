@@ -1,6 +1,6 @@
 package software.kes.scaletta.internal.library.standard.collection
 
-import software.kes.scaletta.api.CallTarget
+import software.kes.scaletta.api.Callback
 
 case class ListWithFilter(underlying: List[Any],
-                          predicates: Vector[CallTarget])
+                          predicates: Vector[Callback])

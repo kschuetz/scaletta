@@ -21,7 +21,7 @@ class HigherOrderNestingSpec extends AnyFunSpec with Matchers {
         ParamsSignature.of(CoreTypes.AnyRefT, CoreTypes.IntT, CoreTypes.IntT),
         BasicTypes.Int,
         FunctionImpl.higherOrder { args =>
-          val f = args.readObject(0).asInstanceOf[CallTarget]
+          val f = args.readObject(0).asInstanceOf[Callback]
           val n = args.readInt(1)
           val x = args.readInt(2)
 
@@ -76,8 +76,8 @@ class HigherOrderNestingSpec extends AnyFunSpec with Matchers {
         ParamsSignature.of(CoreTypes.AnyRefT, CoreTypes.AnyRefT, CoreTypes.IntT),
         BasicTypes.Int,
         FunctionImpl.higherOrder { args =>
-          val f = args.readObject(0).asInstanceOf[CallTarget]
-          val g = args.readObject(1).asInstanceOf[CallTarget]
+          val f = args.readObject(0).asInstanceOf[Callback]
+          val g = args.readObject(1).asInstanceOf[Callback]
           val x = args.readInt(2)
 
           g.setArgument(0, x)
@@ -138,7 +138,7 @@ class HigherOrderNestingSpec extends AnyFunSpec with Matchers {
         ParamsSignature.of(CoreTypes.AnyRefT, CoreTypes.IntT),
         BasicTypes.Int,
         FunctionImpl.higherOrder { args =>
-          val f = args.readObject(0).asInstanceOf[CallTarget]
+          val f = args.readObject(0).asInstanceOf[Callback]
           val x = args.readInt(1)
           f.setArgument(0, x)
           NativeStep.Call(f, result => NativeStep.done(result))

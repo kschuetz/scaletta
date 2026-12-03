@@ -44,7 +44,7 @@ class HigherOrderWithContextSpec extends AnyFunSpec with Matchers {
     it("should use context inside k to transform callback result") {
       val tableBuilder = NativeFunctionTable.builder()
       val nativeId = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT), BasicTypes.Int, FunctionImpl.higherOrderWithContext { (ctx, args) =>
-        val target = args.readObject(0).asInstanceOf[CallTarget]
+        val target = args.readObject(0).asInstanceOf[Callback]
         target.setArgument(0, 10)
         NativeStep.Call(target, res => {
           val factor = ctx.readRuntimeContext[Int](ctxId1)
@@ -74,7 +74,7 @@ class HigherOrderWithContextSpec extends AnyFunSpec with Matchers {
       val tableBuilder = NativeFunctionTable.builder()
       val filterHO = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT, CoreTypes.AnyRefT), BasicTypes.Object, FunctionImpl.higherOrderWithContext { (ctx, args) =>
         val list = args.readObject(0).asInstanceOf[List[Int]]
-        val target = args.readObject(1).asInstanceOf[CallTarget]
+        val target = args.readObject(1).asInstanceOf[Callback]
 
         def go(remaining: List[Int], acc: Vector[Int]): NativeStep = {
           remaining match {
@@ -132,7 +132,7 @@ class HigherOrderWithContextSpec extends AnyFunSpec with Matchers {
       val getFactor = tableBuilder.add(NativeFunction(ParamsSignature.empty, BasicTypes.Int, FunctionImpl.intResultWithContext((ctx, _) => ctx.readRuntimeContext[Int](ctxId1))))
 
       val nativeId = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT), BasicTypes.Int, FunctionImpl.higherOrderWithContext { (ctx, args) =>
-        val target = args.readObject(0).asInstanceOf[CallTarget]
+        val target = args.readObject(0).asInstanceOf[Callback]
         target.setArgument(0, 7)
         NativeStep.Call(target, res => {
           val extra = ctx.readRuntimeContext[Int](ctxId2)

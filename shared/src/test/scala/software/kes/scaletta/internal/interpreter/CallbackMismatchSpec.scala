@@ -21,7 +21,7 @@ class CallbackMismatchSpec extends AnyFunSpec with Matchers {
         ParamsSignature.of(CoreTypes.AnyRefT, CoreTypes.IntT),
         BasicTypes.Int,
         FunctionImpl.higherOrder { args =>
-          val f = args.readObject(0).asInstanceOf[CallTarget]
+          val f = args.readObject(0).asInstanceOf[Callback]
           val x = args.readInt(1)
           f.setArgument(0, x)
           f.setArgument(1, x) // Too many!
@@ -67,7 +67,7 @@ class CallbackMismatchSpec extends AnyFunSpec with Matchers {
         ParamsSignature.of(CoreTypes.AnyRefT, CoreTypes.StringT),
         BasicTypes.Int,
         FunctionImpl.higherOrder { args =>
-          val f = args.readObject(0).asInstanceOf[CallTarget]
+          val f = args.readObject(0).asInstanceOf[Callback]
           val s = args.readObject(1)
           f.setArgument(0, s) // Passing String where Int is expected
           NativeStep.Call(f, result => NativeStep.done(result))
@@ -115,7 +115,7 @@ class CallbackMismatchSpec extends AnyFunSpec with Matchers {
         ParamsSignature.of(CoreTypes.AnyRefT, CoreTypes.IntT),
         BasicTypes.Int,
         FunctionImpl.higherOrder { args =>
-          val f = args.readObject(0).asInstanceOf[CallTarget]
+          val f = args.readObject(0).asInstanceOf[Callback]
           val x = args.readInt(1)
           f.setArgument(0, x)
           NativeStep.Call(f, result => {

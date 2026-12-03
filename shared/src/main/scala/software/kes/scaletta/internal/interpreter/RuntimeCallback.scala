@@ -1,14 +1,14 @@
 package software.kes.scaletta.internal.interpreter
 
-import software.kes.scaletta.api.{CallTarget, RuntimeContextReader}
+import software.kes.scaletta.api.{Callback, RuntimeContextReader}
 
 /**
  * A runtime adapter that allows interpreted function values/closures to be exposed
- * to native higher-order functions as [[CallTarget]].
+ * to native higher-order functions as [[Callback]].
  */
-private[interpreter] final class RuntimeCallTarget(val closure: RuntimeClosure,
-                                                   val parameterCount: Int,
-                                                   val runtimeContexts: RuntimeContextReader) extends CallTarget {
+private[interpreter] final class RuntimeCallback(val closure: RuntimeClosure,
+                                                 val parameterCount: Int,
+                                                 val runtimeContexts: RuntimeContextReader) extends Callback {
   private val _argumentValues = new Array[Any](parameterCount)
 
   private[interpreter] def argumentValues(index: Int): Any = {

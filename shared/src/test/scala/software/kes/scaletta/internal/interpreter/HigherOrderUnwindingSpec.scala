@@ -19,7 +19,7 @@ class HigherOrderUnwindingSpec extends AnyFunSpec with Matchers {
       // This HOF sets a String argument but the callback expects an Int.
       val hof = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT), BasicTypes.Int,
         FunctionImpl.higherOrder { args =>
-          val target = args.readObject(0).asInstanceOf[CallTarget]
+          val target = args.readObject(0).asInstanceOf[Callback]
           target.setArgument(0, "not an int")
           NativeStep.Call(target, result => NativeStep.done(result))
         }))
@@ -53,7 +53,7 @@ class HigherOrderUnwindingSpec extends AnyFunSpec with Matchers {
       val tableBuilder = NativeFunctionTable.builder()
       val hof = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT), BasicTypes.Int,
         FunctionImpl.higherOrder { args =>
-          val target = args.readObject(0).asInstanceOf[CallTarget]
+          val target = args.readObject(0).asInstanceOf[Callback]
           target.setArgument(0, 41)
           NativeStep.Call(target, result => NativeStep.done(result))
         }))
@@ -89,7 +89,7 @@ class HigherOrderUnwindingSpec extends AnyFunSpec with Matchers {
       val tableBuilder = NativeFunctionTable.builder()
       val hof = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT), BasicTypes.Int,
         FunctionImpl.higherOrder { args =>
-          val target = args.readObject(0).asInstanceOf[CallTarget]
+          val target = args.readObject(0).asInstanceOf[Callback]
           target.setArgument(0, 41)
           NativeStep.Call(target, result => NativeStep.done(result))
         }))

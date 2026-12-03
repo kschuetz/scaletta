@@ -89,7 +89,7 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
         val tableBuilder = NativeFunctionTable.builder()
         val hofCallOnce = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT), BasicTypes.Int,
           FunctionImpl.higherOrder { args =>
-            val target = args.readObject(0).asInstanceOf[CallTarget]
+            val target = args.readObject(0).asInstanceOf[Callback]
             target.setArgument(0, 41)
             NativeStep.Call(target, result => NativeStep.done(result.asInstanceOf[Int] + 2))
           }))
@@ -122,7 +122,7 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
         val tableBuilder = NativeFunctionTable.builder()
         val hofCallOnce = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT), BasicTypes.Object,
           FunctionImpl.higherOrder { args =>
-            val target = args.readObject(0).asInstanceOf[CallTarget]
+            val target = args.readObject(0).asInstanceOf[Callback]
             target.setArgument(0, "world")
             NativeStep.Call(target, result => NativeStep.done(s"hello $result"))
           }))
@@ -153,7 +153,7 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
         val hofLoop = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.IntT, CoreTypes.AnyRefT), BasicTypes.Int,
           FunctionImpl.higherOrder { args =>
             val n = args.readInt(0)
-            val target = args.readObject(1).asInstanceOf[CallTarget]
+            val target = args.readObject(1).asInstanceOf[Callback]
 
             def go(i: Int, acc: Int): NativeStep = {
               if (i < n) {
@@ -206,7 +206,7 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
         val hofContext = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT), BasicTypes.Int,
           FunctionImpl.higherOrderWithContext { (ctx, args) =>
             val multiplier = ctx.readRuntimeContext[Int](ctxId1)
-            val target = args.readObject(0).asInstanceOf[CallTarget]
+            val target = args.readObject(0).asInstanceOf[Callback]
             target.setArgument(0, 10)
             NativeStep.Call(target, res => {
               val extra = ctx.readRuntimeContext[Int](ctxId1)
@@ -242,7 +242,7 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
         val tableBuilder = NativeFunctionTable.builder()
         val hofError = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT), BasicTypes.Int,
           FunctionImpl.higherOrder { args =>
-            val target = args.readObject(0).asInstanceOf[CallTarget]
+            val target = args.readObject(0).asInstanceOf[Callback]
             target.setArgument(1, 41) // Out of bounds
             NativeStep.done(0)
           }))
@@ -271,7 +271,7 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
         val tableBuilder = NativeFunctionTable.builder()
         val hofError = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT), BasicTypes.Int,
           FunctionImpl.higherOrder { args =>
-            val target = args.readObject(0).asInstanceOf[CallTarget]
+            val target = args.readObject(0).asInstanceOf[Callback]
             target.setArgument(0, 41)
             NativeStep.Call(target, res => NativeStep.done(res))
           }))
@@ -309,7 +309,7 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
         val mapHO = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT, CoreTypes.AnyRefT), BasicTypes.Object,
           FunctionImpl.higherOrder { args =>
             val list = args.readObject(0).asInstanceOf[List[Any]]
-            val target = args.readObject(1).asInstanceOf[CallTarget]
+            val target = args.readObject(1).asInstanceOf[Callback]
 
             def go(remaining: List[Any], acc: Vector[Any]): NativeStep = {
               remaining match {

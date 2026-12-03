@@ -70,13 +70,13 @@ object WithFilterOps {
 
     protected def getUnderlying(c: CollectionWithFilter): Collection
 
-    protected def getPredicates(c: CollectionWithFilter): Vector[CallTarget]
+    protected def getPredicates(c: CollectionWithFilter): Vector[Callback]
 
     protected def addPredicate(c: CollectionWithFilter,
-                               predicate: CallTarget): CollectionWithFilter
+                               predicate: Callback): CollectionWithFilter
 
     protected def createCollectionWithFilter(c: Collection,
-                                             predicate: CallTarget): CollectionWithFilter
+                                             predicate: Callback): CollectionWithFilter
 
     protected def newBuilder(): Builder
 
@@ -157,13 +157,13 @@ object WithFilterOps {
     protected def getUnderlying(c: ListWithFilter): List[Any] =
       c.underlying
 
-    protected def getPredicates(c: ListWithFilter): Vector[CallTarget] =
+    protected def getPredicates(c: ListWithFilter): Vector[Callback] =
       c.predicates
 
-    protected def addPredicate(c: ListWithFilter, predicate: CallTarget): ListWithFilter =
+    protected def addPredicate(c: ListWithFilter, predicate: Callback): ListWithFilter =
       c.copy(predicates = c.predicates :+ predicate)
 
-    protected def createCollectionWithFilter(c: List[Any], predicate: CallTarget): ListWithFilter =
+    protected def createCollectionWithFilter(c: List[Any], predicate: Callback): ListWithFilter =
       ListWithFilter(c, Vector(predicate))
 
     protected def newBuilder(): ListBuffer[Any] =
@@ -184,13 +184,13 @@ object WithFilterOps {
     protected def getUnderlying(c: VectorWithFilter): Vector[Any] =
       c.underlying
 
-    protected def getPredicates(c: VectorWithFilter): Vector[CallTarget] =
+    protected def getPredicates(c: VectorWithFilter): Vector[Callback] =
       c.predicates
 
-    protected def addPredicate(c: VectorWithFilter, predicate: CallTarget): VectorWithFilter =
+    protected def addPredicate(c: VectorWithFilter, predicate: Callback): VectorWithFilter =
       c.copy(predicates = c.predicates :+ predicate)
 
-    protected def createCollectionWithFilter(c: Vector[Any], predicate: CallTarget): VectorWithFilter =
+    protected def createCollectionWithFilter(c: Vector[Any], predicate: Callback): VectorWithFilter =
       VectorWithFilter(c, Vector(predicate))
 
     protected def newBuilder(): mutable.ReusableBuilder[Any, Vector[Any]] =

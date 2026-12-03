@@ -153,14 +153,14 @@ trait ArgumentReader {
    * Read the argument at index as a thunk to the specified type.
    * Use only if you are sure the argument is a thunk, otherwise a RuntimeException will be thrown.
    */
-  def unsafeReadThunk[A](index: Int): () => A =
-    read(index).asInstanceOf[() => A]
+  def unsafeReadThunk[A](index: Int): Thunk =
+    read(index).asInstanceOf[Thunk]
 
   /**
-   * Read the argument at index as a function (CallTarget).
+   * Read the argument at index as a function (Callback).
    * Use only if you are sure the argument is a function, otherwise a RuntimeException will be thrown.
    */
-  def unsafeReadFunction(index: Int): CallTarget =
-    read(index).asInstanceOf[CallTarget]
+  def unsafeReadFunction(index: Int): Callback =
+    read(index).asInstanceOf[Callback]
 
 }

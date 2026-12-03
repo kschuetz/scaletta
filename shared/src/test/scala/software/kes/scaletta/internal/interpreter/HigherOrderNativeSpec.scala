@@ -77,7 +77,7 @@ class HigherOrderNativeSpec extends AnyFunSpec with Matchers {
 
       // A native that takes a callback and calls it once
       val applyOnce = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT), BasicTypes.Int, FunctionImpl.higherOrder { args =>
-        val target = args.readObject(0).asInstanceOf[CallTarget]
+        val target = args.readObject(0).asInstanceOf[Callback]
         target.setArgument(0, 41)
         NativeStep.Call(target, result => NativeStep.Done(result.asInstanceOf[Int] + 2))
       }))
@@ -105,7 +105,7 @@ class HigherOrderNativeSpec extends AnyFunSpec with Matchers {
     it("should handle multi-step NativeStep.Call sequences") {
       val tableBuilder = NativeFunctionTable.builder()
       val applyTwice = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT), BasicTypes.Int, FunctionImpl.higherOrder { args =>
-        val target = args.readObject(0).asInstanceOf[CallTarget]
+        val target = args.readObject(0).asInstanceOf[Callback]
         target.setArgument(0, 41)
         NativeStep.Call(target, res1 => {
           target.setArgument(0, res1.asInstanceOf[Int] + 2)
@@ -137,7 +137,7 @@ class HigherOrderNativeSpec extends AnyFunSpec with Matchers {
 
       val mapHO = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT, CoreTypes.AnyRefT), BasicTypes.Object, FunctionImpl.higherOrder { args =>
         val list = args.readObject(0).asInstanceOf[List[Int]]
-        val target = args.readObject(1).asInstanceOf[CallTarget]
+        val target = args.readObject(1).asInstanceOf[Callback]
 
         def go(remaining: List[Int], acc: Vector[Int]): NativeStep = {
           remaining match {
@@ -179,7 +179,7 @@ class HigherOrderNativeSpec extends AnyFunSpec with Matchers {
 
       val filterHO = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT, CoreTypes.AnyRefT), BasicTypes.Object, FunctionImpl.higherOrder { args =>
         val list = args.readObject(0).asInstanceOf[List[Int]]
-        val target = args.readObject(1).asInstanceOf[CallTarget]
+        val target = args.readObject(1).asInstanceOf[Callback]
 
         def go(remaining: List[Int], acc: Vector[Int]): NativeStep = {
           remaining match {
@@ -226,7 +226,7 @@ class HigherOrderNativeSpec extends AnyFunSpec with Matchers {
       val foldHO = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT, CoreTypes.IntT, CoreTypes.AnyRefT), BasicTypes.Int, FunctionImpl.higherOrder { args =>
         val list = args.readObject(0).asInstanceOf[List[Int]]
         val initial = args.readInt(1)
-        val target = args.readObject(2).asInstanceOf[CallTarget]
+        val target = args.readObject(2).asInstanceOf[Callback]
 
         def go(remaining: List[Int], currentAcc: Int): NativeStep = {
           remaining match {

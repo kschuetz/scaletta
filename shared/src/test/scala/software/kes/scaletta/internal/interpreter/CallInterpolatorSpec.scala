@@ -163,7 +163,7 @@ final class CallInterpolatorSpec extends AnyFunSpec with Matchers {
       val interpolator = CustomInterpolator(
         CoreTypes.IntT,
         FunctionImpl.HigherOrder(args => {
-          val target = args.readObject(1).asInstanceOf[CallTarget]
+          val target = args.readObject(1).asInstanceOf[Callback]
           target.setArgument(0, 11)
           NativeStep.Call(target, res => NativeStep.Done(res.asInstanceOf[Int] + 32))
         })

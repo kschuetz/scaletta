@@ -45,7 +45,7 @@ final class Interpreter private(private val program: Program,
   private var done: Boolean = true
   private val argumentReader = new OperandStackArgumentReader(operandStack, ParamsSignature.empty, closure => {
     val function = program.functions(closure.functionIndex)
-    new RuntimeCallTarget(closure, function.parameterCount, runtimeContexts)
+    new RuntimeCallback(closure, function.parameterCount, runtimeContexts)
   })
 
   /**
@@ -701,7 +701,7 @@ final class Interpreter private(private val program: Program,
     }
   }
 
-  private def dispatchCallTarget(target: RuntimeCallTarget): Unit = {
+  private def dispatchCallTarget(target: RuntimeCallback): Unit = {
     val closure = target.closure
     val functionIndex = closure.functionIndex
     val targetFunction = program.functions(functionIndex)
@@ -747,7 +747,7 @@ final class Interpreter private(private val program: Program,
           loop = false
         case NativeStep.Call(target, k) =>
           target match {
-            case rct: RuntimeCallTarget =>
+            case rct: RuntimeCallback =>
               pushNativeCont(k, resultTypeTag, returnFuncIdx, returnIP)
               try {
                 dispatchCallTarget(rct)

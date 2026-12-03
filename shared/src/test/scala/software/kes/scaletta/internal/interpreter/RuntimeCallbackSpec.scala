@@ -4,12 +4,12 @@ import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
 import software.kes.scaletta.testsupport.emptyContextReader
 
-class RuntimeCallTargetSpec extends AnyFunSuite with Matchers {
+class RuntimeCallbackSpec extends AnyFunSuite with Matchers {
   test("creating a runtime call target") {
     val captureSignature = CaptureSignature.empty
     val capturedFrame = CapturedFrame.create(captureSignature)
     val closure = new RuntimeClosure(41, capturedFrame)
-    val target = new RuntimeCallTarget(closure, 3, emptyContextReader)
+    val target = new RuntimeCallback(closure, 3, emptyContextReader)
 
     target.closure shouldBe closure
     target.parameterCount shouldBe 3
@@ -19,7 +19,7 @@ class RuntimeCallTargetSpec extends AnyFunSuite with Matchers {
     val captureSignature = CaptureSignature.empty
     val capturedFrame = CapturedFrame.create(captureSignature)
     val closure = new RuntimeClosure(41, capturedFrame)
-    val target = new RuntimeCallTarget(closure, 2, emptyContextReader)
+    val target = new RuntimeCallback(closure, 2, emptyContextReader)
 
     target.setArgument(0, "first")
     target.setArgument(1, 43)
@@ -32,7 +32,7 @@ class RuntimeCallTargetSpec extends AnyFunSuite with Matchers {
     val captureSignature = CaptureSignature.empty
     val capturedFrame = CapturedFrame.create(captureSignature)
     val closure = new RuntimeClosure(41, capturedFrame)
-    val target = new RuntimeCallTarget(closure, 1, emptyContextReader)
+    val target = new RuntimeCallback(closure, 1, emptyContextReader)
 
     target.setArgument(0, "initial")
     target.argumentValues(0) shouldBe "initial"
@@ -45,7 +45,7 @@ class RuntimeCallTargetSpec extends AnyFunSuite with Matchers {
     val captureSignature = CaptureSignature.empty
     val capturedFrame = CapturedFrame.create(captureSignature)
     val closure = new RuntimeClosure(41, capturedFrame)
-    val target = new RuntimeCallTarget(closure, 2, emptyContextReader)
+    val target = new RuntimeCallback(closure, 2, emptyContextReader)
 
     assertThrows[IndexOutOfBoundsException] {
       target.setArgument(-1, "invalid")
@@ -69,7 +69,7 @@ class RuntimeCallTargetSpec extends AnyFunSuite with Matchers {
     val captureSignature = CaptureSignature.empty
     val capturedFrame = CapturedFrame.create(captureSignature)
     val closure = new RuntimeClosure(41, capturedFrame)
-    val target = new RuntimeCallTarget(closure, 0, emptyContextReader)
+    val target = new RuntimeCallback(closure, 0, emptyContextReader)
 
     target.closure shouldBe closure
   }
