@@ -48,8 +48,9 @@ final class MethodUniverseBuilder private(private val functionSymbolTableBuilder
     }
 
     val flattenedParams = updatedParamGroups.flatMap { pg =>
-      pg.variadic.fold(pg.params.map(_.typ)) { _ =>
-        pg.params.map(_.typ) :+ CoreTypes.AnyRefT
+      val regularTypes = pg.params.map(p => if (p.callByName) CoreTypes.AnyRefT else p.typ)
+      pg.variadic.fold(regularTypes) { _ =>
+        regularTypes :+ CoreTypes.AnyRefT
       }
     }
     val nativeFunction = NativeFunction(ParamsSignature.fromSeq(flattenedParams), BasicTypes.fromType(returnType).toInt, impl)
