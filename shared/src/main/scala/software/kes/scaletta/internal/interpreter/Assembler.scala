@@ -284,6 +284,18 @@ final class Assembler(val index: Int,
   def tailCallClosure(): Unit =
     writer.writeAndAdvance(makeOpcode24(Opcodes.TailCallClosure, 0))
 
+  def makeThunk(userFunctionIndex: Int, capturePlan: CapturePlan): Unit = {
+    writer.writeAndAdvance(makeOpcode24(Opcodes.MakeThunk, userFunctionIndex))
+    val operand = if (capturePlan.isEmpty) 0 else interner.internObject(capturePlan)
+    writer.writeAndAdvance(operand)
+  }
+
+  def callThunk(): Unit =
+    writer.writeAndAdvance(makeOpcode24(Opcodes.CallThunk, 0))
+
+  def tailCallThunk(): Unit =
+    writer.writeAndAdvance(makeOpcode24(Opcodes.TailCallThunk, 0))
+
   /**
    * Creates a lazy cell of the given type and stores it at the given variable index.
    * (varIndex must point to an object variable)

@@ -180,6 +180,23 @@ object Disassembler {
         case Opcodes.TailCallClosure =>
           sb.append("TAIL_CALL_CLOSURE")
 
+        case Opcodes.MakeThunk =>
+          val functionIndex = rawOpcode & 0xFFFFFF
+          val capturePlanIndex = userFunction.fetch(ip)
+          ip += 1
+          sb.append(s"MAKE_THUNK f$functionIndex, cp$capturePlanIndex")
+          if (capturePlanIndex != 0) {
+            appendConstant(sb, constantPool, BasicTypes.Object, capturePlanIndex)
+          } else {
+            sb.append(" (empty)")
+          }
+
+        case Opcodes.CallThunk =>
+          sb.append("CALL_THUNK")
+
+        case Opcodes.TailCallThunk =>
+          sb.append("TAIL_CALL_THUNK")
+
         case Opcodes.Format =>
           sb.append("FORMAT")
 

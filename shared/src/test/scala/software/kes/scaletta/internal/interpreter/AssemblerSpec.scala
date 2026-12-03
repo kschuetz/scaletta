@@ -190,6 +190,53 @@ class AssemblerSpec extends AnyFunSpec with Matchers {
         }
       }
     }
+
+    describe("Thunks") {
+      it("should optimize makeThunk with empty capture plan by using 0 as operand") {
+        withEnvironment(defaultSignature) { env =>
+          import env._
+          assembler.makeThunk(41, CapturePlan.empty)
+
+          val func = userFunctionBuilder.build()
+          func.instructions(0) shouldBe ((Opcodes.MakeThunk << 24) | 41)
+          func.instructions(1) shouldBe 0
+        }
+      }
+
+      it("should NOT optimize makeThunk with non-empty capture plan") {
+        val signature = CaptureSignature.create(0, 0, 1, 0, 0, 0, 0, 0, 0)
+        val plan = CapturePlan.create(signature, scala.collection.immutable.ArraySeq(0), scala.collection.immutable.ArraySeq(0))
+
+        withEnvironment(defaultSignature) { env =>
+          import env._
+          assembler.makeThunk(43, plan)
+
+          val func = userFunctionBuilder.build()
+          func.instructions(0) shouldBe ((Opcodes.MakeThunk << 24) | 43)
+          func.instructions(1) should not be 0
+        }
+      }
+
+      it("should correctly assemble callThunk") {
+        withEnvironment(defaultSignature) { env =>
+          import env._
+          assembler.callThunk()
+
+          val func = userFunctionBuilder.build()
+          func.instructions(0) shouldBe (Opcodes.CallThunk << 24)
+        }
+      }
+
+      it("should correctly assemble tailCallThunk") {
+        withEnvironment(defaultSignature) { env =>
+          import env._
+          assembler.tailCallThunk()
+
+          val func = userFunctionBuilder.build()
+          func.instructions(0) shouldBe (Opcodes.TailCallThunk << 24)
+        }
+      }
+    }
   }
 
   private case class Environment(assembler: Assembler,

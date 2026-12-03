@@ -36,4 +36,7 @@ object Opcodes {
   final val Unapply = 32
   final val Format = 33
   final val CallInterpolator = 34
+  final val MakeThunk = 35
+  final val CallThunk = 36
+  final val TailCallThunk = 37
 }
