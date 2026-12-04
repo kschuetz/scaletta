@@ -5,6 +5,7 @@ import software.kes.scaletta.common.BasicTypes
 import software.kes.scaletta.internal.builtins.NativeFunctionTable
 import software.kes.scaletta.internal.intermediate.IntermediateExpression.Value
 import software.kes.scaletta.internal.interpreter._
+import software.kes.scaletta.internal.intrinsic.IntrinsicFunctionLookup
 import software.kes.scaletta.internal.runtime.{FrameSignature, UserFunctionSignature, VarAddress, VarSpaceSignature}
 import software.kes.scaletta.util.NonEmptyVector
 
@@ -15,7 +16,8 @@ import scala.collection.mutable
 private final case class PreparedCaptures(capturePlan: CapturePlan, captureBindings: Vector[BindingInfo])
 
 final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTable,
-                                           typeResolver: TypeResolver) {
+                                           typeResolver: TypeResolver,
+                                           intrinsicFunctionLookup: IntrinsicFunctionLookup) {
 
   def compile(mainSignature: UserFunctionSignature,
               expression: IntermediateExpression): Program = {

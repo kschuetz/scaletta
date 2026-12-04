@@ -58,10 +58,11 @@ object ScalettaFacade {
 
       modules.reverse.foreach(_.configure(setup))
 
-      val universe = Universe.create(typeRegistry.build(), methodRegistry.build(), interpolatorRegistry.build())
-
       val intrinsicFunctionRegistry = IntrinsicFunctionRegistry.create()
       registerIntrinsics(logicalFunctions)(intrinsicFunctionRegistry)
+
+      val universe = Universe.create(typeRegistry.build(), methodRegistry.build(), interpolatorRegistry.build(),
+        intrinsicFunctionRegistry)
 
       new ScalettaFacade(settings, universe, importScope, runtimeContextRegistry, intrinsicFunctionRegistry)
     }

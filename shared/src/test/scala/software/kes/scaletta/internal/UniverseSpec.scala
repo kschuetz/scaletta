@@ -4,6 +4,7 @@ import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
 import software.kes.scaletta.api._
 import software.kes.scaletta.internal.builtins._
+import software.kes.scaletta.internal.intrinsic.IntrinsicFunctionRegistry
 import software.kes.scaletta.internal.library.standard.CommonParameterNames
 import software.kes.scaletta.internal.symbols.SignatureQuery
 import software.kes.scaletta.internal.types.{TypeRegistryImpl, TypeUniverse}
@@ -83,7 +84,7 @@ class UniverseSpec extends AnyFunSpec with Matchers {
     mb.addMethod(MethodName(ReceiverType.Instance(typeA), Name("method")), params1, intT, null)
 
     val mu: MethodUniverse = mb.build()
-    val universe: Universe = TestUniverse.create(typeUniverse, mu)
+    val universe: Universe = TestUniverse.create(typeUniverse, mu, IntrinsicFunctionRegistry.create())
 
     val importScope: ImportScope = ImportScope.empty
       .importWildcard(ns1)

@@ -4,20 +4,23 @@ import software.kes.scaletta.api._
 import software.kes.scaletta.internal.builtins._
 import software.kes.scaletta.internal.intermediate.{IntermediateExpressionCompiler, TypeResolver}
 import software.kes.scaletta.internal.interpolators.{CustomInterpolatorLookup, InterpolatorNameLookup}
+import software.kes.scaletta.internal.intrinsic.IntrinsicFunctionLookup
 import software.kes.scaletta.internal.symbols.{SignatureQuery, SignatureQueryParameter}
 import software.kes.scaletta.internal.types.TypeUniverse
 
 object Universe {
   def create(typeUniverse: TypeUniverse,
              methodUniverse: MethodUniverse,
-             interpolatorLookup: CustomInterpolatorLookup with InterpolatorNameLookup): Universe =
-    new Universe(typeUniverse, methodUniverse, interpolatorLookup, interpolatorLookup)
+             interpolatorLookup: CustomInterpolatorLookup with InterpolatorNameLookup,
+             intrinsicFunctionLookup: IntrinsicFunctionLookup): Universe =
+    new Universe(typeUniverse, methodUniverse, interpolatorLookup, interpolatorLookup, intrinsicFunctionLookup)
 }
 
 final class Universe private(val typeUniverse: TypeUniverse,
                              val methodUniverse: MethodUniverse,
                              val customInterpolatorLookup: CustomInterpolatorLookup,
-                             val interpolatorNameLookup: InterpolatorNameLookup)
+                             val interpolatorNameLookup: InterpolatorNameLookup,
+                             val intrinsicFunctionLookup: IntrinsicFunctionLookup)
   extends MethodResolver
     with CustomInterpolatorLookup
     with InterpolatorNameLookup {
@@ -32,7 +35,7 @@ final class Universe private(val typeUniverse: TypeUniverse,
     TypeResolver.create(methodUniverse.dispatchTable, customInterpolatorLookup)
 
   lazy val compiler: IntermediateExpressionCompiler =
-    new IntermediateExpressionCompiler(methodUniverse.dispatchTable, typeResolver)
+    new IntermediateExpressionCompiler(methodUniverse.dispatchTable, typeResolver, intrinsicFunctionLookup)
 
   def getNativeFunctionDefinition(id: NativeFunctionId): Option[NativeFunctionDefinition] = {
     if (id.value >= 0 && id.value < methodUniverse.dispatchTable.size) {
