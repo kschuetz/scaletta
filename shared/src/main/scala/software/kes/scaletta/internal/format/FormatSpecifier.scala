@@ -105,11 +105,62 @@ object FormatSpecifier {
   }
 
   object GeneralConversion {
-    final case class StringConversion(isUpperCase: Boolean) extends GeneralConversion
+    sealed trait StringConversion extends GeneralConversion {
+      def isUpperCase: Boolean
+    }
 
-    final case class BooleanConversion(isUpperCase: Boolean) extends GeneralConversion
+    object StringConversion {
+      def apply(isUpperCase: Boolean): StringConversion =
+        if (isUpperCase) UpperCase else Default
 
-    final case class HashCodeConversion(isUpperCase: Boolean) extends GeneralConversion
+      def unapply(arg: StringConversion): Option[Boolean] = Some(arg.isUpperCase)
+
+      case object Default extends StringConversion {
+        def isUpperCase: Boolean = false
+      }
+
+      case object UpperCase extends StringConversion {
+        def isUpperCase: Boolean = true
+      }
+    }
+
+    sealed trait BooleanConversion extends GeneralConversion {
+      def isUpperCase: Boolean
+    }
+
+    object BooleanConversion {
+      def apply(isUpperCase: Boolean): BooleanConversion =
+        if (isUpperCase) UpperCase else Default
+
+      def unapply(arg: BooleanConversion): Option[Boolean] = Some(arg.isUpperCase)
+
+      case object Default extends BooleanConversion {
+        def isUpperCase: Boolean = false
+      }
+
+      case object UpperCase extends BooleanConversion {
+        def isUpperCase: Boolean = true
+      }
+    }
+
+    sealed trait HashCodeConversion extends GeneralConversion {
+      def isUpperCase: Boolean
+    }
+
+    object HashCodeConversion {
+      def apply(isUpperCase: Boolean): HashCodeConversion =
+        if (isUpperCase) UpperCase else Default
+
+      def unapply(arg: HashCodeConversion): Option[Boolean] = Some(arg.isUpperCase)
+
+      case object Default extends HashCodeConversion {
+        def isUpperCase: Boolean = false
+      }
+
+      case object UpperCase extends HashCodeConversion {
+        def isUpperCase: Boolean = true
+      }
+    }
   }
 
   final class General private(val conversion: GeneralConversion,
