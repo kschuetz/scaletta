@@ -4,7 +4,7 @@ import software.kes.scaletta.api._
 import software.kes.scaletta.internal.builtins.MethodUniverseBuilder
 import software.kes.scaletta.internal.desugar.Desugarer
 import software.kes.scaletta.internal.interpolators.InterpolatorRegistryImpl
-import software.kes.scaletta.internal.library.standard.{StandardLibrary, StandardTypesImpl}
+import software.kes.scaletta.internal.library.standard.{LogicalOps, StandardLibrary, StandardTypesImpl}
 import software.kes.scaletta.internal.parser.{ParseOptions, Parser}
 import software.kes.scaletta.internal.reader.SourceReader
 import software.kes.scaletta.internal.reporting.{LineMapBuilder, Pos}
@@ -53,6 +53,7 @@ object ScalettaFacade {
       val setup = new SetupImpl(methodRegistry, typeRegistry, runtimeContextRegistry, interpolatorRegistry, standardTypes)
 
       StandardLibrary.module.configure(setup)
+      val logicalFunctions = LogicalOps.module.configure(setup)
 
       modules.reverse.foreach(_.configure(setup))
 
