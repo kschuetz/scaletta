@@ -738,7 +738,7 @@ final class Linker private(methodResolver: MethodResolver,
           val linkedDefault = p.value.default.fold[Option[Pos[LinkedPhase.Expression[Pos]]]](None) { d =>
             Some(linkPosExpression(d, UnifiedScope.empty))
           }
-          val linkedP = Pos(LinkedPhase.FormalParameter(linkedIdent, linkedTyp, linkedDefault), p.begin, p.end)
+          val linkedP = Pos(LinkedPhase.FormalParameter(linkedIdent, linkedTyp, linkedDefault, p.value.callByName), p.begin, p.end)
           pAcc.copy(linkedParams = pAcc.linkedParams :+ linkedP)
         } else {
           val binding = UnifiedScopeBinding(paramName, slot, LocalBindingKind.Parameter, None)
@@ -746,7 +746,7 @@ final class Linker private(methodResolver: MethodResolver,
           val linkedDefault = p.value.default.fold[Option[Pos[LinkedPhase.Expression[Pos]]]](None) { d =>
             Some(linkPosExpression(d, UnifiedScope.empty))
           }
-          val linkedP = Pos(LinkedPhase.FormalParameter(linkedIdent, linkedTyp, linkedDefault), p.begin, p.end)
+          val linkedP = Pos(LinkedPhase.FormalParameter(linkedIdent, linkedTyp, linkedDefault, p.value.callByName), p.begin, p.end)
           GroupAcc(pAcc.bindings :+ binding, pAcc.seen + paramName, pAcc.linkedParams :+ linkedP)
         }
       }
@@ -759,7 +759,7 @@ final class Linker private(methodResolver: MethodResolver,
         val vDefault = v.value.default.fold[Option[Pos[LinkedPhase.Expression[Pos]]]](None) { d =>
           Some(linkPosExpression(d, UnifiedScope.empty))
         }
-        Some(Pos(LinkedPhase.FormalParameter(vIdent, linkedVTyp, vDefault), v.begin, v.end))
+        Some(Pos(LinkedPhase.FormalParameter(vIdent, linkedVTyp, vDefault, v.value.callByName), v.begin, v.end))
       }
 
       val variadicBinding = group.value.variadic.fold(Vector.empty[UnifiedScopeBinding]) { v =>

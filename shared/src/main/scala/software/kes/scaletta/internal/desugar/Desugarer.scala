@@ -581,6 +581,6 @@ final class Desugarer private() {
       case Some(d) => Some(desugarPosExpression(d))
       case None => None
     }
-    Pos(DesugaredPhase.FormalParameter(posFP.value.name, posFP.value.typ, default), posFP.begin, posFP.end)
+    Pos(DesugaredPhase.FormalParameter(posFP.value.name, posFP.value.typ, default, posFP.value.callByName), posFP.begin, posFP.end)
   }
 }

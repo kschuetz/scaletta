@@ -311,12 +311,12 @@ final class TypedPhaseSpec extends AnyFunSpec with Matchers {
       val expectedTypeAttr = Attributed[TypedPhase.TypeIdent[Attributed]](Right(intType), CharIndex(15), CharIndex(19), intType)
 
       val param = Pos[TypedPhase.FormalParameter[Pos]](
-        TypedPhase.FormalParameter[Pos](identPos, typePos, Some(rhsPos)),
+        TypedPhase.FormalParameter[Pos](identPos, typePos, Some(rhsPos), callByName = true),
         CharIndex(5),
         CharIndex(19)
       )
       val expectedParamAttr = Attributed[TypedPhase.FormalParameter[Attributed]](
-        TypedPhase.FormalParameter[Attributed](expectedIdentAttr, expectedTypeAttr, Some(expectedRhsAttr)),
+        TypedPhase.FormalParameter[Attributed](expectedIdentAttr, expectedTypeAttr, Some(expectedRhsAttr), callByName = true),
         CharIndex(5),
         CharIndex(19),
         intType

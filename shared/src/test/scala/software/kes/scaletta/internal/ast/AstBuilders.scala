@@ -211,6 +211,12 @@ object AstBuilders {
   def param(name: Identifier, typ: TypeIdentifier[Id], default: Expression[Id]): FormalParameter[Id] =
     FormalParameter[Id](name, typ, Some(default))
 
+  def paramByName(name: Identifier, typ: TypeIdentifier[Id]): FormalParameter[Id] =
+    FormalParameter[Id](name, typ, None, callByName = true)
+
+  def paramByName(name: Identifier, typ: TypeIdentifier[Id], default: Expression[Id]): FormalParameter[Id] =
+    FormalParameter[Id](name, typ, Some(default), callByName = true)
+
   def paramGroup(params: FormalParameter[Id]*): FormalParameterGroup[Id] =
     FormalParameterGroup[Id](params.toVector)
 

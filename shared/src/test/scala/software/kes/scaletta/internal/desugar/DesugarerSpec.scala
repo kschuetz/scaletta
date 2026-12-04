@@ -699,5 +699,30 @@ final class DesugarerSpec extends AnyFunSpec with Matchers {
         call.args.head.value.arguments.head.value.value.begin.value should be <= call.args.head.value.arguments.head.value.value.end.value
       }
     }
+
+    it("should desugar def declaration preserving callByName flag on formal parameters") {
+      val name = pos(Identifier("myFunc"), 4, 10)
+      val pType = pos[TypeIdentifier[Pos]](TypeIdentifier.Name(pos(Identifier("Int"), 14, 17)), 14, 17)
+      val pParamVal = pos(ParsedPhase.FormalParameter(pos(Identifier("a"), 11, 12), pType, None, callByName = false), 11, 17)
+      val pParamName = pos(ParsedPhase.FormalParameter(pos(Identifier("b"), 19, 20), pType, None, callByName = true), 19, 28)
+      val pGroup = pos(ParsedPhase.FormalParameterGroup(Vector(pParamVal, pParamName), None), 10, 29)
+      val retType = pos[TypeIdentifier[Pos]](TypeIdentifier.Name(pos(Identifier("Unit"), 32, 36)), 32, 36)
+      val body = pos[ParsedPhase.Expression[Pos]](ParsedPhase.Literal.unit(), 39, 41)
+      val defDecl = pos[ParsedPhase.Declaration[Pos]](ParsedPhase.Declaration.def_(name, Vector(pGroup), Some(retType), body), 0, 41)
+
+      val block = pos[ParsedPhase.Expression[Pos]](ParsedPhase.Block(Vector(defDecl), body), 0, 41)
+      val desugared = desugarer.desugar(block)
+
+      desugared.value match {
+        case DesugaredPhase.Block(Vector(d), _) =>
+          d.value match {
+            case DesugaredPhase.Declaration.Def(_, groups, _, _) =>
+              groups.head.value.parameters(0).value.callByName shouldBe false
+              groups.head.value.parameters(1).value.callByName shouldBe true
+            case other => fail(s"Expected Def declaration, got $other")
+          }
+        case other => fail(s"Expected Block expression, got $other")
+      }
+    }
   }
 }

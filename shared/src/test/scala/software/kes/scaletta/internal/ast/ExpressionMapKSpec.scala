@@ -155,7 +155,10 @@ final class ExpressionMapKSpec extends AnyFunSpec with Matchers {
     }
 
     it("should transform Def") {
-      val paramGroup = FormalParameterGroup[Id](Vector(FormalParameter[Id](Identifier("p"), TypeIdentifier.name[Id](Identifier("Int")), None)))
+      val paramGroup = FormalParameterGroup[Id](Vector(
+        FormalParameter[Id](Identifier("p"), TypeIdentifier.name[Id](Identifier("Int")), None),
+        FormalParameter[Id](Identifier("q"), TypeIdentifier.name[Id](Identifier("String")), None, callByName = true)
+      ))
       val expr = Declaration.def_[Id](Identifier("f"), Vector(paramGroup), None, Literal.Null[Id]())
       val result = expr.mapK(idToOption)
       result shouldBe Declaration.Def[Option](
@@ -163,6 +166,27 @@ final class ExpressionMapKSpec extends AnyFunSpec with Matchers {
         Vector(Some(paramGroup.mapK(idToOption))),
         None,
         Some(Literal.Null[Option]())
+      )
+    }
+
+    it("should transform FormalParameter preserving callByName") {
+      val byValue = FormalParameter[Id](Identifier("a"), TypeIdentifier.name[Id](Identifier("Int")), None, callByName = false)
+      val byName = FormalParameter[Id](Identifier("b"), TypeIdentifier.name[Id](Identifier("Boolean")), None, callByName = true)
+
+      val byValRes = byValue.mapK(idToOption)
+      byValRes shouldBe FormalParameter[Option](
+        Some(Identifier("a")),
+        Some(TypeIdentifier.name[Option](Some(Identifier("Int")))),
+        None,
+        callByName = false
+      )
+
+      val byNameRes = byName.mapK(idToOption)
+      byNameRes shouldBe FormalParameter[Option](
+        Some(Identifier("b")),
+        Some(TypeIdentifier.name[Option](Some(Identifier("Boolean")))),
+        None,
+        callByName = true
       )
     }
 

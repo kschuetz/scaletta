@@ -134,7 +134,8 @@ object AstGenerators {
           group <- Gen.listOfN(nP, for {
             pName <- genIdentifier
             pType <- genTypeIdentifier
-          } yield FormalParameter[Id](Identifier(pName), TypeIdentifier.name[Id](Identifier(pType)), None))
+            callByName <- Gen.frequency((4, Gen.const(false)), (1, Gen.const(true)))
+          } yield FormalParameter[Id](Identifier(pName), TypeIdentifier.name[Id](Identifier(pType)), None, callByName))
         } yield FormalParameterGroup[Id](group.toVector))
         body <- genExpression(depth)
         returnType <- Gen.option(genTypeIdentifier.map(t => TypeIdentifier.name[Id](Identifier(t))))

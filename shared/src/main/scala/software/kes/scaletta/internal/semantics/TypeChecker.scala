@@ -1383,7 +1383,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
         }
         val typedInfo = TypedInfo.Local(0, slot, pName, LocalBindingKind.Parameter, pType)
         val attrName = attrIdent(typedInfo, p.value.name.begin, p.value.name.end, pType)
-        val attrParam = Attributed[TypedPhase.FormalParameter[Attributed]](TypedPhase.FormalParameter(attrName, attrTyp, attrDefault), p.begin, p.end, pType)
+        val attrParam = Attributed[TypedPhase.FormalParameter[Attributed]](TypedPhase.FormalParameter(attrName, attrTyp, attrDefault, p.value.callByName), p.begin, p.end, pType)
         val binding = UnifiedScopeBinding(pName, slot, LocalBindingKind.Parameter, Some(pType))
         ParamAcc(pAcc.attrParams :+ attrParam, pAcc.bindings :+ binding, pAcc.types :+ pType, st2)
       }
@@ -1402,7 +1402,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
           }
           val typedInfo = TypedInfo.Local(0, vSlot, vName, LocalBindingKind.Parameter, vType)
           val attrName = attrIdent(typedInfo, v.value.name.begin, v.value.name.end, vType)
-          val attrVar = Attributed[TypedPhase.FormalParameter[Attributed]](TypedPhase.FormalParameter(attrName, attrTyp, None), v.begin, v.end, vType)
+          val attrVar = Attributed[TypedPhase.FormalParameter[Attributed]](TypedPhase.FormalParameter(attrName, attrTyp, None, v.value.callByName), v.begin, v.end, vType)
           val binding = UnifiedScopeBinding(vName, vSlot, LocalBindingKind.Parameter, Some(vType))
           (Some(attrVar), Some(binding), Some(vType), stVar)
         case None =>

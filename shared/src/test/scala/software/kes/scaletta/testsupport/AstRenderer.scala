@@ -329,6 +329,9 @@ private class AstRenderer(settings: Settings,
   private def renderFormalParameter(fp: FormalParameter[Id]): Unit = {
     write(fp.name.name)
     write(": ")
+    if (fp.callByName) {
+      write("=> ")
+    }
     renderType(fp.typ)
     fp.default.foreach { d =>
       write(" = ")

@@ -309,12 +309,14 @@ trait CorePhase {
 
   case class FormalParameter[F[_]](name: F[Ident],
                                    typ: F[TypeIdent[F]],
-                                   default: Option[F[Expression[F]]] = None) {
+                                   default: Option[F[Expression[F]]] = None,
+                                   callByName: Boolean = false) {
     def mapK[G[_]](phi: F ~> G)(implicit F: Functor[F]): FormalParameter[G] =
       FormalParameter(
         phi(name),
         phi(F.map(typ)(typeIdent => typeIdentFunctorK.mapK(typeIdent)(phi))),
-        default.map(d => phi(F.map(d)(_.mapK(phi))))
+        default.map(d => phi(F.map(d)(_.mapK(phi)))),
+        callByName
       )
   }
 
