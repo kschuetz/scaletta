@@ -72,6 +72,8 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
         case IntermediateExpression.Or(lhs, rhs) =>
           scan(lhs, depth)
           scan(rhs, depth)
+        case IntermediateExpression.Not(value) =>
+          scan(value, depth)
         case IntermediateExpression.StringConcat(segments) =>
           segments.foreach(scan(_, depth))
         case IntermediateExpression.Format(expression, _) =>
@@ -305,6 +307,10 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
           assembler.logicalOr(endLabel)
           emit(rhs, env, signature, assembler)
           endLabel.bind()
+
+        case IntermediateExpression.Not(value) =>
+          emit(value, env, signature, assembler, onStack)
+          assembler.not()
 
         case IntermediateExpression.StringConcat(segments) =>
           segments.zipWithIndex.foreach { case (seg, index) =>
@@ -782,6 +788,7 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
         case IntermediateExpression.ForceThunk(target, _) =>
           startsByReferenceTo(target, env, info)
         case IntermediateExpression.Tuple(elements) => startsByReferenceTo(elements.head, env, info)
+        case IntermediateExpression.Not(value) => startsByReferenceTo(value, env, info)
         case _ => false
       }
     }

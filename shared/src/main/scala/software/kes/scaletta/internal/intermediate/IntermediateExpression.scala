@@ -53,6 +53,8 @@ object IntermediateExpression {
 
   case class Or(lhs: IntermediateExpression, rhs: IntermediateExpression) extends IntermediateExpression
 
+  case class Not(value: IntermediateExpression) extends IntermediateExpression
+
   case class StringConcat(segments: Vector[IntermediateExpression]) extends IntermediateExpression
 
   case class Format(expression: IntermediateExpression,

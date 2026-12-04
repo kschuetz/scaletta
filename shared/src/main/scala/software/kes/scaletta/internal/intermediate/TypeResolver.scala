@@ -79,6 +79,9 @@ final class TypeResolver private(nativeTable: NativeFunctionTable,
       case IntermediateExpression.Or(_, _) =>
         BasicTypes.Boolean
 
+      case IntermediateExpression.Not(_) =>
+        BasicTypes.Boolean
+
       case IntermediateExpression.StringConcat(_) =>
         BasicTypes.Object
 
