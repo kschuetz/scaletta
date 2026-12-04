@@ -173,8 +173,9 @@ class IntermediateExpressionCompilerSpec extends AnyFunSpec with Matchers {
       }
       val customScaletta = Scaletta.create(Scaletta.addModule(module)).asInstanceOf[ScalettaFacade]
       val customNativeFunctions = customScaletta.universe.methodUniverse.dispatchTable
+      val customStdLib = StandardLibraryLookup.create(customScaletta.universe)
 
-      val expr = And(boolean(false), NativeCall(failingNative, Vector.empty))
+      val expr = NativeCall(customStdLib.logical.and, Vector(boolean(false), NativeCall(failingNative, Vector.empty)))
       val program = customScaletta.universe.compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Boolean, 0), expr)
       val interpreter = interpreterFactory.create(program, customNativeFunctions, customScaletta.universe)
       interpreter.run(emptyContextReader).booleanValue() shouldBe false
@@ -193,49 +194,75 @@ class IntermediateExpressionCompilerSpec extends AnyFunSpec with Matchers {
       }
       val customScaletta = Scaletta.create(Scaletta.addModule(module)).asInstanceOf[ScalettaFacade]
       val customNativeFunctions = customScaletta.universe.methodUniverse.dispatchTable
+      val customStdLib = StandardLibraryLookup.create(customScaletta.universe)
 
-      val expr = Or(boolean(true), NativeCall(failingNative, Vector.empty))
+      val expr = NativeCall(customStdLib.logical.or, Vector(boolean(true), NativeCall(failingNative, Vector.empty)))
       val program = customScaletta.universe.compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Boolean, 0), expr)
       val interpreter = interpreterFactory.create(program, customNativeFunctions, customScaletta.universe)
       interpreter.run(emptyContextReader).booleanValue() shouldBe true
     }
 
     it("should handle Not") {
-      val exprTrue = Not(boolean(true))
+      val exprTrue = NativeCall(stdLib.logical.not, Vector(boolean(true)))
       val progTrue = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Boolean, 0), exprTrue)
       interpreterFactory.create(progTrue, nativeFunctions, scaletta.universe).run(emptyContextReader).booleanValue() shouldBe false
 
-      val exprFalse = Not(boolean(false))
+      val exprFalse = NativeCall(stdLib.logical.not, Vector(boolean(false)))
       val progFalse = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Boolean, 0), exprFalse)
       interpreterFactory.create(progFalse, nativeFunctions, scaletta.universe).run(emptyContextReader).booleanValue() shouldBe true
 
-      val exprDoubleNeg = Not(Not(boolean(true)))
+      val exprDoubleNeg = NativeCall(stdLib.logical.not, Vector(NativeCall(stdLib.logical.not, Vector(boolean(true)))))
       val progDoubleNeg = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Boolean, 0), exprDoubleNeg)
       interpreterFactory.create(progDoubleNeg, nativeFunctions, scaletta.universe).run(emptyContextReader).booleanValue() shouldBe true
 
-      val exprZero = Not(int(0))
+      val exprZero = NativeCall(stdLib.logical.not, Vector(int(0)))
       val progZero = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Boolean, 0), exprZero)
       interpreterFactory.create(progZero, nativeFunctions, scaletta.universe).run(emptyContextReader).booleanValue() shouldBe true
 
-      val exprNonZero = Not(int(42))
+      val exprNonZero = NativeCall(stdLib.logical.not, Vector(int(41)))
       val progNonZero = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Boolean, 0), exprNonZero)
       interpreterFactory.create(progNonZero, nativeFunctions, scaletta.universe).run(emptyContextReader).booleanValue() shouldBe false
 
-      val exprNull = Not(null_())
+      val exprNull = NativeCall(stdLib.logical.not, Vector(null_()))
       val progNull = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Boolean, 0), exprNull)
       interpreterFactory.create(progNull, nativeFunctions, scaletta.universe).run(emptyContextReader).booleanValue() shouldBe true
 
-      val exprStr = Not(string("scaletta"))
+      val exprStr = NativeCall(stdLib.logical.not, Vector(string("scaletta")))
       val progStr = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Boolean, 0), exprStr)
       interpreterFactory.create(progStr, nativeFunctions, scaletta.universe).run(emptyContextReader).booleanValue() shouldBe false
 
       val exprWithVar = WithBindings(
         Vector(Binding.Val(boolean(false))),
-        Not(Reference(0, 0))
+        NativeCall(stdLib.logical.not, Vector(Reference(0, 0)))
       )
       val sigWithVar = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.BooleanT)))
       val progWithVar = compiler.compile(UserFunctionSignature(sigWithVar, BasicTypes.Boolean, 0), exprWithVar)
       interpreterFactory.create(progWithVar, nativeFunctions, scaletta.universe).run(emptyContextReader).booleanValue() shouldBe true
+    }
+
+    it("should handle standard non-intrinsic native boolean calls") {
+      var callCount = 0
+      var customBoolId: NativeFunctionId = NativeFunctionId(-1)
+      val module = ScalettaModule { setup =>
+        customBoolId = setup.methodRegistry.addMethod(
+          MethodName(ReceiverType.Static(PackagePath.root), Name("isEven")),
+          Vector(FormalParameter.int(Name("n"))),
+          CoreTypes.BooleanT,
+          FunctionImpl.booleanResult { args =>
+            callCount += 1
+            args.readInt(0) % 2 == 0
+          }
+        )
+      }
+      val customScaletta = Scaletta.create(Scaletta.addModule(module)).asInstanceOf[ScalettaFacade]
+      val customNativeFunctions = customScaletta.universe.methodUniverse.dispatchTable
+
+      val expr = NativeCall(customBoolId, Vector(int(10)))
+      val program = customScaletta.universe.compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Boolean, 0), expr)
+      val interpreter = interpreterFactory.create(program, customNativeFunctions, customScaletta.universe)
+
+      interpreter.run(emptyContextReader).booleanValue() shouldBe true
+      callCount shouldBe 1
     }
 
     it("should handle StringConcat") {

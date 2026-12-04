@@ -201,13 +201,13 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
     )
 
     // (isVip || totalSpent > 101.0) && hasCoupon
-    val body = And(
-      Or(
+    val body = NativeCall(stdLib.logical.and, Vector(
+      NativeCall(stdLib.logical.or, Vector(
         Reference(0, 0),
         NativeCall(stdLib.comparison.double.gt.double, Vector(Reference(0, 1), double(101.0)))
-      ),
+      )),
       Reference(0, 2)
-    )
+    ))
 
     val program = compiler.compile(signature, body)
     val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)

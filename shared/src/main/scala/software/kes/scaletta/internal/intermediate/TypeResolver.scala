@@ -73,15 +73,6 @@ final class TypeResolver private(nativeTable: NativeFunctionTable,
         // Assume both branches have the same type, as validated by TypeChecker earlier in the pipeline
         resolveType(thenBranch, env, signature)
 
-      case IntermediateExpression.And(_, _) =>
-        BasicTypes.Boolean
-
-      case IntermediateExpression.Or(_, _) =>
-        BasicTypes.Boolean
-
-      case IntermediateExpression.Not(_) =>
-        BasicTypes.Boolean
-
       case IntermediateExpression.StringConcat(_) =>
         BasicTypes.Object
 

@@ -5,7 +5,7 @@ import software.kes.scaletta.common.BasicTypes
 import software.kes.scaletta.internal.builtins.NativeFunctionTable
 import software.kes.scaletta.internal.intermediate.IntermediateExpression.Value
 import software.kes.scaletta.internal.interpreter._
-import software.kes.scaletta.internal.intrinsic.IntrinsicFunctionLookup
+import software.kes.scaletta.internal.intrinsic.{IntrinsicFunction, IntrinsicFunctionLookup}
 import software.kes.scaletta.internal.runtime.{FrameSignature, UserFunctionSignature, VarAddress, VarSpaceSignature}
 import software.kes.scaletta.util.NonEmptyVector
 
@@ -68,14 +68,6 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
           scan(target, depth)
         case IntermediateExpression.PartialNativeFunctionApplication(_, arguments) =>
           arguments.flatten.foreach(scan(_, depth))
-        case IntermediateExpression.And(lhs, rhs) =>
-          scan(lhs, depth)
-          scan(rhs, depth)
-        case IntermediateExpression.Or(lhs, rhs) =>
-          scan(lhs, depth)
-          scan(rhs, depth)
-        case IntermediateExpression.Not(value) =>
-          scan(value, depth)
         case IntermediateExpression.StringConcat(segments) =>
           segments.foreach(scan(_, depth))
         case IntermediateExpression.Format(expression, _) =>
@@ -163,17 +155,22 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
           }
 
         case IntermediateExpression.NativeCall(target, arguments) =>
-          val nativeFunction = nativeFunctionTable.get(target)
-          if (arguments.isEmpty) onStack.foreach(_ => assembler.pop())
-          arguments.zipWithIndex.foreach { case (arg, index) =>
-            val useOnStack = if (index == 0) onStack else None
-            emit(arg, env, signature, assembler, useOnStack)
-            val targetType = nativeFunction.params.basicTypeOf(index)
-            if (typeResolver.resolveType(arg, env, signature) != targetType) {
-              assembler.convert(targetType)
-            }
+          intrinsicFunctionLookup.getIntrinsicFunction(target) match {
+            case Some(intrinsicFunction) =>
+              emitIntrinsicFunction(intrinsicFunction, arguments, env, signature, assembler, onStack)
+            case None =>
+              val nativeFunction = nativeFunctionTable.get(target)
+              if (arguments.isEmpty) onStack.foreach(_ => assembler.pop())
+              arguments.zipWithIndex.foreach { case (arg, index) =>
+                val useOnStack = if (index == 0) onStack else None
+                emit(arg, env, signature, assembler, useOnStack)
+                val targetType = nativeFunction.params.basicTypeOf(index)
+                if (typeResolver.resolveType(arg, env, signature) != targetType) {
+                  assembler.convert(targetType)
+                }
+              }
+              assembler.callNative(target)
           }
-          assembler.callNative(target)
 
         case IntermediateExpression.LocalCall(scope, slot, arguments) =>
           if (arguments.isEmpty) onStack.foreach(_ => assembler.pop())
@@ -296,24 +293,6 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
             emit(elseBranch, env, signature, assembler)
           )
 
-        case IntermediateExpression.And(lhs, rhs) =>
-          val endLabel = assembler.label()
-          emit(lhs, env, signature, assembler, onStack)
-          assembler.logicalAnd(endLabel)
-          emit(rhs, env, signature, assembler)
-          endLabel.bind()
-
-        case IntermediateExpression.Or(lhs, rhs) =>
-          val endLabel = assembler.label()
-          emit(lhs, env, signature, assembler, onStack)
-          assembler.logicalOr(endLabel)
-          emit(rhs, env, signature, assembler)
-          endLabel.bind()
-
-        case IntermediateExpression.Not(value) =>
-          emit(value, env, signature, assembler, onStack)
-          assembler.not()
-
         case IntermediateExpression.StringConcat(segments) =>
           segments.zipWithIndex.foreach { case (seg, index) =>
             val useOnStack = if (index == 0) onStack else None
@@ -431,6 +410,37 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
           }
 
           emit(body, finalEnvForBlock, signature, assembler, currentOnStack)
+      }
+    }
+
+    private def emitIntrinsicFunction(intrinsicFunction: IntrinsicFunction,
+                                      arguments: Vector[IntermediateExpression],
+                                      env: CompileEnv,
+                                      signature: UserFunctionSignature,
+                                      assembler: Assembler,
+                                      onStack: Option[BindingInfo]): Unit = {
+      def logicalAnd(): Unit = {
+        val endLabel = assembler.label()
+        emit(arguments(0), env, signature, assembler, onStack)
+        assembler.logicalAnd(endLabel)
+        emit(arguments(1), env, signature, assembler)
+        endLabel.bind()
+      }
+
+      def logicalOr(): Unit = {
+        val endLabel = assembler.label()
+        emit(arguments(0), env, signature, assembler, onStack)
+        assembler.logicalOr(endLabel)
+        emit(arguments(1), env, signature, assembler)
+        endLabel.bind()
+      }
+
+      intrinsicFunction match {
+        case IntrinsicFunction.LogicalAnd => logicalAnd()
+        case IntrinsicFunction.LogicalOr => logicalOr()
+        case IntrinsicFunction.LogicalNot =>
+          emit(arguments(0), env, signature, assembler, onStack)
+          assembler.not()
       }
     }
 
@@ -790,7 +800,6 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
         case IntermediateExpression.ForceThunk(target, _) =>
           startsByReferenceTo(target, env, info)
         case IntermediateExpression.Tuple(elements) => startsByReferenceTo(elements.head, env, info)
-        case IntermediateExpression.Not(value) => startsByReferenceTo(value, env, info)
         case _ => false
       }
     }

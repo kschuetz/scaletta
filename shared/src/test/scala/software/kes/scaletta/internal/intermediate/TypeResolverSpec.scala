@@ -58,11 +58,11 @@ class TypeResolverSpec extends AnyFunSpec with Matchers {
     }
 
     it("should resolve logical expressions") {
-      val exprAnd = IntermediateExpression.And(IntermediateExpression.Value.boolean(true), IntermediateExpression.Value.boolean(false))
+      val exprAnd = IntermediateExpression.NativeCall(idBool, Vector(IntermediateExpression.Value.boolean(true), IntermediateExpression.Value.boolean(false)))
       typeResolver.resolveType(exprAnd, emptyEnv, emptySignature) shouldBe BasicTypes.Boolean
-      val exprOr = IntermediateExpression.Or(IntermediateExpression.Value.boolean(true), IntermediateExpression.Value.boolean(false))
+      val exprOr = IntermediateExpression.NativeCall(idBool, Vector(IntermediateExpression.Value.boolean(true), IntermediateExpression.Value.boolean(false)))
       typeResolver.resolveType(exprOr, emptyEnv, emptySignature) shouldBe BasicTypes.Boolean
-      val exprNot = IntermediateExpression.Not(IntermediateExpression.Value.boolean(true))
+      val exprNot = IntermediateExpression.NativeCall(idBool, Vector(IntermediateExpression.Value.boolean(true)))
       typeResolver.resolveType(exprNot, emptyEnv, emptySignature) shouldBe BasicTypes.Boolean
     }
 
