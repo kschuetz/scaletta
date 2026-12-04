@@ -555,6 +555,22 @@ class ParserComplexExampleSpec extends AnyFunSuite with Matchers {
       )
   }
 
+  // Function with Call-By-Name Parameters and Default Values
+  test(example) {
+    """{
+      |  def when(cond: Boolean)(action: => Int = 71): Int = if (cond) action else 0
+      |  when(true)(73)
+      |}""".stripMargin shouldParseTo
+      block(
+        call(ref("when")).group(lit(true)).group(lit(73)).build(),
+        defDecl("when")
+          .group(param("cond", "Boolean"))
+          .group(paramByName("action", "Int", lit(71)))
+          .returnType("Int")
+          .body(cond(ref("cond"), ref("action"), lit(0)))
+      )
+  }
+
   private def example(implicit pos: Position): String =
     s"Example on line ${pos.lineNumber}"
 

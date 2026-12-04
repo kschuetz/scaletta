@@ -493,6 +493,13 @@ final class Parser private() {
         val name = nameToken.as(Identifier(nameToken.value.name))
         val colon = expect(Token.Colon, "formal parameter")
         if (colon.value == Token.Colon) {
+          val callByName = if (scanner.peek(1).value == Token.RDoubleArrow) {
+            scanner.get()
+            true
+          } else {
+            false
+          }
+
           val typeResult = TypeIdentifierParser.parse(scanner)
           addDiagnostics(typeResult.diagnostics)
 
@@ -522,7 +529,7 @@ final class Parser private() {
               }
 
               val pEnd = default.map(_.end).getOrElse(asteriskPos.map(_.end).getOrElse(t.end))
-              val param = Pos(FormalParameter(name, t, default), nameToken.begin, pEnd)
+              val param = Pos(FormalParameter(name, t, default, callByName), nameToken.begin, pEnd)
 
               if (hasAsterisk) {
                 if (default.isDefined) {

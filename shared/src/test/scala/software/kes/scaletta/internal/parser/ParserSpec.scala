@@ -305,6 +305,53 @@ class ParserSpec extends AnyFunSpec with Matchers with TableDrivenPropertyChecks
             .ignoringAst()
         }
       }
+
+      describe("Call-By-Name Parameters") {
+        it("should parse a single call-by-name parameter") {
+          "{ def f(x: => Int): Int = x; f(1) }" shouldParseTo {
+            block(callSimple(ref("f"), lit(1)),
+              defDecl("f").group(paramByName("x", "Int")).returnType("Int").body(ref("x")))
+          }
+        }
+
+        it("should parse a call-by-name parameter with Unicode arrow (⇒)") {
+          "{ def f(x: ⇒ Int): Int = x; f(1) }" shouldParseTo {
+            block(callSimple(ref("f"), lit(1)),
+              defDecl("f").group(paramByName("x", "Int")).returnType("Int").body(ref("x")))
+          }
+        }
+
+        it("should parse mixed by-value and call-by-name parameters") {
+          "{ def f(x: Int, y: => String, z: => Boolean): Int = x; f(1, \"a\", true) }" shouldParseTo {
+            block(callSimple(ref("f"), lit(1), lit("a"), lit(true)),
+              defDecl("f").group(param("x", "Int"), paramByName("y", "String"), paramByName("z", "Boolean")).returnType("Int").body(ref("x")))
+          }
+        }
+
+        it("should parse a call-by-name parameter with a default value") {
+          "{ def f(x: => Int = 41): Int = x; f() }" shouldParseTo {
+            block(callSimple(ref("f")),
+              defDecl("f").group(paramByName("x", "Int", lit(41))).returnType("Int").body(ref("x")))
+          }
+        }
+
+        it("should parse call-by-name parameters across multiple parameter groups") {
+          "{ def f(x: => Int)(y: => String): Int = x; f(1)(\"hi\") }" shouldParseTo {
+            block(call(ref("f")).group(lit(1)).group(lit("hi")).build(),
+              defDecl("f").group(paramByName("x", "Int")).group(paramByName("y", "String")).returnType("Int").body(ref("x")))
+          }
+        }
+
+        it("should report an error for missing type after => in parameter") {
+          ("{ def f(x: =>): Int = 1; f }" shouldRecoverWith containErrorOfType[ParseError.ExpectedIdentifier])
+            .ignoringAst()
+        }
+
+        it("should report an error for missing type after => before default value") {
+          ("{ def f(x: => = 41): Int = 1; f }" shouldRecoverWith containErrorOfType[ParseError.ExpectedIdentifier])
+            .ignoringAst()
+        }
+      }
     }
 
     describe("Blocks") {
