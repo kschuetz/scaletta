@@ -578,6 +578,10 @@ final class Interpreter private(private val program: Program,
         val value = operandStack.pop()
         operandStack.pushBoolean(predicate(value))
 
+      case Opcodes.Not =>
+        val cond = operandStack.popCondition()
+        operandStack.pushBoolean(!cond)
+
       case Opcodes.Unapply =>
         val strategy = operandStack.unsafePopObject().asInstanceOf[UnapplyStrategy]
         val argCount = operandStack.unsafePopInt()

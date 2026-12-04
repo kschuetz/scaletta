@@ -236,6 +236,16 @@ class AssemblerSpec extends AnyFunSpec with Matchers {
           func.instructions(0) shouldBe (Opcodes.TailCallThunk << 24)
         }
       }
+
+      it("should correctly assemble not") {
+        withEnvironment(defaultSignature) { env =>
+          import env._
+          assembler.not()
+
+          val func = userFunctionBuilder.build()
+          func.instructions(0) shouldBe (Opcodes.Not << 24)
+        }
+      }
     }
   }
 

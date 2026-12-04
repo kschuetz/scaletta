@@ -200,6 +200,9 @@ object Disassembler {
         case Opcodes.Format =>
           sb.append("FORMAT")
 
+        case Opcodes.Not =>
+          sb.append("NOT")
+
         case Opcodes.CallInterpolator =>
           val interpolatorId = rawOpcode & 0xFFFFFF
           val spliceCount = userFunction.fetch(ip)

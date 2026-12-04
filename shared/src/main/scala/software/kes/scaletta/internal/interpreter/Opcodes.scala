@@ -39,4 +39,5 @@ object Opcodes {
   final val MakeThunk = 35
   final val CallThunk = 36
   final val TailCallThunk = 37
+  final val Not = 38
 }

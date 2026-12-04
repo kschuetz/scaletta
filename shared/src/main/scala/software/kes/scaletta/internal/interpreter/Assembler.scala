@@ -329,6 +329,12 @@ final class Assembler(val index: Int,
     writer.writeAndAdvance(makeOpcode(Opcodes.ApplyPredicate, 0, 0))
 
   /**
+   * Pops a value off the stack. If the value is truthy, pushes false. If not truthy, pushes true.
+   */
+  def not(): Unit =
+    writer.writeAndAdvance(makeOpcode(Opcodes.Not, 0, 0))
+
+  /**
    * Pops an UnapplyStrategy, argCount, and value.
    * Runs tryUnapply on the UnapplyStrategy with the given argCount and value.
    * If successful, pushes all the unapplied values onto the stack and finally pushes the boolean "true".
