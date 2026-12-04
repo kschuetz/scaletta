@@ -5,8 +5,8 @@ import software.kes.scaletta.internal.runtime.CoreTypes
 
 object LogicalOps {
 
-  case class FunctionLookup(logicalAnd: NativeFunctionId,
-                            logicalOr: NativeFunctionId,
+  case class FunctionLookup(and: NativeFunctionId,
+                            or: NativeFunctionId,
                             not: NativeFunctionId)
 
   lazy val module: ScalettaModule[FunctionLookup] =

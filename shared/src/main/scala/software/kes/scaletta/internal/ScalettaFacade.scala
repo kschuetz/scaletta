@@ -4,6 +4,7 @@ import software.kes.scaletta.api._
 import software.kes.scaletta.internal.builtins.MethodUniverseBuilder
 import software.kes.scaletta.internal.desugar.Desugarer
 import software.kes.scaletta.internal.interpolators.InterpolatorRegistryImpl
+import software.kes.scaletta.internal.intrinsic.{IntrinsicFunction, IntrinsicFunctionLookup, IntrinsicFunctionRegistry}
 import software.kes.scaletta.internal.library.standard.{LogicalOps, StandardLibrary, StandardTypesImpl}
 import software.kes.scaletta.internal.parser.{ParseOptions, Parser}
 import software.kes.scaletta.internal.reader.SourceReader
@@ -58,8 +59,19 @@ object ScalettaFacade {
       modules.reverse.foreach(_.configure(setup))
 
       val universe = Universe.create(typeRegistry.build(), methodRegistry.build(), interpolatorRegistry.build())
-      new ScalettaFacade(settings, universe, importScope, runtimeContextRegistry)
+
+      val intrinsicFunctionRegistry = IntrinsicFunctionRegistry.create()
+      registerIntrinsics(logicalFunctions)(intrinsicFunctionRegistry)
+
+      new ScalettaFacade(settings, universe, importScope, runtimeContextRegistry, intrinsicFunctionRegistry)
     }
+  }
+
+  private def registerIntrinsics(logicalFunctions: LogicalOps.FunctionLookup)
+                                (registry: IntrinsicFunctionRegistry): Unit = {
+    registry.registerIntrinsicFunction(logicalFunctions.and, IntrinsicFunction.LogicalAnd)
+    registry.registerIntrinsicFunction(logicalFunctions.or, IntrinsicFunction.LogicalOr)
+    registry.registerIntrinsicFunction(logicalFunctions.not, IntrinsicFunction.LogicalNot)
   }
 
 }
@@ -67,7 +79,8 @@ object ScalettaFacade {
 final class ScalettaFacade(settings: Settings,
                            val universe: Universe,
                            val importScope: ImportScope,
-                           val runtimeContextRegistry: RuntimeContextRegistry) extends Scaletta {
+                           val runtimeContextRegistry: RuntimeContextRegistry,
+                           val intrinsicFunctionLookup: IntrinsicFunctionLookup) extends Scaletta {
 
   def compile(input: String): CompileResult = {
     val lineMapBuilder = LineMapBuilder.create()
