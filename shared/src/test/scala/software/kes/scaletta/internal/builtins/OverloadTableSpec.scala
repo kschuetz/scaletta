@@ -5,6 +5,7 @@ import org.scalatest.matchers.should.Matchers
 import software.kes.scaletta.api._
 import software.kes.scaletta.internal.symbols.{SignatureQuery, SignatureQueryParameter}
 import software.kes.scaletta.internal.types.{TypeRegistryImpl, TypeUniverse}
+import software.kes.scaletta.util.NonEmptyVector
 
 class OverloadTableSpec extends AnyFunSpec with Matchers {
 
@@ -285,6 +286,139 @@ class OverloadTableSpec extends AnyFunSpec with Matchers {
     }
   }
 
+  describe("OverloadTable polymorphic resolution") {
+    it("should resolve ground functions on fast-path without regression") {
+      table.resolveFunctionCall(universe, Vector(Vector(intT))) shouldBe Right(fn1)
+      table.resolveFunctionCall(universe, Vector(Vector(numberT))) shouldBe Right(fn2)
+      table.resolveFunctionCall(universe, Vector(Vector(intT), Vector(stringT))) shouldBe Right(fn3)
+      table.resolveFunctionCall(universe, Vector(Vector(stringT))) shouldBe Left(ResolutionError.NotFound)
+    }
+
+    it("should specialize receiver scope type variables (Option[A].get: A)") {
+      val resInt = OverloadTable.resolveMethodCall(universe, Vector(fnOptionGet), optionOf(intT), Vector.empty)
+      resInt shouldBe a[Right[_, _]]
+      resInt.map(_.returnType) shouldBe Right(intT)
+      resInt.map(_.paramGroups.head.params.head.typ) shouldBe Right(optionOf(intT))
+
+      val resStr = OverloadTable.resolveMethodCall(universe, Vector(fnOptionGet), optionOf(stringT), Vector.empty)
+      resStr shouldBe a[Right[_, _]]
+      resStr.map(_.returnType) shouldBe Right(stringT)
+      resStr.map(_.paramGroups.head.params.head.typ) shouldBe Right(optionOf(stringT))
+    }
+
+    it("should specialize multi-parameter receiver types (Map[K, V].get(key: K): Option[V])") {
+      val res = OverloadTable.resolveMethodCall(
+        universe,
+        Vector(fnMapGet),
+        mapOf(stringT, intT),
+        Vector(Vector(stringT))
+      )
+      res shouldBe a[Right[_, _]]
+      res.map(_.returnType) shouldBe Right(optionOf(intT))
+      res.map(_.paramGroups.head.params(0).typ) shouldBe Right(mapOf(stringT, intT))
+      res.map(_.paramGroups.head.params(1).typ) shouldBe Right(stringT)
+    }
+
+    it("should unify method-level type variables (Option[A].getOrElse(default: B): B)") {
+      val res = OverloadTable.resolveMethodCall(
+        universe,
+        Vector(fnOptionGetOrElse),
+        optionOf(intT),
+        Vector(Vector(intT))
+      )
+      res shouldBe a[Right[_, _]]
+      res.map(_.returnType) shouldBe Right(intT)
+      res.map(_.paramGroups.head.params(0).typ) shouldBe Right(optionOf(intT))
+      res.map(_.paramGroups.head.params(1).typ) shouldBe Right(intT)
+    }
+
+    it("should reject incompatible arguments for specialized polymorphic parameters") {
+      // Map[String, Int].get expects String key, but Int argument is provided
+      val resMismatchArg = OverloadTable.resolveMethodCall(
+        universe,
+        Vector(fnMapGet),
+        mapOf(stringT, intT),
+        Vector(Vector(intT))
+      )
+      resMismatchArg shouldBe Left(ResolutionError.NotFound)
+
+      // Option[A].get expects Option receiver, but Int receiver is provided
+      val resMismatchRecv = OverloadTable.resolveMethodCall(
+        universe,
+        Vector(fnOptionGet),
+        intT,
+        Vector.empty
+      )
+      resMismatchRecv shouldBe Left(ResolutionError.NotFound)
+    }
+
+    it("should disambiguate polymorphic overloads selecting more specific specialized signature") {
+      val fnPoly = NativeFunctionDefinition(
+        paramGroups = ParameterGroup.single(FormalParameter(Name("x"), Type.Variable(0, 0))),
+        returnType = Type.Variable(0, 0),
+        pure = true,
+        nativeFunctionId = NativeFunctionId(131)
+      )
+      val fnGround = NativeFunctionDefinition(
+        paramGroups = ParameterGroup.single(FormalParameter(Name("x"), numberT)),
+        returnType = stringT,
+        pure = true,
+        nativeFunctionId = NativeFunctionId(137)
+      )
+
+      // fnPoly specializes to (Int) -> Int, which is more specific than fnGround (Number) -> String for Int input
+      val res = OverloadTable.resolveFunctionCall(universe, Vector(fnPoly, fnGround), Vector(Vector(intT)))
+      res shouldBe Right(fnPoly.copy(
+        paramGroups = ParameterGroup.single(FormalParameter(Name("x"), intT)),
+        returnType = intT
+      ))
+    }
+
+    it("should report Ambiguous when multiple polymorphic overloads have identical specialized signatures") {
+      val fnPoly1 = NativeFunctionDefinition(
+        paramGroups = ParameterGroup.single(FormalParameter(Name("x"), Type.Variable(0, 0))),
+        returnType = intT,
+        pure = true,
+        nativeFunctionId = NativeFunctionId(139)
+      )
+      val fnPoly2 = NativeFunctionDefinition(
+        paramGroups = ParameterGroup.single(FormalParameter(Name("x"), Type.Variable(0, 0))),
+        returnType = stringT,
+        pure = true,
+        nativeFunctionId = NativeFunctionId(149)
+      )
+
+      val res = OverloadTable.resolveFunctionCall(universe, Vector(fnPoly1, fnPoly2), Vector(Vector(intT)))
+      res shouldBe Left(ResolutionError.Ambiguous)
+    }
+
+    it("should support conversion matching with polymorphic definitions") {
+      import software.kes.scaletta.internal.runtime.CoreTypes
+      val fnCompute = NativeFunctionDefinition(
+        paramGroups = ParameterGroup.single(
+          FormalParameter(Name("x"), Type.Variable(0, 0)),
+          FormalParameter(Name("factor"), CoreTypes.DoubleT)
+        ),
+        returnType = Type.tuple(Type.Variable(0, 0), CoreTypes.DoubleT),
+        pure = true,
+        nativeFunctionId = NativeFunctionId(151)
+      )
+
+      val res = OverloadTable.resolveFunctionCall(
+        universe,
+        Vector(fnCompute),
+        Vector(Vector(stringT, CoreTypes.IntT))
+      )
+      res shouldBe Right(fnCompute.copy(
+        paramGroups = ParameterGroup.single(
+          FormalParameter(Name("x"), stringT),
+          FormalParameter(Name("factor"), CoreTypes.DoubleT)
+        ),
+        returnType = Type.tuple(stringT, CoreTypes.DoubleT)
+      ))
+    }
+  }
+
   object Fixtures {
     val ns: PackagePath.Absolute = Packages.scaletta
     val registry: TypeRegistryImpl = new TypeRegistryImpl()
@@ -293,11 +427,51 @@ class OverloadTableSpec extends AnyFunSpec with Matchers {
     val intT: Type.Nominal[TypeId] = registry.addValueType(ns.qualify(Name("Int")), RuntimeTypeInfo.any)
     val stringT: Type.Nominal[TypeId] = registry.addRefType(ns.qualify(Name("String")), RuntimeTypeInfo.any)
 
+    val optionParam: TypeParameter[TypeId] = TypeParameter.invariant[TypeId]
+    val optionCtor: Type.Constructor[TypeId] = registry.addTypeConstructor(ns.qualify(Name("Option")), NonEmptyVector(optionParam), RuntimeTypeInfo.any)
+
+    def optionOf(t: Type[TypeId]): ProperType[TypeId] =
+      Type.applied(optionCtor, TypeArgument(optionParam, t))
+
+    val mapParamK: TypeParameter[TypeId] = TypeParameter.invariant[TypeId]
+    val mapParamV: TypeParameter[TypeId] = TypeParameter.invariant[TypeId]
+    val mapCtor: Type.Constructor[TypeId] = registry.addTypeConstructor(ns.qualify(Name("Map")), NonEmptyVector(mapParamK, mapParamV), RuntimeTypeInfo.any)
+
+    def mapOf(k: Type[TypeId], v: Type[TypeId]): ProperType[TypeId] =
+      Type.applied(mapCtor, TypeArgument(mapParamK, k), TypeArgument(mapParamV, v))
+
     registry.addRelationship(anyT, numberT)
     registry.addRelationship(numberT, intT)
     registry.addRelationship(anyT, stringT)
 
     val universe: TypeUniverse = registry.build()
+
+    val fnOptionGet = NativeFunctionDefinition(
+      paramGroups = ParameterGroup.single(FormalParameter(Name("this"), optionOf(Type.Variable(0, 0)))),
+      returnType = Type.Variable(0, 0),
+      pure = true,
+      nativeFunctionId = NativeFunctionId(103)
+    )
+
+    val fnMapGet = NativeFunctionDefinition(
+      paramGroups = ParameterGroup.single(
+        FormalParameter(Name("this"), mapOf(Type.Variable(0, 0), Type.Variable(0, 1))),
+        FormalParameter(Name("key"), Type.Variable(0, 0))
+      ),
+      returnType = optionOf(Type.Variable(0, 1)),
+      pure = true,
+      nativeFunctionId = NativeFunctionId(107)
+    )
+
+    val fnOptionGetOrElse = NativeFunctionDefinition(
+      paramGroups = ParameterGroup.single(
+        FormalParameter(Name("this"), optionOf(Type.Variable(0, 0))),
+        FormalParameter(Name("default"), Type.Variable(1, 0))
+      ),
+      returnType = Type.Variable(1, 0),
+      pure = true,
+      nativeFunctionId = NativeFunctionId(109)
+    )
 
     val fn1 = NativeFunctionDefinition(
       paramGroups = ParameterGroup.single(FormalParameter(Name("a"), intT)),
