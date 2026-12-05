@@ -403,13 +403,13 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
                 val (fixedQuery, variadicQuery) = queryGroup.parameters.splitAt(formalGroup.params.size)
                 formalGroup.params.zip(fixedQuery).forall {
                   case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
-                    typeUniverse.hierarchy.isSubtype(queryType, formalParam.typ)
+                    isParamCompatible(typeUniverse, queryType, formalParam.typ)
                   case (_, SignatureQueryParameter.Unknown) =>
                     true
                 } &&
                   variadicQuery.forall {
                     case SignatureQueryParameter.OfType(queryType) =>
-                      typeUniverse.hierarchy.isSubtype(queryType, v.typ)
+                      isParamCompatible(typeUniverse, queryType, v.typ)
                     case SignatureQueryParameter.Unknown =>
                       true
                   }
@@ -418,7 +418,7 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
               formalGroup.params.size == queryGroup.parameters.size &&
                 formalGroup.params.zip(queryGroup.parameters).forall {
                   case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
-                    typeUniverse.hierarchy.isSubtype(queryType, formalParam.typ)
+                    isParamCompatible(typeUniverse, queryType, formalParam.typ)
                   case (_, SignatureQueryParameter.Unknown) =>
                     true
                 }
@@ -465,15 +465,13 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
                 val (fixedQuery, variadicQuery) = queryGroup.parameters.splitAt(formalGroup.params.size)
                 formalGroup.params.zip(fixedQuery).forall {
                   case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
-                    typeUniverse.hierarchy.isSubtype(queryType, formalParam.typ) ||
-                      TypeConversionGraph.conversionRelation(queryType, formalParam.typ) != TypeConversion.None
+                    isParamCompatibleWithConversions(typeUniverse, queryType, formalParam.typ)
                   case (_, SignatureQueryParameter.Unknown) =>
                     true
                 } &&
                   variadicQuery.forall {
                     case SignatureQueryParameter.OfType(queryType) =>
-                      typeUniverse.hierarchy.isSubtype(queryType, v.typ) ||
-                        TypeConversionGraph.conversionRelation(queryType, v.typ) != TypeConversion.None
+                      isParamCompatibleWithConversions(typeUniverse, queryType, v.typ)
                     case SignatureQueryParameter.Unknown =>
                       true
                   }
@@ -482,8 +480,7 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
               formalGroup.params.size == queryGroup.parameters.size &&
                 formalGroup.params.zip(queryGroup.parameters).forall {
                   case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
-                    typeUniverse.hierarchy.isSubtype(queryType, formalParam.typ) ||
-                      TypeConversionGraph.conversionRelation(queryType, formalParam.typ) != TypeConversion.None
+                    isParamCompatibleWithConversions(typeUniverse, queryType, formalParam.typ)
                   case (_, SignatureQueryParameter.Unknown) =>
                     true
                 }
@@ -501,7 +498,7 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
           val (fixedQuery, variadicQuery) = queryGroup.parameters.splitAt(formalGroup.params.size)
           val fixedCost = formalGroup.params.zip(fixedQuery).foldLeft(0) {
             case (acc2, (formalParam, SignatureQueryParameter.OfType(queryType))) =>
-              val cost = if (typeUniverse.hierarchy.isSubtype(queryType, formalParam.typ)) {
+              val cost = if (isParamCompatible(typeUniverse, queryType, formalParam.typ)) {
                 0
               } else {
                 TypeConversionGraph.conversionRelation(queryType, formalParam.typ).cost
@@ -512,7 +509,7 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
           }
           val variadicCost = variadicQuery.foldLeft(0) {
             case (acc2, SignatureQueryParameter.OfType(queryType)) =>
-              val cost = if (typeUniverse.hierarchy.isSubtype(queryType, v.typ)) {
+              val cost = if (isParamCompatible(typeUniverse, queryType, v.typ)) {
                 0
               } else {
                 TypeConversionGraph.conversionRelation(queryType, v.typ).cost
@@ -525,7 +522,7 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
         case None =>
           acc + formalGroup.params.zip(queryGroup.parameters).foldLeft(0) {
             case (acc2, (formalParam, SignatureQueryParameter.OfType(queryType))) =>
-              val cost = if (typeUniverse.hierarchy.isSubtype(queryType, formalParam.typ)) {
+              val cost = if (isParamCompatible(typeUniverse, queryType, formalParam.typ)) {
                 0
               } else {
                 TypeConversionGraph.conversionRelation(queryType, formalParam.typ).cost
@@ -536,5 +533,35 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
           }
       }
     }
+  }
+
+  private def isParamCompatible(typeUniverse: TypeUniverse,
+                                queryType: Type[TypeId],
+                                formalType: Type[TypeId]): Boolean = {
+    if (formalType.isGround) {
+      typeUniverse.hierarchy.isSubtype(queryType, formalType)
+    } else {
+      queryType match {
+        case c: Type.Constructor[TypeId] =>
+          formalType match {
+            case Type.Applied(constructor, _) =>
+              c == constructor || typeUniverse.hierarchy.isSubtype(c, constructor)
+            case other =>
+              c == other || typeUniverse.hierarchy.isSubtype(c, other)
+          }
+        case proper: ProperType[TypeId] =>
+          TypeUnification.unify(formalType, proper).isDefined ||
+            typeUniverse.hierarchy.isSubtype(proper, formalType)
+        case other =>
+          typeUniverse.hierarchy.isSubtype(other, formalType)
+      }
+    }
+  }
+
+  private def isParamCompatibleWithConversions(typeUniverse: TypeUniverse,
+                                               queryType: Type[TypeId],
+                                               formalType: Type[TypeId]): Boolean = {
+    isParamCompatible(typeUniverse, queryType, formalType) ||
+      TypeConversionGraph.conversionRelation(queryType, formalType) != TypeConversion.None
   }
 }

@@ -13,7 +13,7 @@ final class CollectionsLookup(methodResolver: MethodResolver) {
   abstract class MethodLookupBase(typeName: Name) {
     protected val typ: Type[TypeId] = universe.typeUniverse.nameIndex
       .get(scalettaCollection.qualify(typeName)) match {
-      case Some(c: Type.Constructor[TypeId]) => Type.Nominal(c.name)
+      case Some(c: Type.Constructor[TypeId]) => c
       case Some(n: Type.Nominal[TypeId]) => n
       case Some(other) => throw new AssertionError(s"Type $typeName is not a nominal type or constructor: $other")
       case None => throw new AssertionError(s"Could not find type $typeName")

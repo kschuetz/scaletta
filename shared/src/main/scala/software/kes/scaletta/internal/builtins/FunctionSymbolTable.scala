@@ -26,6 +26,16 @@ object FunctionSymbolTable {
       val methodsForType = instanceMethods.getOrElseUpdate(receiverType, mutable.Map.empty)
       val overloads = methodsForType.getOrElseUpdate(name, mutable.Buffer.empty)
       overloads += definition
+
+      receiverType match {
+        case a: Type.Applied[TypeId] =>
+          val cMethods = instanceMethods.getOrElseUpdate(a.constructor, mutable.Map.empty)
+          val cOverloads = cMethods.getOrElseUpdate(name, mutable.Buffer.empty)
+          if (!cOverloads.contains(definition)) {
+            cOverloads += definition
+          }
+        case _ => ()
+      }
     }
 
     def result(): FunctionSymbolTable = {

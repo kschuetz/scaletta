@@ -23,8 +23,8 @@ object DataTypes {
 
       val typeA = Type.variable(0)
 
-      val receiverType = ReceiverType.instance(Type.Nominal(optionT.name))
       val tc = TypeApplier.fromNode(optionT)
+      val receiverType = ReceiverType.instance(tc.applyAll(typeA))
 
       registry.addMethod(
         MethodName(receiverType, CommonMethodNames.withFilter),

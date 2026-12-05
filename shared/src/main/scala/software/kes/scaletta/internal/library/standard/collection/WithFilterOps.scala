@@ -14,8 +14,8 @@ object WithFilterOps {
                                 strategy: CollectionStrategy): Unit = {
     val typeA = Type.variable(0)
 
-    val receiverType = ReceiverType.instance(Type.Nominal(collectionConstructor.name))
     val tc = TypeApplier.fromNode(collectionConstructor)
+    val receiverType = ReceiverType.instance(tc.applyAll(typeA))
 
     registry.addMethod(
       MethodName(receiverType, CommonMethodNames.withFilter),
@@ -32,8 +32,8 @@ object WithFilterOps {
     val typeA = Type.variable(0)
     val typeB = Type.variable(1)
 
-    val receiverType = ReceiverType.instance(Type.Nominal(collectionWithFilterConstructor.name))
     val tc = TypeApplier.fromNode(collectionWithFilterConstructor)
+    val receiverType = ReceiverType.instance(tc.applyAll(typeA))
 
     val flatMapLambdaReturnType = TypeApplier.fromNode(standardTypes.IterableOnceT).applyAll(typeB)
     // flatMap[B](f: A => IterableOnce[B]): C[B]

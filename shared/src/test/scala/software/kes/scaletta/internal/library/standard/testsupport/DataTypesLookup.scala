@@ -13,7 +13,7 @@ final class DataTypesLookup(methodResolver: MethodResolver) {
   abstract class DataTypeBase(typeName: Name) {
     private val typ: Type[TypeId] = universe.typeUniverse.nameIndex
       .get(scaletta.qualify(typeName)) match {
-      case Some(c: Type.Constructor[TypeId]) => Type.Nominal(c.name)
+      case Some(c: Type.Constructor[TypeId]) => c
       case Some(n: Type.Nominal[TypeId]) => n
       case Some(other) => throw new AssertionError(s"Type $typeName is not a nominal type or constructor: $other")
       case None => throw new AssertionError(s"Could not find type $typeName")

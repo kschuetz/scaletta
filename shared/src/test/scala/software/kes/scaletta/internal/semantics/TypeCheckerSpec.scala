@@ -878,6 +878,233 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         res.attributed.properType shouldBe CoreTypes.IntT
       }
     }
+
+    describe("bidirectional type flow for closures") {
+      it("infers parameter and return types for unannotated receiver lambda (Some(41).map(x => x + 2))") {
+        val res = typeCheckHof("Some(41).map(x => x + 2)")
+        res.hasErrors shouldBe false
+        val expectedOptInt = TypeApplier.fromNode(hofFixture.optionT).applyAll(CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedOptInt
+        assertNoTypeVariables(res.attributed)
+      }
+
+      it("infers chained higher-order invocations (Vector(\"41\", \"43\").map(s => s.length).filter(n => n > 1))") {
+        val res = typeCheckHof("Vector(\"41\", \"43\").map(s => s.length).filter(n => n > 1)")
+        res.hasErrors shouldBe false
+        val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedVecInt
+        assertNoTypeVariables(res.attributed)
+      }
+
+      it("infers multi-parameter closures in curried methods (Vector(41, 43).foldLeft(0)((acc, el) => acc + el))") {
+        val res = typeCheckHof("Vector(41, 43).foldLeft(0)((acc, el) => acc + el)")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+        assertNoTypeVariables(res.attributed)
+      }
+
+      it("supports explicit parameter ascriptions aligning with expected types (Some(41).map((x: Int) => x.toString))") {
+        val res = typeCheckHof("Some(41).map((x: Int) => x.toString)")
+        res.hasErrors shouldBe false
+        val expectedOptStr = TypeApplier.fromNode(hofFixture.optionT).applyAll(CoreTypes.StringT)
+        res.attributed.properType shouldBe expectedOptStr
+        assertNoTypeVariables(res.attributed)
+      }
+
+      it("records SemanticError.TypeMismatch when closure return type does not match expected result type") {
+        val res = typeCheckHof("Vector(41, 43).filter(x => \"invalid\")")
+        res.hasErrors shouldBe true
+        res.errors.exists(_.value.isInstanceOf[SemanticError.TypeMismatch]) shouldBe true
+      }
+
+      it("preserves monomorphic fast-path and standard diagnostic behavior for ground call sites") {
+        val rAdd = typeCheckHof("41 + 43")
+        rAdd.hasErrors shouldBe false
+        rAdd.attributed.properType shouldBe CoreTypes.IntT
+        assertNoTypeVariables(rAdd.attributed)
+
+        val rComp = typeCheckHof("41 < 43")
+        rComp.hasErrors shouldBe false
+        rComp.attributed.properType shouldBe CoreTypes.BooleanT
+        assertNoTypeVariables(rComp.attributed)
+
+        val rErr = typeCheckHof("41 + \"invalid\"")
+        rErr.hasErrors shouldBe true
+        rErr.errors.exists(_.value.isInstanceOf[SemanticError.NoSuchMethod]) shouldBe true
+      }
+    }
+  }
+
+  private case class HofFixture(scaletta: ScalettaFacade,
+                                optionT: Type.Constructor[TypeId],
+                                vectorT: Type.Constructor[TypeId])
+
+  private lazy val hofFixture: HofFixture = {
+    var optT: Type.Constructor[TypeId] = null
+    var vecT: Type.Constructor[TypeId] = null
+    val module = ScalettaModule { setup =>
+      val st = setup.standardTypes
+      optT = st.OptionT
+      vecT = st.VectorT
+      val typeA = Type.variable(0)
+      val typeB = Type.variable(1)
+      val optionT = st.OptionT
+      val optionTc = TypeApplier.fromNode(optionT)
+      val vectorT = st.VectorT
+      val vectorTc = TypeApplier.fromNode(vectorT)
+
+      setup.methodRegistry.addMethod(
+        MethodName(ReceiverType.Static(PackagePath.root), Name("Some")),
+        Vector(FormalParameter(Name("value"), typeA)),
+        optionTc.applyAll(typeA),
+        FunctionImpl.objectResult(args => Option(args.readObject(0)))
+      )
+
+      val vectorOverloads = setup.methodRegistry.overloadRegistryFor(
+        MethodName(ReceiverType.Static(PackagePath.root), Name("Vector"))
+      )
+      vectorOverloads.addOverload(
+        Vector(FormalParameter(Name("a"), typeA)),
+        vectorTc.applyAll(typeA),
+        FunctionImpl.objectResult(args => Vector(args.readObject(0)))
+      )
+      vectorOverloads.addOverload(
+        Vector(FormalParameter(Name("a"), typeA), FormalParameter(Name("b"), typeA)),
+        vectorTc.applyAll(typeA),
+        FunctionImpl.objectResult(args => Vector(args.readObject(0), args.readObject(1)))
+      )
+
+      setup.methodRegistry.addMethod(
+        MethodName(ReceiverType.instance(CoreTypes.StringT), Name("length")),
+        Vector.empty,
+        CoreTypes.IntT,
+        FunctionImpl.intResult(args => args.readObject(0).asInstanceOf[String].length)
+      )
+
+      setup.methodRegistry.addMethod(
+        MethodName(ReceiverType.instance(CoreTypes.IntT), Name("toString")),
+        Vector.empty,
+        CoreTypes.StringT,
+        FunctionImpl.objectResult(args => args.readInt(0).toString)
+      )
+
+      setup.methodRegistry.addMultiParamGroupMethod(
+        MethodName(ReceiverType.instance(vectorTc.applyAll(typeA)), Name("foldLeft")),
+        Vector(
+          ParameterGroup(Vector(FormalParameter(Name("z"), typeB))),
+          ParameterGroup(Vector(FormalParameter(Name("op"), Type.Function(Vector(typeB, typeA), typeB))))
+        ),
+        typeB,
+        FunctionImpl.objectResult(_ => "res")
+      )
+    }
+
+    val facade = Scaletta.builder
+      .addModule(module)
+      .build
+      .asInstanceOf[ScalettaFacade]
+
+    HofFixture(facade, optT, vecT)
+  }
+
+  private def typeCheckHof(source: String): TypeCheckingResult = {
+    val reader = SourceReader.create(source.iterator, LineMapBuilder.create(LineMap.create()))
+    val scanner = Scanner.create(reader, IdentifierPolicy.Default)
+    val parsed = Parser.create().parse(scanner).value.getOrElse(fail(s"Failed to parse: $source"))
+    val desugared = Desugarer.create().desugar(parsed.value)
+    val linker = Linker.create(hofFixture.scaletta.universe, ImportScope.default)
+    val linked = linker.link(desugared)
+    val typeChecker = TypeChecker.create(hofFixture.scaletta.universe)
+    typeChecker.typeCheck(Pos(linked, parsed.begin, parsed.end))
+  }
+
+  private def assertNoTypeVariables(expr: Attributed[TypedPhase.Expression[Attributed]]): Unit = {
+    def checkType(t: ProperType[TypeId]): Unit = {
+      t.isGround shouldBe true
+    }
+
+    def checkExpression(e: Attributed[TypedPhase.Expression[Attributed]]): Unit = {
+      checkType(e.properType)
+      e.value match {
+        case TypedPhase.Literal.IntLiteral(_) => ()
+        case TypedPhase.Literal.LongLiteral(_) => ()
+        case TypedPhase.Literal.FloatLiteral(_) => ()
+        case TypedPhase.Literal.DoubleLiteral(_) => ()
+        case TypedPhase.Literal.True() => ()
+        case TypedPhase.Literal.False() => ()
+        case TypedPhase.Literal.Null() => ()
+        case TypedPhase.Literal.CharLiteral(_) => ()
+        case TypedPhase.Literal.StringLiteral(_) => ()
+        case TypedPhase.Literal.UnitLiteral() => ()
+        case TypedPhase.Reference(_) => ()
+        case TypedPhase.Tuple(elements) =>
+          elements.foreach(checkExpression)
+        case TypedPhase.Select(qualifier, _) =>
+          checkExpression(qualifier)
+        case TypedPhase.Call.Infix(left, _, _, right) =>
+          checkExpression(left)
+          checkExpression(right)
+        case TypedPhase.Call.Standard(target, _, argGroups) =>
+          checkExpression(target)
+          argGroups.foreach(_.value.arguments.foreach(arg => checkExpression(arg.value.value)))
+        case TypedPhase.Lambda(params, body) =>
+          params.foreach(p => p.value.typ.foreach(tIdent => tIdent.value.toOption.foreach(checkType)))
+          checkExpression(body)
+        case TypedPhase.Block(decls, result) =>
+          decls.foreach { d =>
+            checkType(d.properType)
+            d.value match {
+              case TypedPhase.Declaration.Val(pattern, rhs) =>
+                checkPattern(pattern)
+                checkExpression(rhs)
+              case TypedPhase.Declaration.LazyVal(pattern, rhs) =>
+                checkPattern(pattern)
+                checkExpression(rhs)
+              case TypedPhase.Declaration.Def(_, _, _, body) =>
+                checkExpression(body)
+              case TypedPhase.Declaration.Error(_) => ()
+            }
+          }
+          checkExpression(result)
+        case TypedPhase.Conditional(condition, thenBranch, elseBranch) =>
+          checkExpression(condition)
+          checkExpression(thenBranch)
+          checkExpression(elseBranch)
+        case TypedPhase.Match(scrutinee, cases) =>
+          checkExpression(scrutinee)
+          cases.foreach { c =>
+            checkPattern(c.value.pattern)
+            c.value.guard.foreach(checkExpression)
+            checkExpression(c.value.body)
+          }
+        case TypedPhase.InterpolatedString(_, _, segments) =>
+          segments.foreach(s => checkExpression(s.expression))
+        case TypedPhase.Typed(expression, _) =>
+          checkExpression(expression)
+        case TypedPhase.Expression.Error(_) => ()
+      }
+    }
+
+    def checkPattern(p: Attributed[TypedPhase.Pattern[Attributed]]): Unit = {
+      p.value match {
+        case TypedPhase.Pattern.Wildcard() => ()
+        case TypedPhase.Pattern.Identifier(_) => ()
+        case TypedPhase.Pattern.Literal(_) => ()
+        case TypedPhase.Pattern.Typed(inner, ascription) =>
+          checkPattern(inner)
+          ascription.value.toOption.foreach(checkType)
+        case TypedPhase.Pattern.Tuple(elements) =>
+          elements.foreach(checkPattern)
+        case TypedPhase.Pattern.Product(typeId, elements) =>
+          typeId.value.toOption.foreach(checkType)
+          elements.foreach(checkPattern)
+        case TypedPhase.Pattern.As(_, pattern) =>
+          checkPattern(pattern)
+        case TypedPhase.Pattern.Error(_) => ()
+      }
+    }
+
+    checkExpression(expr)
   }
 
   private def typeCheck(source: String): TypeCheckingResult = {

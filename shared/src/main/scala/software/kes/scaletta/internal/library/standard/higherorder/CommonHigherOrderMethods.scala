@@ -20,8 +20,8 @@ object CommonHigherOrderMethods {
     val typeA = Type.variable(0)
     val typeB = Type.variable(1)
 
-    val receiverType = ReceiverType.instance(Type.Nominal(constructor.name))
     val tc = TypeApplier.fromNode(constructor)
+    val receiverType = ReceiverType.instance(tc.applyAll(typeA))
 
     implementations.filterImpl.foreach { impl =>
       // filter(f: A => Boolean): C[A]
