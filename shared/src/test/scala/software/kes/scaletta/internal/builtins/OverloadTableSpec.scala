@@ -352,26 +352,144 @@ class OverloadTableSpec extends AnyFunSpec with Matchers {
       resMismatchRecv shouldBe Left(ResolutionError.NotFound)
     }
 
-    it("should disambiguate polymorphic overloads selecting more specific specialized signature") {
+    it("should prefer concrete overload over polymorphic overload") {
+      val fnConcrete = NativeFunctionDefinition(
+        paramGroups = ParameterGroup.single(FormalParameter(Name("x"), stringT)),
+        returnType = stringT,
+        pure = true,
+        nativeFunctionId = NativeFunctionId(131)
+      )
       val fnPoly = NativeFunctionDefinition(
         paramGroups = ParameterGroup.single(FormalParameter(Name("x"), Type.Variable(0, 0))),
         returnType = Type.Variable(0, 0),
         pure = true,
-        nativeFunctionId = NativeFunctionId(131)
+        nativeFunctionId = NativeFunctionId(137)
       )
+
+      val res = OverloadTable.resolveFunctionCall(universe, Vector(fnConcrete, fnPoly), Vector(Vector(stringT)))
+      res shouldBe Right(fnConcrete)
+    }
+
+    it("should prefer ground supertype overload over polymorphic overload") {
       val fnGround = NativeFunctionDefinition(
         paramGroups = ParameterGroup.single(FormalParameter(Name("x"), numberT)),
         returnType = stringT,
         pure = true,
-        nativeFunctionId = NativeFunctionId(137)
+        nativeFunctionId = NativeFunctionId(139)
+      )
+      val fnPoly = NativeFunctionDefinition(
+        paramGroups = ParameterGroup.single(FormalParameter(Name("x"), Type.Variable(0, 0))),
+        returnType = Type.Variable(0, 0),
+        pure = true,
+        nativeFunctionId = NativeFunctionId(149)
       )
 
-      // fnPoly specializes to (Int) -> Int, which is more specific than fnGround (Number) -> String for Int input
       val res = OverloadTable.resolveFunctionCall(universe, Vector(fnPoly, fnGround), Vector(Vector(intT)))
-      res shouldBe Right(fnPoly.copy(
-        paramGroups = ParameterGroup.single(FormalParameter(Name("x"), intT)),
-        returnType = intT
+      res shouldBe Right(fnGround)
+    }
+
+    it("should prefer fixed polymorphic overload over variadic polymorphic overload") {
+      val fnFixed = NativeFunctionDefinition(
+        paramGroups = ParameterGroup.single(FormalParameter(Name("elem"), Type.Variable(0, 0))),
+        returnType = vectorOf(Type.Variable(0, 0)),
+        pure = true,
+        nativeFunctionId = NativeFunctionId(151)
+      )
+      val fnVariadic = NativeFunctionDefinition(
+        paramGroups = Vector(
+          ParameterGroup.variadic(
+            Vector.empty,
+            VariadicParameter(Name("elems"), Type.Variable(0, 0))
+          )
+        ),
+        returnType = vectorOf(Type.Variable(0, 0)),
+        pure = true,
+        nativeFunctionId = NativeFunctionId(157)
+      )
+
+      val res = OverloadTable.resolveFunctionCall(universe, Vector(fnFixed, fnVariadic), Vector(Vector(intT)))
+      res shouldBe Right(fnFixed.copy(
+        paramGroups = ParameterGroup.single(FormalParameter(Name("elem"), intT)),
+        returnType = vectorOf(intT)
       ))
+    }
+
+    it("should resolve multi-argument polymorphic variadics with unified type") {
+      val fnVariadic = NativeFunctionDefinition(
+        paramGroups = Vector(
+          ParameterGroup.variadic(
+            Vector.empty,
+            VariadicParameter(Name("elems"), Type.Variable(0, 0))
+          )
+        ),
+        returnType = vectorOf(Type.Variable(0, 0)),
+        pure = true,
+        nativeFunctionId = NativeFunctionId(163)
+      )
+
+      val res = OverloadTable.resolveFunctionCall(
+        universe,
+        Vector(fnVariadic),
+        Vector(Vector(intT, intT, intT))
+      )
+      res shouldBe Right(fnVariadic.copy(
+        paramGroups = Vector(
+          ParameterGroup.variadic(
+            Vector.empty,
+            VariadicParameter(Name("elems"), intT)
+          )
+        ),
+        returnType = vectorOf(intT)
+      ))
+    }
+
+    it("should reject incompatible variadic arguments for polymorphic function") {
+      val fnVariadic = NativeFunctionDefinition(
+        paramGroups = Vector(
+          ParameterGroup.variadic(
+            Vector.empty,
+            VariadicParameter(Name("elems"), Type.Variable(0, 0))
+          )
+        ),
+        returnType = vectorOf(Type.Variable(0, 0)),
+        pure = true,
+        nativeFunctionId = NativeFunctionId(167)
+      )
+
+      val res = OverloadTable.resolveFunctionCall(
+        universe,
+        Vector(fnVariadic),
+        Vector(Vector(intT, stringT))
+      )
+      res shouldBe Left(ResolutionError.NotFound)
+    }
+
+    it("should detect symmetric ambiguity between polymorphic overloads") {
+      val fnBar1 = NativeFunctionDefinition(
+        paramGroups = ParameterGroup.single(
+          FormalParameter(Name("x"), Type.Variable(0, 0)),
+          FormalParameter(Name("y"), intT)
+        ),
+        returnType = intT,
+        pure = true,
+        nativeFunctionId = NativeFunctionId(173)
+      )
+      val fnBar2 = NativeFunctionDefinition(
+        paramGroups = ParameterGroup.single(
+          FormalParameter(Name("x"), intT),
+          FormalParameter(Name("y"), Type.Variable(0, 0))
+        ),
+        returnType = intT,
+        pure = true,
+        nativeFunctionId = NativeFunctionId(179)
+      )
+
+      val res = OverloadTable.resolveFunctionCall(
+        universe,
+        Vector(fnBar1, fnBar2),
+        Vector(Vector(intT, intT))
+      )
+      res shouldBe Left(ResolutionError.Ambiguous)
     }
 
     it("should report Ambiguous when multiple polymorphic overloads have identical specialized signatures") {
@@ -379,13 +497,13 @@ class OverloadTableSpec extends AnyFunSpec with Matchers {
         paramGroups = ParameterGroup.single(FormalParameter(Name("x"), Type.Variable(0, 0))),
         returnType = intT,
         pure = true,
-        nativeFunctionId = NativeFunctionId(139)
+        nativeFunctionId = NativeFunctionId(181)
       )
       val fnPoly2 = NativeFunctionDefinition(
         paramGroups = ParameterGroup.single(FormalParameter(Name("x"), Type.Variable(0, 0))),
         returnType = stringT,
         pure = true,
-        nativeFunctionId = NativeFunctionId(149)
+        nativeFunctionId = NativeFunctionId(191)
       )
 
       val res = OverloadTable.resolveFunctionCall(universe, Vector(fnPoly1, fnPoly2), Vector(Vector(intT)))
@@ -432,6 +550,12 @@ class OverloadTableSpec extends AnyFunSpec with Matchers {
 
     def optionOf(t: Type[TypeId]): ProperType[TypeId] =
       Type.applied(optionCtor, TypeArgument(optionParam, t))
+
+    val vectorParam: TypeParameter[TypeId] = TypeParameter.invariant[TypeId]
+    val vectorCtor: Type.Constructor[TypeId] = registry.addTypeConstructor(ns.qualify(Name("Vector")), NonEmptyVector(vectorParam), RuntimeTypeInfo.any)
+
+    def vectorOf(t: Type[TypeId]): ProperType[TypeId] =
+      Type.applied(vectorCtor, TypeArgument(vectorParam, t))
 
     val mapParamK: TypeParameter[TypeId] = TypeParameter.invariant[TypeId]
     val mapParamV: TypeParameter[TypeId] = TypeParameter.invariant[TypeId]

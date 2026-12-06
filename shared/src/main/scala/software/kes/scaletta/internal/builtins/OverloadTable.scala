@@ -5,6 +5,27 @@ import software.kes.scaletta.internal.symbols.{SignatureQuery, SignatureQueryPar
 import software.kes.scaletta.internal.types.{TypeConversion, TypeConversionGraph, TypeUnification, TypeUniverse}
 
 object OverloadTable {
+  private final case class MatchedCandidate(original: NativeFunctionDefinition,
+                                            specialized: NativeFunctionDefinition)
+
+  private final case class ParamComparison(compatible: Boolean,
+                                           advantage: Boolean)
+
+  private def compareParameterTypes(typeUniverse: TypeUniverse,
+                                    t1: Type[TypeId],
+                                    t2: Type[TypeId]): ParamComparison = {
+    if (t1.isGround && !t2.isGround) {
+      ParamComparison(compatible = true, advantage = true)
+    } else if (t1.isGround && t2.isGround) {
+      val isSub = typeUniverse.hierarchy.isSubtype(t1, t2)
+      ParamComparison(compatible = isSub, advantage = isSub && t1 != t2)
+    } else if (!t1.isGround && !t2.isGround) {
+      ParamComparison(compatible = t1 == t2, advantage = false)
+    } else {
+      ParamComparison(compatible = false, advantage = false)
+    }
+  }
+
   /**
    * Disambiguates an applicable candidate set by finding the unique most-specific definition.
    */
@@ -15,11 +36,14 @@ object OverloadTable {
     } else if (candidates.size == 1) {
       Right(candidates.head)
     } else {
-      val bests = candidates.filter { c1 =>
-        !candidates.exists(c2 => c1 != c2 && isMoreSpecific(typeUniverse, c2, c1))
+      val bests = candidates.foldLeft(Vector.empty[NativeFunctionDefinition]) { (acc, c1) =>
+        val isDominated = candidates.exists(c2 => c1 != c2 && isMoreSpecific(typeUniverse, c2, c1))
+        if (!isDominated) acc :+ c1 else acc
       }
 
-      val distinctBests = bests.distinct
+      val distinctBests = bests.foldLeft(Vector.empty[NativeFunctionDefinition]) { (acc, c) =>
+        if (acc.contains(c)) acc else acc :+ c
+      }
       if (distinctBests.isEmpty) {
         Left(ResolutionError.NotFound)
       } else if (distinctBests.size == 1) {
@@ -40,34 +64,60 @@ object OverloadTable {
   def resolveFunctionCall(typeUniverse: TypeUniverse,
                           candidates: Vector[NativeFunctionDefinition],
                           argTypes: Vector[Vector[ProperType[TypeId]]]): Either[ResolutionError, NativeFunctionDefinition] = {
-    val exactMatches = candidates.foldLeft(Vector.empty[NativeFunctionDefinition]) { (acc, c) =>
+    val exactMatches = candidates.foldLeft(Vector.empty[MatchedCandidate]) { (acc, c) =>
       if (isGroundCandidate(c)) {
-        if (isApplicable(typeUniverse, c, argTypes)) acc :+ c else acc
+        if (isApplicable(typeUniverse, c, argTypes)) acc :+ MatchedCandidate(c, c) else acc
       } else {
-        isApplicablePolymorphic(typeUniverse, c, argTypes).fold(acc)(acc :+ _)
+        isApplicablePolymorphic(typeUniverse, c, argTypes).fold(acc)(spec => acc :+ MatchedCandidate(c, spec))
       }
     }
     if (exactMatches.nonEmpty) {
-      resolveBestMatch(typeUniverse, exactMatches)
+      val bests = exactMatches.foldLeft(Vector.empty[MatchedCandidate]) { (acc, m1) =>
+        val isDominated = exactMatches.exists(m2 => m1.original != m2.original && isMoreSpecific(typeUniverse, m2.original, m1.original))
+        if (!isDominated) acc :+ m1 else acc
+      }
+      val distinctBests = bests.foldLeft(Vector.empty[MatchedCandidate]) { (acc, m) =>
+        if (acc.exists(_.specialized == m.specialized)) acc else acc :+ m
+      }
+      if (distinctBests.isEmpty) {
+        Left(ResolutionError.NotFound)
+      } else if (distinctBests.size == 1) {
+        Right(distinctBests.head.specialized)
+      } else {
+        Left(ResolutionError.Ambiguous)
+      }
     } else {
-      val conversionMatches = candidates.foldLeft(Vector.empty[NativeFunctionDefinition]) { (acc, c) =>
+      val conversionMatches = candidates.foldLeft(Vector.empty[MatchedCandidate]) { (acc, c) =>
         if (isGroundCandidate(c)) {
-          if (isApplicableWithConversions(typeUniverse, c, argTypes)) acc :+ c else acc
+          if (isApplicableWithConversions(typeUniverse, c, argTypes)) acc :+ MatchedCandidate(c, c) else acc
         } else {
-          isApplicablePolymorphicWithConversions(typeUniverse, c, argTypes).fold(acc)(acc :+ _)
+          isApplicablePolymorphicWithConversions(typeUniverse, c, argTypes).fold(acc)(spec => acc :+ MatchedCandidate(c, spec))
         }
       }
       if (conversionMatches.isEmpty) {
         Left(ResolutionError.NotFound)
       } else {
-        val withCosts = conversionMatches.foldLeft(Vector.empty[(NativeFunctionDefinition, Int)]) { (acc, c) =>
-          acc :+ (c, calculateTotalCost(typeUniverse, c, argTypes))
+        val withCosts = conversionMatches.foldLeft(Vector.empty[(MatchedCandidate, Int)]) { (acc, m) =>
+          acc :+ (m, calculateTotalCost(typeUniverse, m.specialized, argTypes))
         }
         val minCost = withCosts.map(_._2).min
-        val bestByCost = withCosts.foldLeft(Vector.empty[NativeFunctionDefinition]) { (acc, pair) =>
+        val bestByCost = withCosts.foldLeft(Vector.empty[MatchedCandidate]) { (acc, pair) =>
           if (pair._2 == minCost) acc :+ pair._1 else acc
         }
-        resolveBestMatch(typeUniverse, bestByCost)
+        val bests = bestByCost.foldLeft(Vector.empty[MatchedCandidate]) { (acc, m1) =>
+          val isDominated = bestByCost.exists(m2 => m1.original != m2.original && isMoreSpecific(typeUniverse, m2.original, m1.original))
+          if (!isDominated) acc :+ m1 else acc
+        }
+        val distinctBests = bests.foldLeft(Vector.empty[MatchedCandidate]) { (acc, m) =>
+          if (acc.exists(_.specialized == m.specialized)) acc else acc :+ m
+        }
+        if (distinctBests.isEmpty) {
+          Left(ResolutionError.NotFound)
+        } else if (distinctBests.size == 1) {
+          Right(distinctBests.head.specialized)
+        } else {
+          Left(ResolutionError.Ambiguous)
+        }
       }
     }
   }
@@ -346,10 +396,10 @@ object OverloadTable {
               case (None, None) =>
                 val compatible = g1.params.size == g2.params.size &&
                   g1.params.zip(g2.params).forall { case (p1, p2) =>
-                    typeUniverse.hierarchy.isSubtype(p1.typ, p2.typ)
+                    compareParameterTypes(typeUniverse, p1.typ, p2.typ).compatible
                   }
                 val advantage = compatible && g1.params.zip(g2.params).exists { case (p1, p2) =>
-                  p1.typ != p2.typ
+                  compareParameterTypes(typeUniverse, p1.typ, p2.typ).advantage
                 }
                 Acc(compatible, acc.hasAdvantage || advantage)
 
@@ -357,9 +407,9 @@ object OverloadTable {
                 val compatible = g1.params.size >= g2.params.size && {
                   val (prefix, suffix) = g1.params.splitAt(g2.params.size)
                   prefix.zip(g2.params).forall { case (p1, p2) =>
-                    typeUniverse.hierarchy.isSubtype(p1.typ, p2.typ)
+                    compareParameterTypes(typeUniverse, p1.typ, p2.typ).compatible
                   } &&
-                    suffix.forall(p => typeUniverse.hierarchy.isSubtype(p.typ, v2Var.typ))
+                    suffix.forall(p => compareParameterTypes(typeUniverse, p.typ, v2Var.typ).compatible)
                 }
                 Acc(compatible, acc.hasAdvantage || compatible)
 
@@ -367,19 +417,20 @@ object OverloadTable {
                 Acc(compatible = false, hasAdvantage = false)
 
               case (Some(v1Var), Some(v2Var)) =>
-                val compatible = g1.params.size >= g2.params.size && {
-                  val (prefix, suffix) = g1.params.splitAt(g2.params.size)
+                val (prefix, suffix) = g1.params.splitAt(g2.params.size)
+                val compatible = g1.params.size >= g2.params.size &&
                   prefix.zip(g2.params).forall { case (p1, p2) =>
-                    typeUniverse.hierarchy.isSubtype(p1.typ, p2.typ)
+                    compareParameterTypes(typeUniverse, p1.typ, p2.typ).compatible
                   } &&
-                    suffix.forall(p => typeUniverse.hierarchy.isSubtype(p.typ, v2Var.typ)) &&
-                    typeUniverse.hierarchy.isSubtype(v1Var.typ, v2Var.typ)
-                }
+                  suffix.forall(p => compareParameterTypes(typeUniverse, p.typ, v2Var.typ).compatible) &&
+                  compareParameterTypes(typeUniverse, v1Var.typ, v2Var.typ).compatible
                 val advantage = compatible && (
                   g1.params.size > g2.params.size ||
-                    g1.params.zip(g2.params).exists { case (p1, p2) => p1.typ != p2.typ } ||
-                    g1.params.drop(g2.params.size).exists(p => p.typ != v2Var.typ) ||
-                    v1Var.typ != v2Var.typ
+                    prefix.zip(g2.params).exists { case (p1, p2) =>
+                      compareParameterTypes(typeUniverse, p1.typ, p2.typ).advantage
+                    } ||
+                    suffix.exists(p => compareParameterTypes(typeUniverse, p.typ, v2Var.typ).advantage) ||
+                    compareParameterTypes(typeUniverse, v1Var.typ, v2Var.typ).advantage
                   )
                 Acc(compatible, acc.hasAdvantage || advantage)
             }
@@ -394,8 +445,8 @@ object OverloadTable {
 final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
   def findCandidates(typeUniverse: TypeUniverse,
                      query: SignatureQuery): List[NativeFunctionDefinition] = {
-    variations.filter { variation =>
-      variation.paramGroups.size == query.groups.size &&
+    variations.foldLeft(List.empty[NativeFunctionDefinition]) { (acc, variation) =>
+      val matches = variation.paramGroups.size == query.groups.size &&
         variation.paramGroups.zip(query.groups).forall { case (formalGroup, queryGroup) =>
           formalGroup.variadic match {
             case Some(v) =>
@@ -424,6 +475,7 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
                 }
           }
         }
+      if (matches) acc :+ variation else acc
     }
   }
 
@@ -437,9 +489,13 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
       if (conversionCandidates.isEmpty) {
         Left(ResolutionError.NotFound)
       } else {
-        val withCosts = conversionCandidates.map(c => (c, calculateTotalCost(typeUniverse, query, c)))
+        val withCosts = conversionCandidates.foldLeft(Vector.empty[(NativeFunctionDefinition, Int)]) { (acc, c) =>
+          acc :+ (c, calculateTotalCost(typeUniverse, query, c))
+        }
         val minCost = withCosts.map(_._2).min
-        val bestByCost = withCosts.filter(_._2 == minCost).map(_._1)
+        val bestByCost = withCosts.foldLeft(Vector.empty[NativeFunctionDefinition]) { (acc, pair) =>
+          if (pair._2 == minCost) acc :+ pair._1 else acc
+        }
         OverloadTable.resolveBestMatch(typeUniverse, bestByCost)
       }
     }
@@ -456,8 +512,8 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
 
   def findCandidatesWithConversions(typeUniverse: TypeUniverse,
                                     query: SignatureQuery): List[NativeFunctionDefinition] = {
-    variations.filter { variation =>
-      variation.paramGroups.size == query.groups.size &&
+    variations.foldLeft(List.empty[NativeFunctionDefinition]) { (acc, variation) =>
+      val matches = variation.paramGroups.size == query.groups.size &&
         variation.paramGroups.zip(query.groups).forall { case (formalGroup, queryGroup) =>
           formalGroup.variadic match {
             case Some(v) =>
@@ -486,6 +542,7 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
                 }
           }
         }
+      if (matches) acc :+ variation else acc
     }
   }
 
