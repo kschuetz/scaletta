@@ -932,26 +932,87 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         rErr.hasErrors shouldBe true
         rErr.errors.exists(_.value.isInstanceOf[SemanticError.NoSuchMethod]) shouldBe true
       }
+
+      it("infers single generator comprehension with map") {
+        val res = typeCheckHof("for { x <- Some(41) } yield x + 41")
+        res.hasErrors shouldBe false
+        val expectedOptInt = TypeApplier.fromNode(hofFixture.optionT).applyAll(CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedOptInt
+        assertNoTypeVariables(res.attributed)
+      }
+
+      it("infers multi-generator Option comprehension with flatMap and map") {
+        val res = typeCheckHof("for { a <- Some(41); b <- Some(43) } yield a + b")
+        res.hasErrors shouldBe false
+        val expectedOptInt = TypeApplier.fromNode(hofFixture.optionT).applyAll(CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedOptInt
+        assertNoTypeVariables(res.attributed)
+      }
+
+      it("infers multi-stage Option pipeline with filter map and getOrElse") {
+        val res = typeCheckHof("Some(41).filter(x => x > 0).map(x => x.toString).getOrElse(\"fallback\")")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.StringT
+        assertNoTypeVariables(res.attributed)
+      }
+
+      it("infers multi-stage Vector pipeline with map filter and foldLeft") {
+        val res = typeCheckHof("Vector(\"41\", \"43\", \"47\").map(s => s.length).filter(len => len > 1).foldLeft(0)((acc, n) => acc + n)")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+        assertNoTypeVariables(res.attributed)
+      }
+
+      it("infers Map get and transformation pipeline") {
+        val res = typeCheckHof("sampleMap().get(\"key\").map(v => v + 1)")
+        res.hasErrors shouldBe false
+        val expectedOptInt = TypeApplier.fromNode(hofFixture.optionT).applyAll(CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedOptInt
+        assertNoTypeVariables(res.attributed)
+      }
+
+      it("infers multi-generator Vector comprehension with filter guards") {
+        val res = typeCheckHof(
+          """for {
+            |  x <- Vector(41, 43, 47)
+            |  if x > 41
+            |  y <- Vector(53, 59)
+            |  if y > x
+            |} yield (x, y)""".stripMargin
+        )
+        res.hasErrors shouldBe false
+        val tupleT = Type.tuple(CoreTypes.IntT, CoreTypes.IntT)
+        val expectedVecTuple = TypeApplier.fromNode(hofFixture.vectorT).applyAll(tupleT)
+        res.attributed.properType shouldBe expectedVecTuple
+        assertNoTypeVariables(res.attributed)
+      }
     }
   }
 
   private case class HofFixture(scaletta: ScalettaFacade,
                                 optionT: Type.Constructor[TypeId],
-                                vectorT: Type.Constructor[TypeId])
+                                vectorT: Type.Constructor[TypeId],
+                                mapT: Type.Constructor[TypeId])
 
   private lazy val hofFixture: HofFixture = {
     var optT: Type.Constructor[TypeId] = null
     var vecT: Type.Constructor[TypeId] = null
+    var mpT: Type.Constructor[TypeId] = null
     val module = ScalettaModule { setup =>
       val st = setup.standardTypes
       optT = st.OptionT
       vecT = st.VectorT
+      mpT = st.MapT
       val typeA = Type.variable(0)
       val typeB = Type.variable(1)
+      val typeK = Type.variable(0)
+      val typeV = Type.variable(1)
       val optionT = st.OptionT
       val optionTc = TypeApplier.fromNode(optionT)
       val vectorT = st.VectorT
       val vectorTc = TypeApplier.fromNode(vectorT)
+      val mapT = st.MapT
+      val mapTc = TypeApplier.fromNode(mapT)
 
       setup.methodRegistry.addMethod(
         MethodName(ReceiverType.Static(PackagePath.root), Name("Some")),
@@ -973,6 +1034,11 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         vectorTc.applyAll(typeA),
         FunctionImpl.objectResult(args => Vector(args.readObject(0), args.readObject(1)))
       )
+      vectorOverloads.addOverload(
+        Vector(FormalParameter(Name("a"), typeA), FormalParameter(Name("b"), typeA), FormalParameter(Name("c"), typeA)),
+        vectorTc.applyAll(typeA),
+        FunctionImpl.objectResult(args => Vector(args.readObject(0), args.readObject(1), args.readObject(2)))
+      )
 
       setup.methodRegistry.addMethod(
         MethodName(ReceiverType.instance(CoreTypes.StringT), Name("length")),
@@ -986,6 +1052,27 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         Vector.empty,
         CoreTypes.StringT,
         FunctionImpl.objectResult(args => args.readInt(0).toString)
+      )
+
+      setup.methodRegistry.addMethod(
+        MethodName(ReceiverType.instance(optionTc.applyAll(typeA)), Name("getOrElse")),
+        Vector(FormalParameter(Name("default"), typeA)),
+        typeA,
+        FunctionImpl.objectResult(args => args.readObject(0).asInstanceOf[Option[Any]].getOrElse(args.readObject(1)).asInstanceOf[AnyRef])
+      )
+
+      setup.methodRegistry.addMethod(
+        MethodName(ReceiverType.instance(mapTc.applyAll(typeK, typeV)), Name("get")),
+        Vector(FormalParameter(Name("key"), typeK)),
+        optionTc.applyAll(typeV),
+        FunctionImpl.objectResult(args => args.readObject(0).asInstanceOf[Map[Any, Any]].get(args.readObject(1)))
+      )
+
+      setup.methodRegistry.addMethod(
+        MethodName(ReceiverType.Static(PackagePath.root), Name("sampleMap")),
+        Vector.empty,
+        mapTc.applyAll(CoreTypes.StringT, CoreTypes.IntT),
+        FunctionImpl.objectResult(_ => Map("key" -> 41))
       )
 
       setup.methodRegistry.addMultiParamGroupMethod(
@@ -1004,7 +1091,7 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
       .build
       .asInstanceOf[ScalettaFacade]
 
-    HofFixture(facade, optT, vecT)
+    HofFixture(facade, optT, vecT, mpT)
   }
 
   private def typeCheckHof(source: String): TypeCheckingResult = {
@@ -1012,10 +1099,8 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
     val scanner = Scanner.create(reader, IdentifierPolicy.Default)
     val parsed = Parser.create().parse(scanner).value.getOrElse(fail(s"Failed to parse: $source"))
     val desugared = Desugarer.create().desugar(parsed.value)
-    val linker = Linker.create(hofFixture.scaletta.universe, ImportScope.default)
-    val linked = linker.link(desugared)
     val typeChecker = TypeChecker.create(hofFixture.scaletta.universe)
-    typeChecker.typeCheck(Pos(linked, parsed.begin, parsed.end))
+    typeChecker.typeCheckDesugared(Pos(desugared, parsed.begin, parsed.end))
   }
 
   private def assertNoTypeVariables(expr: Attributed[TypedPhase.Expression[Attributed]]): Unit = {

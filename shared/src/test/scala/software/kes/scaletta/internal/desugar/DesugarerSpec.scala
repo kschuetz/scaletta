@@ -681,6 +681,110 @@ final class DesugarerSpec extends AnyFunSpec with Matchers {
         desugarer.desugar(forYield) shouldBe expected
       }
 
+      it("should desugar multiple generators with guards: for (x <- vec; if x > 0; y <- vec; if y > x) yield (x, y)") {
+        val vec1 = pos[ParsedPhase.Expression[Pos]](ParsedPhase.Reference(pos(Identifier("vec"), 9, 12)), 9, 12)
+        val patX = pos[ParsedPhase.Pattern[Pos]](ParsedPhase.Pattern.Identifier(pos(Identifier("x"), 4, 5)), 4, 5)
+        val genX = pos[ParsedPhase.Enumerator[Pos]](ParsedPhase.Enumerator.Generator(isCase = false, patX, vec1), 4, 12)
+
+        val refX1 = pos[ParsedPhase.Expression[Pos]](ParsedPhase.Reference(pos(Identifier("x"), 17, 18)), 17, 18)
+        val lit0 = pos[ParsedPhase.Expression[Pos]](ParsedPhase.Literal.int(0), 21, 22)
+        val condX = pos[ParsedPhase.Expression[Pos]](ParsedPhase.Call.Infix(refX1, pos(Identifier(">"), 19, 20), Vector.empty, lit0), 17, 22)
+        val guardX = pos[ParsedPhase.Enumerator[Pos]](ParsedPhase.Enumerator.Guard(condX), 14, 22)
+
+        val vec2 = pos[ParsedPhase.Expression[Pos]](ParsedPhase.Reference(pos(Identifier("vec"), 29, 32)), 29, 32)
+        val patY = pos[ParsedPhase.Pattern[Pos]](ParsedPhase.Pattern.Identifier(pos(Identifier("y"), 24, 25)), 24, 25)
+        val genY = pos[ParsedPhase.Enumerator[Pos]](ParsedPhase.Enumerator.Generator(isCase = false, patY, vec2), 24, 32)
+
+        val refY2 = pos[ParsedPhase.Expression[Pos]](ParsedPhase.Reference(pos(Identifier("y"), 37, 38)), 37, 38)
+        val refX2 = pos[ParsedPhase.Expression[Pos]](ParsedPhase.Reference(pos(Identifier("x"), 41, 42)), 41, 42)
+        val condY = pos[ParsedPhase.Expression[Pos]](ParsedPhase.Call.Infix(refY2, pos(Identifier(">"), 39, 40), Vector.empty, refX2), 37, 42)
+        val guardY = pos[ParsedPhase.Enumerator[Pos]](ParsedPhase.Enumerator.Guard(condY), 34, 42)
+
+        val refXBody = pos[ParsedPhase.Expression[Pos]](ParsedPhase.Reference(pos(Identifier("x"), 50, 51)), 50, 51)
+        val refYBody = pos[ParsedPhase.Expression[Pos]](ParsedPhase.Reference(pos(Identifier("y"), 53, 54)), 53, 54)
+        val body = pos[ParsedPhase.Expression[Pos]](ParsedPhase.Tuple(Vector(refXBody, refYBody)), 49, 55)
+
+        val forYield = pos[ParsedPhase.Expression[Pos]](ParsedPhase.ForYield(Vector(genX, guardX, genY, guardY), body), 0, 55)
+
+        // Inner: vec.withFilter(y => y > x).map(y => (x, y))
+        val expTargetVec2 = pos[DesugaredPhase.Expression[Pos]](DesugaredPhase.Reference(pos(Identifier("vec"), 29, 32)), 29, 32)
+        val expWfMethodY = pos(Identifier("withFilter"), 34, 42)
+        val expWfSelectY = pos[DesugaredPhase.Expression[Pos]](DesugaredPhase.Select(expTargetVec2, expWfMethodY), 29, 42)
+        val expParamY1 = pos(DesugaredPhase.LambdaParameter(pos(Identifier("y"), 24, 25), None), 24, 25)
+        val expCondY = pos[DesugaredPhase.Expression[Pos]](
+          DesugaredPhase.Call.Infix(
+            pos[DesugaredPhase.Expression[Pos]](DesugaredPhase.Reference(pos(Identifier("y"), 37, 38)), 37, 38),
+            pos(Identifier(">"), 39, 40),
+            Vector.empty,
+            pos[DesugaredPhase.Expression[Pos]](DesugaredPhase.Reference(pos(Identifier("x"), 41, 42)), 41, 42)
+          ),
+          37,
+          42
+        )
+        val expWfLambdaY = pos[DesugaredPhase.Expression[Pos]](DesugaredPhase.Lambda(Vector(expParamY1), expCondY), 34, 42)
+        val expWfArgY = pos(DesugaredPhase.Argument(expWfLambdaY, None), 34, 42)
+        val expWfGroupY = pos(DesugaredPhase.ArgumentGroup(Vector(expWfArgY), None), 34, 42)
+        val expFilteredVec2 = pos[DesugaredPhase.Expression[Pos]](
+          DesugaredPhase.Call.Standard(expWfSelectY, Vector.empty, Vector(expWfGroupY)),
+          29,
+          42
+        )
+
+        val expMapMethodY = pos(Identifier("map"), 24, 32)
+        val expMapSelectY = pos[DesugaredPhase.Expression[Pos]](DesugaredPhase.Select(expFilteredVec2, expMapMethodY), 29, 32)
+        val expParamY2 = pos(DesugaredPhase.LambdaParameter(pos(Identifier("y"), 24, 25), None), 24, 25)
+        val expRefXBody = pos[DesugaredPhase.Expression[Pos]](DesugaredPhase.Reference(pos(Identifier("x"), 50, 51)), 50, 51)
+        val expRefYBody = pos[DesugaredPhase.Expression[Pos]](DesugaredPhase.Reference(pos(Identifier("y"), 53, 54)), 53, 54)
+        val expBodyTuple = pos[DesugaredPhase.Expression[Pos]](DesugaredPhase.Tuple(Vector(expRefXBody, expRefYBody)), 49, 55)
+        val expMapLambdaY = pos[DesugaredPhase.Expression[Pos]](DesugaredPhase.Lambda(Vector(expParamY2), expBodyTuple), 24, 55)
+        val expMapArgY = pos(DesugaredPhase.Argument(expMapLambdaY, None), 24, 55)
+        val expMapGroupY = pos(DesugaredPhase.ArgumentGroup(Vector(expMapArgY), None), 24, 55)
+        val innerCall = pos[DesugaredPhase.Expression[Pos]](
+          DesugaredPhase.Call.Standard(expMapSelectY, Vector.empty, Vector(expMapGroupY)),
+          24,
+          55
+        )
+
+        // Outer: vec.withFilter(x => x > 0).flatMap(x => innerCall)
+        val expTargetVec1 = pos[DesugaredPhase.Expression[Pos]](DesugaredPhase.Reference(pos(Identifier("vec"), 9, 12)), 9, 12)
+        val expWfMethodX = pos(Identifier("withFilter"), 14, 22)
+        val expWfSelectX = pos[DesugaredPhase.Expression[Pos]](DesugaredPhase.Select(expTargetVec1, expWfMethodX), 9, 22)
+        val expParamX1 = pos(DesugaredPhase.LambdaParameter(pos(Identifier("x"), 4, 5), None), 4, 5)
+        val expCondX = pos[DesugaredPhase.Expression[Pos]](
+          DesugaredPhase.Call.Infix(
+            pos[DesugaredPhase.Expression[Pos]](DesugaredPhase.Reference(pos(Identifier("x"), 17, 18)), 17, 18),
+            pos(Identifier(">"), 19, 20),
+            Vector.empty,
+            pos[DesugaredPhase.Expression[Pos]](DesugaredPhase.Literal.int(0), 21, 22)
+          ),
+          17,
+          22
+        )
+        val expWfLambdaX = pos[DesugaredPhase.Expression[Pos]](DesugaredPhase.Lambda(Vector(expParamX1), expCondX), 14, 22)
+        val expWfArgX = pos(DesugaredPhase.Argument(expWfLambdaX, None), 14, 22)
+        val expWfGroupX = pos(DesugaredPhase.ArgumentGroup(Vector(expWfArgX), None), 14, 22)
+        val expFilteredVec1 = pos[DesugaredPhase.Expression[Pos]](
+          DesugaredPhase.Call.Standard(expWfSelectX, Vector.empty, Vector(expWfGroupX)),
+          9,
+          22
+        )
+
+        val expFlatMapMethodX = pos(Identifier("flatMap"), 4, 12)
+        val expFlatMapSelectX = pos[DesugaredPhase.Expression[Pos]](DesugaredPhase.Select(expFilteredVec1, expFlatMapMethodX), 9, 12)
+        val expParamX2 = pos(DesugaredPhase.LambdaParameter(pos(Identifier("x"), 4, 5), None), 4, 5)
+        val expFlatMapLambdaX = pos[DesugaredPhase.Expression[Pos]](DesugaredPhase.Lambda(Vector(expParamX2), innerCall), 4, 55)
+        val expFlatMapArgX = pos(DesugaredPhase.Argument(expFlatMapLambdaX, None), 4, 55)
+        val expFlatMapGroupX = pos(DesugaredPhase.ArgumentGroup(Vector(expFlatMapArgX), None), 4, 55)
+
+        val expected = pos[DesugaredPhase.Expression[Pos]](
+          DesugaredPhase.Call.Standard(expFlatMapSelectX, Vector.empty, Vector(expFlatMapGroupX)),
+          0,
+          55
+        )
+
+        desugarer.desugar(forYield) shouldBe expected
+      }
+
       it("should assert non-empty valid Pos across synthetic nodes") {
         val xs = pos[ParsedPhase.Expression[Pos]](ParsedPhase.Reference(pos(Identifier("xs"), 9, 11)), 9, 11)
         val pat = pos[ParsedPhase.Pattern[Pos]](ParsedPhase.Pattern.Identifier(pos(Identifier("x"), 4, 5)), 4, 5)

@@ -571,6 +571,61 @@ class ParserComplexExampleSpec extends AnyFunSuite with Matchers {
       )
   }
 
+  // Multi-Stage Collection Pipeline with Filter, Map, and Curried FoldLeft
+  test(example) {
+    """Vector(41, 43, 47).filter((n: Int) => n > 41).map((n: Int) => n * 2).foldLeft(0)((acc: Int, n: Int) => acc + n)""" shouldParseTo
+      call(
+        select(
+          callSimple(
+            select(
+              callSimple(
+                select(
+                  callSimple(ref("Vector"), lit(41), lit(43), lit(47)),
+                  "filter"
+                ),
+                lambda(infix(ref("n"), ">", lit(41)), lambdaParam("n", tName("Int")))
+              ),
+              "map"
+            ),
+            lambda(infix(ref("n"), "*", lit(2)), lambdaParam("n", tName("Int")))
+          ),
+          "foldLeft"
+        )
+      ).group(lit(0))
+        .group(lambda(infix(ref("acc"), "+", ref("n")), lambdaParam("acc", tName("Int")), lambdaParam("n", tName("Int"))))
+        .build()
+  }
+
+  // Multi-Generator For-Comprehension with Guards and Tuple Result
+  test(example) {
+    """for {
+      |  x <- vec
+      |  if x > 0
+      |  y <- vec
+      |  if y > x
+      |} yield (x, y)""".stripMargin shouldParseTo
+      forYield(
+        generator(pId("x"), ref("vec")),
+        guard(infix(ref("x"), ">", lit(0))),
+        generator(pId("y"), ref("vec")),
+        guard(infix(ref("y"), ">", ref("x")))
+      )(tuple(ref("x"), ref("y")))
+  }
+
+  // For-Comprehension with Destructuring Generator and Intermediate Value Binding
+  test(example) {
+    """for {
+      |  (a, b) <- pairs
+      |  sum = a + b
+      |  c <- list
+      |} yield sum * c""".stripMargin shouldParseTo
+      forYield(
+        generator(pTuple(pId("a"), pId("b")), ref("pairs")),
+        valueBinding(pId("sum"), infix(ref("a"), "+", ref("b"))),
+        generator(pId("c"), ref("list"))
+      )(infix(ref("sum"), "*", ref("c")))
+  }
+
   private def example(implicit pos: Position): String =
     s"Example on line ${pos.lineNumber}"
 

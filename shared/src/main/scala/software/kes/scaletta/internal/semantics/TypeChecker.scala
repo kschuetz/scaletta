@@ -536,7 +536,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
         val initialSubs = candidates.foldLeft(Map.empty[Type.Variable, ProperType[TypeId]]) { (subsAcc, c) =>
           c.paramGroups.headOption.flatMap(_.params.headOption) match {
             case Some(thisParam) =>
-              TypeUnification.unify(thisParam.typ, leftType, subsAcc).getOrElse(subsAcc)
+              TypeUnification.unify(thisParam.typ, leftType, subsAcc, Some(typeUniverse.hierarchy)).getOrElse(subsAcc)
             case None =>
               subsAcc
           }
@@ -580,7 +580,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
         val initialSubs = candidates.foldLeft(Map.empty[Type.Variable, ProperType[TypeId]]) { (subsAcc, c) =>
           c.paramGroups.headOption.flatMap(_.params.headOption) match {
             case Some(p0) =>
-              TypeUnification.unify(p0.typ, leftType, subsAcc).getOrElse(subsAcc)
+              TypeUnification.unify(p0.typ, leftType, subsAcc, Some(typeUniverse.hierarchy)).getOrElse(subsAcc)
             case None =>
               subsAcc
           }
@@ -1610,7 +1610,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
         candidates.foldLeft(Map.empty[Type.Variable, ProperType[TypeId]]) { (subsAcc, c) =>
           c.paramGroups.headOption.flatMap(_.params.headOption) match {
             case Some(thisParam) =>
-              TypeUnification.unify(thisParam.typ, recv, subsAcc).getOrElse(subsAcc)
+              TypeUnification.unify(thisParam.typ, recv, subsAcc, Some(typeUniverse.hierarchy)).getOrElse(subsAcc)
             case None =>
               subsAcc
           }
@@ -1664,7 +1664,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
             findFormalParamType(groupIdx, argIdx) match {
               case Some(formalType) =>
                 val specializedFormal = TypeUnification.instantiate(formalType, currentSubs)
-                TypeUnification.unify(specializedFormal, attrVal.properType, currentSubs).getOrElse(currentSubs)
+                TypeUnification.unify(specializedFormal, attrVal.properType, currentSubs, Some(typeUniverse.hierarchy)).getOrElse(currentSubs)
               case None =>
                 currentSubs
             }
@@ -1686,7 +1686,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
         val nextSubs = findFormalParamType(groupIdx, argIdx) match {
           case Some(formalType) =>
             val specializedFormal = TypeUnification.instantiate(formalType, gAcc.subs)
-            TypeUnification.unify(specializedFormal, attrVal.properType, gAcc.subs).getOrElse(gAcc.subs)
+            TypeUnification.unify(specializedFormal, attrVal.properType, gAcc.subs, Some(typeUniverse.hierarchy)).getOrElse(gAcc.subs)
           case None =>
             gAcc.subs
         }

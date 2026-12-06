@@ -12,17 +12,22 @@ object TypeUnification {
    * @param expected             Pattern type potentially containing [[Type.Variable]] references.
    * @param actual               Concrete or ground proper type to match against.
    * @param initialSubstitutions Existing variable bindings accumulated from earlier parameters or receiver matching.
+   * @param hierarchy            Optional type hierarchy for subtyping relationship checks.
    * @return Some(updatedSubstitutions) if structural alignment and variable consistency succeed; None otherwise.
    */
   def unify(expected: Type[TypeId],
             actual: ProperType[TypeId],
-            initialSubstitutions: Map[Type.Variable, ProperType[TypeId]] = Map.empty): Option[Map[Type.Variable, ProperType[TypeId]]] = {
+            initialSubstitutions: Map[Type.Variable, ProperType[TypeId]] = Map.empty,
+            hierarchy: Option[TypeHierarchy[TypeId]] = None): Option[Map[Type.Variable, ProperType[TypeId]]] = {
     expected match {
       case v: Type.Variable =>
         initialSubstitutions.get(v) match {
           case Some(existing) =>
             if (existing == actual) Some(initialSubstitutions)
-            else None
+            else hierarchy match {
+              case Some(h) if h.isSubtype(actual, existing) => Some(initialSubstitutions)
+              case _ => None
+            }
           case None =>
             Some(initialSubstitutions + (v -> actual))
         }
@@ -33,22 +38,46 @@ object TypeUnification {
             args1.toVector.zip(args2.toVector).foldLeft(Option(initialSubstitutions)) {
               case (Some(subs), (a1, a2)) =>
                 a2.value match {
-                  case p2: ProperType[TypeId] => unify(a1.value, p2, subs)
+                  case p2: ProperType[TypeId] => unify(a1.value, p2, subs, hierarchy)
                   case _ => None
                 }
               case (None, _) => None
             }
-          case _ => None
+          case _ =>
+            hierarchy match {
+              case Some(h) =>
+                val matchingAncestors = h.allAncestors(actual).foldLeft(Vector.empty[Type.Applied[TypeId]]) { (acc, anc) =>
+                  anc match {
+                    case app: Type.Applied[TypeId] if app.constructor == c1 && app.arguments.length == args1.length =>
+                      acc :+ app
+                    case _ =>
+                      acc
+                  }
+                }
+                matchingAncestors.headOption match {
+                  case Some(ancestor) =>
+                    args1.toVector.zip(ancestor.arguments.toVector).foldLeft(Option(initialSubstitutions)) {
+                      case (Some(subs), (a1, a2)) =>
+                        a2.value match {
+                          case p2: ProperType[TypeId] => unify(a1.value, p2, subs, hierarchy)
+                          case _ => None
+                        }
+                      case (None, _) => None
+                    }
+                  case None => None
+                }
+              case None => None
+            }
         }
 
       case Type.Function(params1, res1) =>
         actual match {
           case Type.Function(params2, res2) if params1.length == params2.length =>
             val paramsResult = params1.zip(params2).foldLeft(Option(initialSubstitutions)) {
-              case (Some(subs), (p1, p2)) => unify(p1, p2, subs)
+              case (Some(subs), (p1, p2)) => unify(p1, p2, subs, hierarchy)
               case (None, _) => None
             }
-            paramsResult.fold[Option[Map[Type.Variable, ProperType[TypeId]]]](None)(subs => unify(res1, res2, subs))
+            paramsResult.fold[Option[Map[Type.Variable, ProperType[TypeId]]]](None)(subs => unify(res1, res2, subs, hierarchy))
           case _ => None
         }
 
@@ -56,7 +85,7 @@ object TypeUnification {
         actual match {
           case Type.Tuple(elems2) if elems1.length == elems2.length =>
             elems1.toVector.zip(elems2.toVector).foldLeft(Option(initialSubstitutions)) {
-              case (Some(subs), (e1, e2)) => unify(e1, e2, subs)
+              case (Some(subs), (e1, e2)) => unify(e1, e2, subs, hierarchy)
               case (None, _) => None
             }
           case _ => None
@@ -64,25 +93,29 @@ object TypeUnification {
 
       case Type.Union(types1) =>
         actual match {
-          case Type.Union(types2) => unifySetComponents(types1, types2, initialSubstitutions)
+          case Type.Union(types2) => unifySetComponents(types1, types2, initialSubstitutions, hierarchy)
           case _ => None
         }
 
       case Type.Intersection(types1) =>
         actual match {
-          case Type.Intersection(types2) => unifySetComponents(types1, types2, initialSubstitutions)
+          case Type.Intersection(types2) => unifySetComponents(types1, types2, initialSubstitutions, hierarchy)
           case _ => None
         }
 
       case ground =>
         if (ground == actual) Some(initialSubstitutions)
-        else None
+        else hierarchy match {
+          case Some(h) if h.isSubtype(actual, ground) => Some(initialSubstitutions)
+          case _ => None
+        }
     }
   }
 
   private def unifySetComponents(types1: SetTwoPlus[ProperType[TypeId]],
                                  types2: SetTwoPlus[ProperType[TypeId]],
-                                 initialSubstitutions: Map[Type.Variable, ProperType[TypeId]]): Option[Map[Type.Variable, ProperType[TypeId]]] = {
+                                 initialSubstitutions: Map[Type.Variable, ProperType[TypeId]],
+                                 hierarchy: Option[TypeHierarchy[TypeId]]): Option[Map[Type.Variable, ProperType[TypeId]]] = {
     if (types1.size != types2.size) None
     else {
       val v1 = types1.toVector
@@ -97,7 +130,7 @@ object TypeUnification {
           available.indices.foldLeft(Option.empty[Map[Type.Variable, ProperType[TypeId]]]) { (found, i) =>
             found.fold {
               val c = available(i)
-              unify(p, c, currentSubs).fold[Option[Map[Type.Variable, ProperType[TypeId]]]](None) { newSubs =>
+              unify(p, c, currentSubs, hierarchy).fold[Option[Map[Type.Variable, ProperType[TypeId]]]](None) { newSubs =>
                 val remaining = available.patch(i, Nil, 1)
                 search(pIndex + 1, remaining, newSubs)
               }

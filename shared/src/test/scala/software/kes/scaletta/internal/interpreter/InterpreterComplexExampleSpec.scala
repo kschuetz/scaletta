@@ -951,4 +951,48 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     val result = interpreter.run(emptyContextReader, initializer)
     result.intValue() shouldBe expected
   }
+
+  test("multi-stage pipeline reduction and arithmetic evaluation") {
+    val frame = FrameSignature.fromSeq(Seq(CoreTypes.IntT, CoreTypes.IntT, CoreTypes.IntT))
+    val signature = VarSpaceSignature.of(frame)
+    val builder = ProgramBuilder.create(UserFunctionSignature(signature, BasicTypes.Int, 0))
+    val assembler = builder.mainAssembler()
+
+    val xVar = 0
+    val yVar = 1
+    val zVar = 2
+
+    // Evaluate (x * y + z) / (x - y + 1)
+    assembler.pushIntFromVar(xVar)
+    assembler.pushIntFromVar(yVar)
+    assembler.callNative(arithmetic.int.multiply.int)
+    assembler.pushIntFromVar(zVar)
+    assembler.callNative(arithmetic.int.add.int)
+
+    assembler.pushIntFromVar(xVar)
+    assembler.pushIntFromVar(yVar)
+    assembler.callNative(arithmetic.int.subtract.int)
+    assembler.pushImmediateInt(1)
+    assembler.callNative(arithmetic.int.add.int)
+
+    assembler.callNative(arithmetic.int.divide.int)
+    assembler.emitReturn()
+
+    val program = builder.build()
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
+
+    val x = 43
+    val y = 41
+    val z = 47
+    val expected = (x * y + z) / (x - y + 1)
+
+    val initializer = Initializer { vs =>
+      vs.unsafeWriteInt(xVar, x)
+      vs.unsafeWriteInt(yVar, y)
+      vs.unsafeWriteInt(zVar, z)
+    }
+
+    val result = interpreter.run(emptyContextReader, initializer)
+    result.intValue() shouldBe expected
+  }
 }

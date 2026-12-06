@@ -164,6 +164,27 @@ final class TypeUnificationSpec extends AnyFunSpec with Matchers {
 
         TypeUnification.unify(Type.unit[TypeId], Type.top[TypeId]) shouldBe None
       }
+
+      it("should unify applied types across subtyping hierarchy") {
+        val idVec = TypeId(71)
+        val idIter = TypeId(73)
+        val vecParam = TypeParameter.invariant[TypeId]
+        val iterParam = TypeParameter.invariant[TypeId]
+        val vecCtor = Type.constructor(idVec, NonEmptyVector(vecParam))
+        val iterCtor = Type.constructor(idIter, NonEmptyVector(iterParam))
+        val iterApplied = Type.applied(iterCtor, TypeArgument(iterParam, Type.variable(0)))
+
+        val hierarchy = AdjacencyTypeHierarchy.fromMap[TypeId](
+          Map(vecCtor -> Set(iterApplied)),
+          Set.empty
+        )
+
+        val v0 = Type.Variable(0, 0)
+        val expected = Type.applied(iterCtor, TypeArgument(iterParam, v0))
+        val actual = Type.applied(vecCtor, TypeArgument(vecParam, typeInt))
+
+        TypeUnification.unify(expected, actual, hierarchy = Some(hierarchy)) shouldBe Some(Map(v0 -> typeInt))
+      }
     }
 
     describe("instantiate") {

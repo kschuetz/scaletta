@@ -179,7 +179,7 @@ object OverloadTable {
             case (Some(currentSubs), (param, arg)) =>
               val currentParamType = TypeUnification.instantiate(param.typ, currentSubs)
               if (!currentParamType.isGround) {
-                TypeUnification.unify(currentParamType, arg, currentSubs) match {
+                TypeUnification.unify(currentParamType, arg, currentSubs, Some(typeUniverse.hierarchy)) match {
                   case Some(newSubs) =>
                     val postType = TypeUnification.instantiate(currentParamType, newSubs)
                     if (checkArgCompatibility(typeUniverse, arg, postType, allowConversions)) {
@@ -207,7 +207,7 @@ object OverloadTable {
                     case (Some(currentSubs), arg) =>
                       val currentVarType = TypeUnification.instantiate(v.typ, currentSubs)
                       if (!currentVarType.isGround) {
-                        TypeUnification.unify(currentVarType, arg, currentSubs) match {
+                        TypeUnification.unify(currentVarType, arg, currentSubs, Some(typeUniverse.hierarchy)) match {
                           case Some(newSubs) =>
                             val postType = TypeUnification.instantiate(currentVarType, newSubs)
                             if (checkArgCompatibility(typeUniverse, arg, postType, allowConversions)) {
@@ -607,7 +607,7 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
               c == other || typeUniverse.hierarchy.isSubtype(c, other)
           }
         case proper: ProperType[TypeId] =>
-          TypeUnification.unify(formalType, proper).isDefined ||
+          TypeUnification.unify(formalType, proper, hierarchy = Some(typeUniverse.hierarchy)).isDefined ||
             typeUniverse.hierarchy.isSubtype(proper, formalType)
         case other =>
           typeUniverse.hierarchy.isSubtype(other, formalType)

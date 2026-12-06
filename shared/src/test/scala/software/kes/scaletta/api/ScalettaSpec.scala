@@ -176,6 +176,81 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
       result.isFailure shouldBe true
       result.errors shouldNot be(empty)
     }
+
+    describe("collection workflows and for-yield comprehensions") {
+      val scaletta = Scaletta.builder.addModule(collectionsModule).build
+
+      it("should successfully compile single generator Option comprehension") {
+        val result = scaletta.compile("for { x <- Some(41) } yield x + 41")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile multi-generator Option comprehension") {
+        val result = scaletta.compile("for { a <- Some(41); b <- Some(43) } yield a + b")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile multi-generator Vector comprehension with filter guards") {
+        val result = scaletta.compile(
+          """for {
+            |  x <- Vector(41, 43, 47)
+            |  if x > 41
+            |  y <- Vector(53, 59)
+            |  if y > x
+            |} yield (x, y)""".stripMargin
+        )
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile multi-stage Vector pipeline") {
+        val result = scaletta.compile("Vector(41, 43, 47).filter(n => n > 41).map(n => n * 2)")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should report compile errors when for-comprehension yield expression has type mismatch") {
+        val result = scaletta.compile("for { x <- Some(41) } yield x + \"invalid\"")
+        result.isFailure shouldBe true
+        result.errors shouldNot be(empty)
+      }
+    }
   }
+
+  private lazy val collectionsModule: ScalettaModule[Unit] = ScalettaModule { setup =>
+    val st = setup.standardTypes
+    val typeA = Type.variable(0)
+    val optionTc = TypeApplier.fromNode(st.OptionT)
+    val vectorTc = TypeApplier.fromNode(st.VectorT)
+
+    setup.methodRegistry.addMethod(
+      MethodName(ReceiverType.Static(PackagePath.root), Name("Some")),
+      Vector(FormalParameter(Name("value"), typeA)),
+      optionTc.applyAll(typeA),
+      FunctionImpl.objectResult(args => Option(args.readObject(0)))
+    )
+
+    val vectorOverloads = setup.methodRegistry.overloadRegistryFor(
+      MethodName(ReceiverType.Static(PackagePath.root), Name("Vector"))
+    )
+    vectorOverloads.addOverload(
+      Vector(FormalParameter(Name("a"), typeA)),
+      vectorTc.applyAll(typeA),
+      FunctionImpl.objectResult(args => Vector(args.readObject(0)))
+    )
+    vectorOverloads.addOverload(
+      Vector(FormalParameter(Name("a"), typeA), FormalParameter(Name("b"), typeA)),
+      vectorTc.applyAll(typeA),
+      FunctionImpl.objectResult(args => Vector(args.readObject(0), args.readObject(1)))
+    )
+    vectorOverloads.addOverload(
+      Vector(FormalParameter(Name("a"), typeA), FormalParameter(Name("b"), typeA), FormalParameter(Name("c"), typeA)),
+      vectorTc.applyAll(typeA),
+      FunctionImpl.objectResult(args => Vector(args.readObject(0), args.readObject(1), args.readObject(2)))
+    )
+  }
+
 
 }
