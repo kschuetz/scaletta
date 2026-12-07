@@ -228,11 +228,28 @@ object AstBuilders {
   def namedArg(name: String, expression: Expression[Id]): Argument[Id] =
     Argument[Id](expression, Some(Identifier(name)))
 
+  def splatArg(expression: Expression[Id]): Argument[Id] = Argument[Id](expression)
+
+  def namedSplatArg(name: String, expression: Expression[Id]): Argument[Id] =
+    Argument[Id](expression, Some(Identifier(name)))
+
+  def callWithSplat(target: Expression[Id], args: Vector[Argument[Id]], splat: Argument[Id]): Expression[Id] =
+    call(target).group(ArgumentGroup[Id](args, Some(splat))).build()
+
+  def callWithSplat(target: Expression[Id], splat: Argument[Id]): Expression[Id] =
+    callWithSplat(target, Vector.empty, splat)
+
   implicit def identifier(name: String): Identifier = Identifier(name)
 
   final class DefDeclBuilder(private val result: Def[Id]) {
     def group(params: FormalParameter[Id]*): DefDeclBuilder =
       modify(_.copy(params = result.params :+ paramGroup(params: _*)))
+
+    def groupVariadic(params: Vector[FormalParameter[Id]], variadic: FormalParameter[Id]): DefDeclBuilder =
+      modify(_.copy(params = result.params :+ FormalParameterGroup[Id](params, Some(variadic))))
+
+    def groupVariadic(variadic: FormalParameter[Id]): DefDeclBuilder =
+      groupVariadic(Vector.empty, variadic)
 
     def returnType(typ: TypeIdentifier[Id]): DefDeclBuilder =
       modify(_.copy[Id](returnType = Some(typ)))
@@ -261,6 +278,14 @@ object AstBuilders {
 
     def group(group: ArgumentGroup[Id]): CallBuilder =
       new CallBuilder(target, typeArgs, argGroups :+ group)
+
+    def groupWithSplat(args: Vector[Argument[Id]], splat: Argument[Id]): CallBuilder = {
+      val newGroup = ArgumentGroup[Id](args, Some(splat))
+      new CallBuilder(target, typeArgs, argGroups :+ newGroup)
+    }
+
+    def groupWithSplat(splat: Argument[Id]): CallBuilder =
+      groupWithSplat(Vector.empty, splat)
 
     def withArgs(args: Argument[Id]*): CallBuilder =
       group(args: _*)

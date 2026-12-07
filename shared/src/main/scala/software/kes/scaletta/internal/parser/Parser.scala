@@ -106,7 +106,20 @@ final class Parser private() {
     }
 
     private def shouldContinueWithReservedWord(minBindingPower: BindingPower, rw: Token.ReservedWord): Boolean = {
-      Operators.bindingPower(rw) > minBindingPower
+      if (rw == Token.Colon && isSplatAscription) {
+        false
+      } else {
+        Operators.bindingPower(rw) > minBindingPower
+      }
+    }
+
+    private def isSplatAscription: Boolean = {
+      scanner.peek(1).value == Token.Colon &&
+        scanner.peek(2).value == Token.Underscore &&
+        (scanner.peek(3).value match {
+          case id: Token.Identifier if id.name == "*" => true
+          case _ => false
+        })
     }
 
     private def nud(token: Pos[Token]): ExprResult[Pos] = {
@@ -1414,6 +1427,7 @@ final class Parser private() {
 
     private def parseArgumentGroup(lParenToken: Pos[Token]): (Option[ArgumentGroup[Pos]], CharIndex) = {
       val args = Vector.newBuilder[Pos[Argument[Pos]]]
+      var splat: Option[Pos[Argument[Pos]]] = None
       var hasNamedArgument = false
 
       def continueParsing(): Boolean = {
@@ -1431,13 +1445,25 @@ final class Parser private() {
           scanner.get() // consume comma
         } else {
           val argExprResult = parseExpression(BindingPower.Minimum)
-          val argPos = parseSingleArgument(argExprResult)
-          if (argPos.value.name.isDefined) {
-            hasNamedArgument = true
-          } else if (hasNamedArgument) {
-            reportError(argPos.as(ParseError.PositionalAfterNamedArgument))
+          val (argPos, isSplat) = parseSingleArgument(argExprResult)
+          if (isSplat) {
+            if (splat.isDefined) {
+              reportError(argPos.as(ParseError.SequenceArgumentMustBeLast))
+              args += argPos
+            } else {
+              splat = Some(argPos)
+            }
+          } else {
+            if (splat.isDefined) {
+              reportError(argPos.as(ParseError.SequenceArgumentMustBeLast))
+            }
+            if (argPos.value.name.isDefined) {
+              hasNamedArgument = true
+            } else if (hasNamedArgument) {
+              reportError(argPos.as(ParseError.PositionalAfterNamedArgument))
+            }
+            args += argPos
           }
-          args += argPos
 
           val next = scanner.peek(1)
           next.value match {
@@ -1448,7 +1474,7 @@ final class Parser private() {
               if (synchronizeToNextArgument()) {
                 // Return early if we hit a structural boundary
                 val rParenToken = expect(Token.RParen, "argument group", Some(lParenToken.begin))
-                return (Some(ArgumentGroup[Pos](args.result())), rParenToken.end)
+                return (Some(ArgumentGroup[Pos](args.result(), splat)), rParenToken.end)
               }
             case _ =>
           }
@@ -1456,10 +1482,10 @@ final class Parser private() {
       }
 
       val rParenToken = expect(Token.RParen, "argument group", Some(lParenToken.begin))
-      (Some(ArgumentGroup[Pos](args.result())), rParenToken.end)
+      (Some(ArgumentGroup[Pos](args.result(), splat)), rParenToken.end)
     }
 
-    private def parseSingleArgument(argExprResult: ExprResult[Pos]): Pos[Argument[Pos]] = {
+    private def parseSingleArgument(argExprResult: ExprResult[Pos]): (Pos[Argument[Pos]], Boolean) = {
       argExprResult.value match {
         case Some(expr) =>
           val nextToken = scanner.peek(1)
@@ -1471,15 +1497,29 @@ final class Parser private() {
                 val error = if (diagnostics.hasErrors) diagnostics.errors.last.value else ParseError.MissingExpression("named argument value")
                 syntheticExpression(error, nextToken.begin, nextToken.end)
               }
-              Pos(Argument(valueExpr, Some(idPos)), expr.begin, valueExpr.end)
+              if (isSplatAscription) {
+                scanner.get() // consume ':'
+                scanner.get() // consume '_'
+                val starToken = scanner.get() // consume '*'
+                (Pos(Argument(valueExpr, Some(idPos)), expr.begin, starToken.end), true)
+              } else {
+                (Pos(Argument(valueExpr, Some(idPos)), expr.begin, valueExpr.end), false)
+              }
             case _ =>
-              expr.as(Argument(expr))
+              if (isSplatAscription) {
+                scanner.get() // consume ':'
+                scanner.get() // consume '_'
+                val starToken = scanner.get() // consume '*'
+                (Pos(Argument(expr), expr.begin, starToken.end), true)
+              } else {
+                (expr.as(Argument(expr)), false)
+              }
           }
         case None =>
           val nextToken = scanner.peek(1)
           val error = if (diagnostics.hasErrors) diagnostics.errors.last.value else ParseError.MissingExpression("argument")
           val errorExpr = syntheticExpression(error, nextToken.begin, nextToken.end)
-          nextToken.as(Argument(errorExpr))
+          (nextToken.as(Argument(errorExpr)), false)
       }
     }
 

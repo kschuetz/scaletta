@@ -102,6 +102,34 @@ class ParserSpec extends AnyFunSpec with Matchers with TableDrivenPropertyChecks
           "f(1, y = 2)" shouldParseTo callSimple(ref("f"), arg(lit(1)), namedArg("y", lit(2)))
         }
 
+        it("should parse a function call with a sequence argument (f(xs: _*))") {
+          "f(xs: _*)" shouldParseTo callWithSplat(ref("f"), splatArg(ref("xs")))
+        }
+
+        it("should parse a function call with positional arguments and a sequence argument (f(1, 2, xs: _*))") {
+          "f(1, 2, xs: _*)" shouldParseTo callWithSplat(ref("f"), Vector(arg(lit(1)), arg(lit(2))), splatArg(ref("xs")))
+        }
+
+        it("should parse a sequence argument with a complex expression (f(1, (xs ++ ys): _*))") {
+          "f(1, (xs ++ ys): _*)" shouldParseTo callWithSplat(ref("f"), Vector(arg(lit(1))), splatArg(infix(ref("xs"), "++", ref("ys"))))
+        }
+
+        it("should parse a sequence argument with member selection (f(obj.items: _*))") {
+          "f(obj.items: _*)" shouldParseTo callWithSplat(ref("f"), splatArg(select(ref("obj"), "items")))
+        }
+
+        it("should fail when an argument follows a sequence argument") {
+          "f(xs: _*, 1)" shouldFailWith (ParseError.SequenceArgumentMustBeLast at 10) producing {
+            callWithSplat(ref("f"), Vector(arg(lit(1))), splatArg(ref("xs")))
+          }
+        }
+
+        it("should fail when multiple sequence arguments are provided") {
+          "f(xs: _*, ys: _*)" shouldFailWith (ParseError.SequenceArgumentMustBeLast at 10) producing {
+            callWithSplat(ref("f"), Vector(splatArg(ref("ys"))), splatArg(ref("xs")))
+          }
+        }
+
         it("should fail when a positional argument follows a named argument") {
           "f(x = 1, 2)" shouldFailWith (ParseError.PositionalAfterNamedArgument at 9) producing {
             callSimple(ref("f"), namedArg("x", lit(1)), arg(lit(2)))
