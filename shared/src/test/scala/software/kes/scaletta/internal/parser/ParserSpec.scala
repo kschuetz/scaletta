@@ -121,6 +121,65 @@ class ParserSpec extends AnyFunSpec with Matchers with TableDrivenPropertyChecks
         }
       }
 
+      describe("Explicit Type Arguments") {
+        it("should parse single type argument (Vector.empty[Int])") {
+          "Vector.empty[Int]" shouldParseTo call(select(ref("Vector"), "empty")).typeArg("Int").build()
+        }
+
+        it("should parse single type argument with call (Vector.empty[Int]())") {
+          "Vector.empty[Int]()" shouldParseTo call(select(ref("Vector"), "empty")).typeArg("Int").group().build()
+        }
+
+        it("should parse multiple type arguments (map[String, Int](\"a\", 1))") {
+          "map[String, Int](\"a\", 1)" shouldParseTo call(ref("map")).typeArg("String", "Int").group(lit("a"), lit(1)).build()
+        }
+
+        it("should parse multiple parameter groups (xs.foldLeft[Int](0)(f))") {
+          "xs.foldLeft[Int](0)(f)" shouldParseTo call(select(ref("xs"), "foldLeft")).typeArg("Int").group(lit(0)).group(ref("f")).build()
+        }
+
+        it("should parse complex and higher-kinded types (factory[Option[Vector[Int]]]())") {
+          val optVecInt = tApplied("Option", tApplied("Vector", "Int"))
+          "factory[Option[Vector[Int]]]()" shouldParseTo call(ref("factory")).typeArg(optVecInt).group().build()
+        }
+
+        it("should parse function types as type arguments (apply[Int => String](fn))") {
+          val fnType = tFunc(Vector(tName("Int")), tName("String"))
+          "apply[Int => String](fn)" shouldParseTo call(ref("apply")).typeArg(fnType).group(ref("fn")).build()
+        }
+
+        it("should parse tuple types as type arguments (pair[(Int, String)]((1, \"a\")))") {
+          val pairType = tTuple("Int", "String")
+          "pair[(Int, String)]((1, \"a\"))" shouldParseTo call(ref("pair")).typeArg(pairType).group(tuple(lit(1), lit("a"))).build()
+        }
+
+        it("should respect precedence with member access chaining (obj.method[T](arg).field)") {
+          "obj.method[T](arg).field" shouldParseTo select(call(select(ref("obj"), "method")).typeArg("T").group(ref("arg")).build(), "field")
+        }
+
+        it("should parse chained package and object member selection (pkg.obj.method[T])") {
+          "pkg.obj.method[T]" shouldParseTo call(select(select(ref("pkg"), "obj"), "method")).typeArg("T").build()
+        }
+
+        describe("Error Recovery") {
+          it("should report error on empty brackets (foo[])") {
+            "foo[]" shouldFailWith (ParseError.ExpectedIdentifier(Token.RBracket, "type argument") at 4) producing {
+              call(ref("foo")).noArgs
+            }
+          }
+
+          it("should report error on unclosed bracket (foo[Int)") {
+            "foo[Int" shouldFailWith containErrorOfType[ParseError.UnclosedDelimiter]
+          }
+
+          it("should report error on consecutive bracket applications (foo[Int][String])") {
+            "foo[Int][String]" shouldFailWith (ParseError.UnexpectedToken(Token.LBracket) at 8) producing {
+              call(ref("foo")).typeArg("Int").build()
+            }
+          }
+        }
+      }
+
       describe("Type Ascriptions") {
         it("should parse a simple type ascription (1: Int)") {
           "1: Int" shouldParseTo typed(lit(1), "Int")

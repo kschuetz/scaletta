@@ -87,6 +87,9 @@ object AstBuilders {
   def call(target: Expression[Id]): CallBuilder =
     new CallBuilder(target, Vector.empty, Vector.empty)
 
+  def callWithTypes(target: Expression[Id], typeArgs: TypeIdentifier[Id]*): CallBuilder =
+    call(target).typeArg(typeArgs: _*)
+
   /**
    * Calls with only single argument group, and no type arguments.
    */
@@ -246,7 +249,10 @@ object AstBuilders {
                           private val argGroups: Vector[ArgumentGroup[Id]]) {
 
     def typeArg(args: TypeIdentifier[Id]*): CallBuilder =
-      new CallBuilder(target, typeArgs ++ args.map(t => TypeArgument[Id](t)), argGroups)
+      new CallBuilder(target, typeArgs ++ args.foldLeft(Vector.empty[TypeArgument[Id]])((acc, t) => acc :+ TypeArgument[Id](t)), argGroups)
+
+    def withTypeArgs(args: TypeIdentifier[Id]*): CallBuilder =
+      typeArg(args: _*)
 
     def group(args: Argument[Id]*): CallBuilder = {
       val newGroup = ArgumentGroup[Id](args.toVector)
@@ -256,8 +262,17 @@ object AstBuilders {
     def group(group: ArgumentGroup[Id]): CallBuilder =
       new CallBuilder(target, typeArgs, argGroups :+ group)
 
+    def withArgs(args: Argument[Id]*): CallBuilder =
+      group(args: _*)
+
+    def noArgs: Expression[Id] =
+      Call.standard[Id](target, typeArgs, Vector.empty)
+
+    def withoutArgs: Expression[Id] =
+      noArgs
+
     def build(): Expression[Id] = {
-      val finalGroups = if (argGroups.isEmpty) Vector(ArgumentGroup[Id](Vector.empty)) else argGroups
+      val finalGroups = if (argGroups.isEmpty && typeArgs.isEmpty) Vector(ArgumentGroup[Id](Vector.empty)) else argGroups
       Call.standard[Id](target, typeArgs, finalGroups)
     }
   }

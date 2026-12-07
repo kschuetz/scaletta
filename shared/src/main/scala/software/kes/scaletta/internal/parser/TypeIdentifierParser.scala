@@ -1,6 +1,6 @@
 package software.kes.scaletta.internal.parser
 
-import software.kes.scaletta.internal.ast.{Identifier, TypeIdentifier}
+import software.kes.scaletta.internal.ast.{Identifier, ParsedPhase, TypeIdentifier}
 import software.kes.scaletta.internal.reporting.{CharIndex, Pos}
 import software.kes.scaletta.internal.scanner.{Scanner, Token}
 import software.kes.scaletta.internal.types.ConjunctionType
@@ -11,12 +11,32 @@ private[scaletta] object TypeIdentifierParser {
   def parse(scanner: Scanner, minPower: BindingPower = BindingPower.Minimum): TypeResult[Pos] =
     new Session(scanner, minPower).run()
 
+  def parseTypeArgumentList(scanner: Scanner,
+                            lbracket: Pos[Token]): ParseResult[Pos, (Vector[Pos[ParsedPhase.TypeArgument[Pos]]], CharIndex)] =
+    new Session(scanner, BindingPower.Minimum).parseTypeArgumentList(lbracket)
+
   private class Session(scanner: Scanner, minPower: BindingPower) {
     private var diagnostics: ParseDiagnostics = ParseDiagnostics.empty
 
     def run(): TypeResult[Pos] = {
       val result = parseTypeIdentifier(minPower)
       result.addDiagnostics(diagnostics)
+    }
+
+    def parseTypeArgumentList(lbracket: Pos[Token]): ParseResult[Pos, (Vector[Pos[ParsedPhase.TypeArgument[Pos]]], CharIndex)] = {
+      val argsResult = parseCommaSeparatedTypes(Token.RBracket)
+      argsResult.value match {
+        case Some(args) if args.nonEmpty =>
+          val rbracket = expect(Token.RBracket, "type argument list", Some(lbracket.begin))
+          val typeArgs = args.foldLeft(Vector.empty[Pos[ParsedPhase.TypeArgument[Pos]]]) { (acc, arg) =>
+            acc :+ Pos(ParsedPhase.TypeArgument[Pos](arg), arg.begin, arg.end)
+          }
+          ParseResult.create((typeArgs, rbracket.end)).addDiagnostics(diagnostics)
+        case _ =>
+          val rbracket = expect(Token.RBracket, "type argument list", Some(lbracket.begin))
+          reportError(Pos(ParseError.ExpectedIdentifier(rbracket.value, "type argument"), rbracket.begin, rbracket.end))
+          ParseResult.create((Vector.empty[Pos[ParsedPhase.TypeArgument[Pos]]], rbracket.end)).addDiagnostics(diagnostics)
+      }
     }
 
     private def parseTypeIdentifier(minPower: BindingPower): TypeResult[Pos] = {

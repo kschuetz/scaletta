@@ -65,6 +65,7 @@ final class Parser private() {
         false
       } else {
         token match {
+          case Token.LBracket => shouldContinueWithTypeApplication(minBindingPower)
           case Token.LParen => shouldContinueWithCall(minBindingPower)
           case Token.Dot => shouldContinueWithSelection(minBindingPower)
           case id: Token.Identifier =>
@@ -74,6 +75,10 @@ final class Parser private() {
           case _ => false
         }
       }
+    }
+
+    private def shouldContinueWithTypeApplication(minBindingPower: BindingPower): Boolean = {
+      BindingPower.MemberAccess > minBindingPower
     }
 
     private def shouldContinueWithSelection(minBindingPower: BindingPower): Boolean = {
@@ -767,6 +772,8 @@ final class Parser private() {
           parseMatchExpression(leftResult, opToken)
         case Token.RDoubleArrow =>
           parseLambdaExpression(leftResult, opToken)
+        case Token.LBracket =>
+          parseTypeApplication(leftResult, opToken)
         case Token.LParen =>
           parseFunctionCall(leftResult, opToken)
         case Token.Dot =>
@@ -778,6 +785,38 @@ final class Parser private() {
         case rw: Token.ReservedWord if rw != Token.Colon =>
           parseInfixExpression(leftResult, opToken, rw.name)
         case _ => leftResult
+      }
+    }
+
+    private def parseTypeApplication(leftResult: ExprResult[Pos], opToken: Pos[Token]): ExprResult[Pos] = {
+      val left = leftResult.value.getOrElse {
+        val error = if (diagnostics.hasErrors) diagnostics.errors.last.value else ParseError.MissingExpression("call target")
+        syntheticExpression(error, opToken.begin, opToken.begin)
+      }
+
+      val isInvalidRepeatedApplication = left.value match {
+        case sc: Call.Standard[Pos] @unchecked => sc.typeArgs.nonEmpty || sc.args.nonEmpty
+        case _ => false
+      }
+
+      if (isInvalidRepeatedApplication) {
+        reportError(Pos(ParseError.UnexpectedToken(opToken.value), opToken.begin, opToken.end))
+        val typeArgsResult = TypeIdentifierParser.parseTypeArgumentList(scanner, opToken)
+        addDiagnostics(typeArgsResult.diagnostics)
+        leftResult
+      } else {
+        val typeArgsResult = TypeIdentifierParser.parseTypeArgumentList(scanner, opToken)
+        addDiagnostics(typeArgsResult.diagnostics)
+        val (typeArgs, endPos) = typeArgsResult.value.getOrElse((Vector.empty[Pos[TypeArgument[Pos]]], opToken.end))
+
+        val call: Expression[Pos] = left.value match {
+          case sc: Call.Standard[Pos] @unchecked =>
+            sc.copy(typeArgs = typeArgs)
+          case _ =>
+            Call.standard(left, typeArgs, Vector.empty[Pos[ArgumentGroup[Pos]]])
+        }
+
+        ParseResult.create[Pos, Pos[Expression[Pos]]](Pos(call, left.begin, endPos))
       }
     }
 
