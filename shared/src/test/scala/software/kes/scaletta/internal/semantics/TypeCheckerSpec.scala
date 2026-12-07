@@ -987,6 +987,89 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         assertNoTypeVariables(res.attributed)
       }
     }
+
+    // TODO: finish support for explicit type argument application and unconstrained variable grounding
+    ignore("explicit type argument application and unconstrained variable grounding") {
+      it("resolves static factory with explicit type arguments (Vector.empty[Int]())") {
+        val res = typeCheckHof("Vector.empty[Int]()")
+        res.hasErrors shouldBe false
+        val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedVecInt
+        assertNoTypeVariables(res.attributed)
+      }
+
+      it("resolves root function with explicit type arguments (emptyVector[String]())") {
+        val res = typeCheckHof("emptyVector[String]()")
+        res.hasErrors shouldBe false
+        val expectedVecStr = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.StringT)
+        res.attributed.properType shouldBe expectedVecStr
+        assertNoTypeVariables(res.attributed)
+      }
+
+      it("resolves instance method with explicit type arguments (opt.getOrElseWidened[Any](43))") {
+        val res = typeCheckHof("Some(41).getOrElseWidened[Any](\"fallback\")")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.AnyT
+        assertNoTypeVariables(res.attributed)
+      }
+
+      it("propagates explicit type arguments to higher-order method call (Vector(41, 43).foldLeft[String]... )") {
+        val res = typeCheckHof("Vector(41, 43).foldLeft[String](\"\")((acc, el) => acc + el.toString)")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.StringT
+        assertNoTypeVariables(res.attributed)
+      }
+
+      it("infers unconstrained type variable from contextual expected return type (val v: Vector[Int] = Vector.empty())") {
+        val res = typeCheckHof("{ val v: Vector[Int] = Vector.empty(); v }")
+        res.hasErrors shouldBe false
+        val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedVecInt
+        assertNoTypeVariables(res.attributed)
+      }
+
+      it("infers unconstrained type variable from contextual expected type for root functions") {
+        val res = typeCheckHof("{ val v: Vector[String] = emptyVector(); v }")
+        res.hasErrors shouldBe false
+        val expectedVecStr = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.StringT)
+        res.attributed.properType shouldBe expectedVecStr
+        assertNoTypeVariables(res.attributed)
+      }
+
+      it("infers invariant type parameters when contextual expected type is available") {
+        val res = typeCheckHof("{ val m: Map[String, Int] = invariantFactory(); m }")
+        res.hasErrors shouldBe false
+        val expectedMap = TypeApplier.fromNode(hofFixture.mapT).applyAll(CoreTypes.StringT, CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedMap
+        assertNoTypeVariables(res.attributed)
+      }
+
+      it("grounds unconstrained covariant type parameter to Nothing when no context is provided") {
+        val res = typeCheckHof("{ val v = Vector.empty(); v }")
+        res.hasErrors shouldBe false
+        val expectedVecNothing = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.NothingT)
+        res.attributed.properType shouldBe expectedVecNothing
+        assertNoTypeVariables(res.attributed)
+      }
+
+      it("reports TypeArgumentArityMismatch when supplied type argument count does not match candidate") {
+        val res = typeCheckHof("Vector.empty[Int, String]()")
+        res.hasErrors shouldBe true
+        res.errors.exists { err =>
+          err.value match {
+            case SemanticError.TypeArgumentArityMismatch(expected, actual) =>
+              expected == 1 && actual == 2
+            case _ => false
+          }
+        } shouldBe true
+      }
+
+      it("reports UnresolvedTypeParameter when an invariant type parameter cannot be inferred without context") {
+        val res = typeCheckHof("{ val m = invariantFactory(); m }")
+        res.hasErrors shouldBe true
+        res.errors.exists(_.value.isInstanceOf[SemanticError.UnresolvedTypeParameter]) shouldBe true
+      }
+    }
   }
 
   private case class HofFixture(scaletta: ScalettaFacade,
@@ -1073,6 +1156,34 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         Vector.empty,
         mapTc.applyAll(CoreTypes.StringT, CoreTypes.IntT),
         FunctionImpl.objectResult(_ => Map("key" -> 41))
+      )
+
+      setup.methodRegistry.addMethod(
+        MethodName(ReceiverType.Static(PackagePath.parseAbsolute("Vector")), Name("empty")),
+        Vector.empty,
+        vectorTc.applyAll(typeA),
+        FunctionImpl.objectResult(_ => Vector.empty)
+      )
+
+      setup.methodRegistry.addMethod(
+        MethodName(ReceiverType.Static(PackagePath.root), Name("emptyVector")),
+        Vector.empty,
+        vectorTc.applyAll(typeA),
+        FunctionImpl.objectResult(_ => Vector.empty)
+      )
+
+      setup.methodRegistry.addMethod(
+        MethodName(ReceiverType.Static(PackagePath.root), Name("invariantFactory")),
+        Vector.empty,
+        mapTc.applyAll(typeK, typeV),
+        FunctionImpl.objectResult(_ => Map.empty)
+      )
+
+      setup.methodRegistry.addMethod(
+        MethodName(ReceiverType.instance(optionTc.applyAll(typeA)), Name("getOrElseWidened")),
+        Vector(FormalParameter(Name("default"), typeB)),
+        typeB,
+        FunctionImpl.objectResult(args => args.readObject(0).asInstanceOf[Option[Any]].getOrElse(args.readObject(1)).asInstanceOf[AnyRef])
       )
 
       setup.methodRegistry.addMultiParamGroupMethod(

@@ -1,6 +1,7 @@
 package software.kes.scaletta.internal.types
 
-import software.kes.scaletta.api.{ProperType, Type, TypeArgument, TypeId}
+import software.kes.scaletta.api._
+import software.kes.scaletta.internal.builtins.NativeFunctionDefinition
 import software.kes.scaletta.util.{NonEmptyVector, SetTwoPlus, VectorTwoPlus}
 
 object TypeUnification {
@@ -195,5 +196,132 @@ object TypeUnification {
     }
 
     go(tpe).asInstanceOf[ProperType[TypeId]]
+  }
+
+  /**
+   * Extracts all unique [[Type.Variable]] instances occurring within `tpe`.
+   */
+  def extractVariables(tpe: Type[TypeId]): Set[Type.Variable] = {
+    def go(t: Type[TypeId], acc: Set[Type.Variable]): Set[Type.Variable] = t match {
+      case v: Type.Variable => acc + v
+      case a: Type.Applied[TypeId] =>
+        a.arguments.toVector.foldLeft(go(a.constructor, acc)) { (argAcc, arg) =>
+          go(arg.value, argAcc)
+        }
+      case Type.Function(params, result) =>
+        val pAcc = params.foldLeft(acc)((curAcc, p) => go(p, curAcc))
+        go(result, pAcc)
+      case Type.Tuple(elements) =>
+        elements.toVector.foldLeft(acc)((curAcc, e) => go(e, curAcc))
+      case Type.Union(types) =>
+        types.toVector.foldLeft(acc)((curAcc, e) => go(e, curAcc))
+      case Type.Intersection(types) =>
+        types.toVector.foldLeft(acc)((curAcc, e) => go(e, curAcc))
+      case _ => acc
+    }
+
+    go(tpe, Set.empty)
+  }
+
+  /**
+   * Extracts all unique [[Type.Variable]] instances occurring within a native function definition.
+   */
+  def extractVariables(definition: NativeFunctionDefinition): Set[Type.Variable] = {
+    val paramVars = definition.paramGroups.foldLeft(Set.empty[Type.Variable]) { (acc, g) =>
+      val fixed = g.params.foldLeft(acc)((pAcc, p) => pAcc ++ extractVariables(p.typ))
+      g.variadic.fold(fixed)(v => fixed ++ extractVariables(v.typ))
+    }
+    paramVars ++ extractVariables(definition.returnType)
+  }
+
+  /**
+   * Extracts the declared type parameters of a candidate function or method.
+   *
+   * For instance methods, type variables appearing in the receiver (`this`) parameter
+   * are excluded, as they are determined by the receiver type.
+   */
+  def extractTypeParameters(definition: NativeFunctionDefinition,
+                            isMethod: Boolean): Vector[Type.Variable] = {
+    val allVars = extractVariables(definition)
+    val methodVars = if (isMethod) {
+      val receiverVars = definition.paramGroups.headOption
+        .flatMap(_.params.headOption)
+        .map(p => extractVariables(p.typ))
+        .getOrElse(Set.empty)
+      allVars -- receiverVars
+    } else {
+      allVars
+    }
+    methodVars.toVector.sortBy(_.paramIndex)
+  }
+
+  def invertPolarity(v: Variance): Variance = v match {
+    case Variance.Covariant => Variance.Contravariant
+    case Variance.Contravariant => Variance.Covariant
+    case Variance.Invariant => Variance.Invariant
+  }
+
+  def combineVariances(v1: Option[Variance], v2: Option[Variance]): Option[Variance] = (v1, v2) match {
+    case (None, other) => other
+    case (other, None) => other
+    case (Some(Variance.Invariant), _) => Some(Variance.Invariant)
+    case (_, Some(Variance.Invariant)) => Some(Variance.Invariant)
+    case (Some(a), Some(b)) if a == b => Some(a)
+    case (Some(_), Some(_)) => Some(Variance.Invariant)
+  }
+
+  /**
+   * Computes the polarity/variance with which `target` appears inside `tpe`.
+   */
+  def computeTypeVariance(tpe: Type[TypeId], target: Type.Variable, polarity: Variance): Option[Variance] = tpe match {
+    case v: Type.Variable =>
+      if (v == target) Some(polarity) else None
+    case a: Type.Applied[TypeId] =>
+      a.arguments.toVector.foldLeft(Option.empty[Variance]) { (acc, arg) =>
+        val argPolarity = arg.parameter.variance match {
+          case Variance.Invariant => Variance.Invariant
+          case Variance.Covariant => polarity
+          case Variance.Contravariant => invertPolarity(polarity)
+        }
+        val v = computeTypeVariance(arg.value, target, argPolarity)
+        combineVariances(acc, v)
+      }
+    case Type.Function(params, result) =>
+      val paramsVar = params.foldLeft(Option.empty[Variance]) { (acc, p) =>
+        val pVar = computeTypeVariance(p, target, invertPolarity(polarity))
+        combineVariances(acc, pVar)
+      }
+      val resVar = computeTypeVariance(result, target, polarity)
+      combineVariances(paramsVar, resVar)
+    case Type.Tuple(elements) =>
+      elements.toVector.foldLeft(Option.empty[Variance]) { (acc, elem) =>
+        combineVariances(acc, computeTypeVariance(elem, target, polarity))
+      }
+    case Type.Union(types) =>
+      types.toVector.foldLeft(Option.empty[Variance]) { (acc, elem) =>
+        combineVariances(acc, computeTypeVariance(elem, target, polarity))
+      }
+    case Type.Intersection(types) =>
+      types.toVector.foldLeft(Option.empty[Variance]) { (acc, elem) =>
+        combineVariances(acc, computeTypeVariance(elem, target, polarity))
+      }
+    case _ => None
+  }
+
+  /**
+   * Computes the overall variance of `target` within `definition`.
+   * Return type is treated as covariant position (+), and parameter types as contravariant positions (-).
+   */
+  def computeVariableVariance(definition: NativeFunctionDefinition, target: Type.Variable): Variance = {
+    val retVariance = computeTypeVariance(definition.returnType, target, Variance.Covariant)
+    val paramVariance = definition.paramGroups.foldLeft(Option.empty[Variance]) { (acc, g) =>
+      val gParamsVar = g.params.foldLeft(acc) { (pAcc, p) =>
+        combineVariances(pAcc, computeTypeVariance(p.typ, target, Variance.Contravariant))
+      }
+      g.variadic.fold(gParamsVar) { v =>
+        combineVariances(gParamsVar, computeTypeVariance(v.typ, target, Variance.Contravariant))
+      }
+    }
+    combineVariances(retVariance, paramVariance).getOrElse(Variance.Invariant)
   }
 }

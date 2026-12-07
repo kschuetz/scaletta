@@ -1,8 +1,9 @@
 package software.kes.scaletta.internal.builtins
 
 import software.kes.scaletta.api._
+import software.kes.scaletta.internal.runtime.CoreTypes
 import software.kes.scaletta.internal.symbols.{SignatureQuery, SignatureQueryParameter}
-import software.kes.scaletta.internal.types.{TypeConversion, TypeConversionGraph, TypeUnification, TypeUniverse}
+import software.kes.scaletta.internal.types._
 
 object OverloadTable {
   private final case class MatchedCandidate(original: NativeFunctionDefinition,
@@ -63,12 +64,22 @@ object OverloadTable {
    */
   def resolveFunctionCall(typeUniverse: TypeUniverse,
                           candidates: Vector[NativeFunctionDefinition],
-                          argTypes: Vector[Vector[ProperType[TypeId]]]): Either[ResolutionError, NativeFunctionDefinition] = {
+                          argTypes: Vector[Vector[ProperType[TypeId]]],
+                          initialSubs: Map[Type.Variable, ProperType[TypeId]] = Map.empty,
+                          expectedReturnType: Option[ProperType[TypeId]] = None): Either[ResolutionError, NativeFunctionDefinition] = {
+    var firstUnresolvedError: Option[ResolutionError.UnresolvedTypeParameter] = None
+
     val exactMatches = candidates.foldLeft(Vector.empty[MatchedCandidate]) { (acc, c) =>
       if (isGroundCandidate(c)) {
         if (isApplicable(typeUniverse, c, argTypes)) acc :+ MatchedCandidate(c, c) else acc
       } else {
-        isApplicablePolymorphic(typeUniverse, c, argTypes).fold(acc)(spec => acc :+ MatchedCandidate(c, spec))
+        isApplicablePolymorphic(typeUniverse, c, argTypes, initialSubs, expectedReturnType) match {
+          case Right(spec) => acc :+ MatchedCandidate(c, spec)
+          case Left(err: ResolutionError.UnresolvedTypeParameter) =>
+            if (firstUnresolvedError.isEmpty) firstUnresolvedError = Some(err)
+            acc
+          case Left(_) => acc
+        }
       }
     }
     if (exactMatches.nonEmpty) {
@@ -91,11 +102,17 @@ object OverloadTable {
         if (isGroundCandidate(c)) {
           if (isApplicableWithConversions(typeUniverse, c, argTypes)) acc :+ MatchedCandidate(c, c) else acc
         } else {
-          isApplicablePolymorphicWithConversions(typeUniverse, c, argTypes).fold(acc)(spec => acc :+ MatchedCandidate(c, spec))
+          isApplicablePolymorphicWithConversions(typeUniverse, c, argTypes, initialSubs, expectedReturnType) match {
+            case Right(spec) => acc :+ MatchedCandidate(c, spec)
+            case Left(err: ResolutionError.UnresolvedTypeParameter) =>
+              if (firstUnresolvedError.isEmpty) firstUnresolvedError = Some(err)
+              acc
+            case Left(_) => acc
+          }
         }
       }
       if (conversionMatches.isEmpty) {
-        Left(ResolutionError.NotFound)
+        firstUnresolvedError.fold[Either[ResolutionError, NativeFunctionDefinition]](Left(ResolutionError.NotFound))(Left(_))
       } else {
         val withCosts = conversionMatches.foldLeft(Vector.empty[(MatchedCandidate, Int)]) { (acc, m) =>
           acc :+ (m, calculateTotalCost(typeUniverse, m.specialized, argTypes))
@@ -128,13 +145,15 @@ object OverloadTable {
   def resolveMethodCall(typeUniverse: TypeUniverse,
                         candidates: Vector[NativeFunctionDefinition],
                         receiverType: ProperType[TypeId],
-                        argTypes: Vector[Vector[ProperType[TypeId]]]): Either[ResolutionError, NativeFunctionDefinition] = {
+                        argTypes: Vector[Vector[ProperType[TypeId]]],
+                        initialSubs: Map[Type.Variable, ProperType[TypeId]] = Map.empty,
+                        expectedReturnType: Option[ProperType[TypeId]] = None): Either[ResolutionError, NativeFunctionDefinition] = {
     val effectiveArgTypes = if (argTypes.isEmpty) {
       Vector(Vector(receiverType))
     } else {
       (receiverType +: argTypes.head) +: argTypes.tail
     }
-    resolveFunctionCall(typeUniverse, candidates, effectiveArgTypes)
+    resolveFunctionCall(typeUniverse, candidates, effectiveArgTypes, initialSubs, expectedReturnType)
   }
 
   private def isGroundCandidate(definition: NativeFunctionDefinition): Boolean = {
@@ -145,20 +164,26 @@ object OverloadTable {
 
   private def isApplicablePolymorphic(typeUniverse: TypeUniverse,
                                       definition: NativeFunctionDefinition,
-                                      argTypes: Vector[Vector[ProperType[TypeId]]]): Option[NativeFunctionDefinition] =
-    matchPolymorphicCandidate(typeUniverse, definition, argTypes, allowConversions = false)
+                                      argTypes: Vector[Vector[ProperType[TypeId]]],
+                                      initialSubs: Map[Type.Variable, ProperType[TypeId]],
+                                      expectedReturnType: Option[ProperType[TypeId]]): Either[ResolutionError, NativeFunctionDefinition] =
+    matchPolymorphicCandidate(typeUniverse, definition, argTypes, allowConversions = false, initialSubs, expectedReturnType)
 
   private def isApplicablePolymorphicWithConversions(typeUniverse: TypeUniverse,
                                                      definition: NativeFunctionDefinition,
-                                                     argTypes: Vector[Vector[ProperType[TypeId]]]): Option[NativeFunctionDefinition] =
-    matchPolymorphicCandidate(typeUniverse, definition, argTypes, allowConversions = true)
+                                                     argTypes: Vector[Vector[ProperType[TypeId]]],
+                                                     initialSubs: Map[Type.Variable, ProperType[TypeId]],
+                                                     expectedReturnType: Option[ProperType[TypeId]]): Either[ResolutionError, NativeFunctionDefinition] =
+    matchPolymorphicCandidate(typeUniverse, definition, argTypes, allowConversions = true, initialSubs, expectedReturnType)
 
   private def matchPolymorphicCandidate(typeUniverse: TypeUniverse,
                                         definition: NativeFunctionDefinition,
                                         argTypes: Vector[Vector[ProperType[TypeId]]],
-                                        allowConversions: Boolean): Option[NativeFunctionDefinition] = {
+                                        allowConversions: Boolean,
+                                        initialSubs: Map[Type.Variable, ProperType[TypeId]],
+                                        expectedReturnType: Option[ProperType[TypeId]]): Either[ResolutionError, NativeFunctionDefinition] = {
     if (definition.paramGroups.size != argTypes.size) {
-      None
+      Left(ResolutionError.NotFound)
     } else {
       val aritiesMatch = definition.paramGroups.zip(argTypes).forall { case (formalGroup, argGroup) =>
         formalGroup.variadic match {
@@ -168,7 +193,7 @@ object OverloadTable {
       }
 
       if (!aritiesMatch) {
-        None
+        Left(ResolutionError.NotFound)
       } else {
         def processGroup(formalGroup: ParameterGroup,
                          argGroup: Vector[ProperType[TypeId]],
@@ -233,39 +258,72 @@ object OverloadTable {
           }
         }
 
-        val allGroupsResult = definition.paramGroups.zip(argTypes).foldLeft(Option(Map.empty[Type.Variable, ProperType[TypeId]])) {
+        val allGroupsResult = definition.paramGroups.zip(argTypes).foldLeft(Option(initialSubs)) {
           case (Some(subs), (formalGroup, argGroup)) =>
             processGroup(formalGroup, argGroup, subs)
           case (None, _) => None
         }
 
         allGroupsResult match {
-          case Some(finalSubs) =>
-            val finalReturnType = TypeUnification.instantiate(definition.returnType, finalSubs)
-            val instantiatedParamGroups = definition.paramGroups.foldLeft(Vector.empty[ParameterGroup]) { (acc, g) =>
-              val instantiatedParams = g.params.foldLeft(Vector.empty[FormalParameter]) { (pAcc, p) =>
-                pAcc :+ p.copy(typ = TypeUnification.instantiate(p.typ, finalSubs))
-              }
-              val instantiatedVariadic = g.variadic match {
-                case Some(v) => Some(v.copy(typ = TypeUnification.instantiate(v.typ, finalSubs)))
-                case None => None
-              }
-              acc :+ ParameterGroup(instantiatedParams, instantiatedVariadic)
+          case Some(subs) =>
+            val contextualSubs = expectedReturnType match {
+              case Some(expected) =>
+                val instantiatedRet = TypeUnification.instantiate(definition.returnType, subs)
+                if (!instantiatedRet.isGround) {
+                  TypeUnification.unify(instantiatedRet, expected, subs, Some(typeUniverse.hierarchy)).getOrElse(subs)
+                } else {
+                  subs
+                }
+              case None =>
+                subs
             }
 
-            val allParamsGround = instantiatedParamGroups.forall { g =>
-              g.params.forall(_.typ.isGround) && g.variadic.fold(true)(_.typ.isGround)
+            val allVars = TypeUnification.extractVariables(definition)
+            val unconstrainedVars = allVars.filterNot(contextualSubs.contains)
+            val unconstrainedSorted = unconstrainedVars.toVector.sortBy(_.paramIndex)
+            val groundedSubsRes = unconstrainedSorted.foldLeft[Either[ResolutionError, Map[Type.Variable, ProperType[TypeId]]]](Right(contextualSubs)) { (accRes, v) =>
+              accRes.flatMap { currSubs =>
+                val variance = TypeUnification.computeVariableVariance(definition, v)
+                variance match {
+                  case Variance.Covariant =>
+                    Right(currSubs + (v -> CoreTypes.NothingT))
+                  case Variance.Contravariant =>
+                    Right(currSubs + (v -> CoreTypes.AnyT))
+                  case Variance.Invariant =>
+                    Left(ResolutionError.UnresolvedTypeParameter(v))
+                }
+              }
             }
 
-            if (finalReturnType.isGround && allParamsGround) {
-              Some(definition.copy(
-                paramGroups = instantiatedParamGroups,
-                returnType = finalReturnType
-              ))
-            } else {
-              None
+            groundedSubsRes match {
+              case Right(finalSubs) =>
+                val finalReturnType = TypeUnification.instantiate(definition.returnType, finalSubs)
+                val instantiatedParamGroups = definition.paramGroups.foldLeft(Vector.empty[ParameterGroup]) { (acc, g) =>
+                  val instantiatedParams = g.params.foldLeft(Vector.empty[FormalParameter]) { (pAcc, p) =>
+                    pAcc :+ p.copy(typ = TypeUnification.instantiate(p.typ, finalSubs))
+                  }
+                  val instantiatedVariadic = g.variadic match {
+                    case Some(v) => Some(v.copy(typ = TypeUnification.instantiate(v.typ, finalSubs)))
+                    case None => None
+                  }
+                  acc :+ ParameterGroup(instantiatedParams, instantiatedVariadic)
+                }
+
+                val allParamsGround = instantiatedParamGroups.forall { g =>
+                  g.params.forall(_.typ.isGround) && g.variadic.fold(true)(_.typ.isGround)
+                }
+
+                if (finalReturnType.isGround && allParamsGround) {
+                  Right(definition.copy(
+                    paramGroups = instantiatedParamGroups,
+                    returnType = finalReturnType
+                  ))
+                } else {
+                  Left(ResolutionError.NotFound)
+                }
+              case Left(err) => Left(err)
             }
-          case None => None
+          case None => Left(ResolutionError.NotFound)
         }
       }
     }

@@ -73,6 +73,10 @@ object SemanticDiagnostics {
       "Unreachable case pattern in match expression"
     case SemanticError.UnsatisfiedContextRequirement(contextType) =>
       s"Required runtime context '$contextType' is not satisfied"
+    case SemanticError.TypeArgumentArityMismatch(expectedCount, actualCount) =>
+      s"Type argument arity mismatch: expected $expectedCount, but got $actualCount"
+    case SemanticError.UnresolvedTypeParameter(variable) =>
+      s"Cannot resolve type parameter '${formatType(variable)}' without contextual type or fallback"
     case SemanticError.TypeResolution(error) =>
       formatTypeResolutionError(error)
   }

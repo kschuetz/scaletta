@@ -1,6 +1,6 @@
 package software.kes.scaletta.internal.builtins
 
-import software.kes.scaletta.api.{ProperType, TypeId}
+import software.kes.scaletta.api.{ProperType, Type, TypeId}
 import software.kes.scaletta.internal.types.TypeUniverse
 
 /**
@@ -12,8 +12,10 @@ object OverloadResolver {
    */
   def resolveFunctionCall(typeUniverse: TypeUniverse,
                           candidates: Vector[NativeFunctionDefinition],
-                          argTypes: Vector[Vector[ProperType[TypeId]]]): Either[ResolutionError, NativeFunctionDefinition] =
-    OverloadTable.resolveFunctionCall(typeUniverse, candidates, argTypes)
+                          argTypes: Vector[Vector[ProperType[TypeId]]],
+                          initialSubs: Map[Type.Variable, ProperType[TypeId]] = Map.empty,
+                          expectedReturnType: Option[ProperType[TypeId]] = None): Either[ResolutionError, NativeFunctionDefinition] =
+    OverloadTable.resolveFunctionCall(typeUniverse, candidates, argTypes, initialSubs, expectedReturnType)
 
   /**
    * Resolves the most specific method candidate matching the receiver and argument types.
@@ -21,6 +23,8 @@ object OverloadResolver {
   def resolveMethodCall(typeUniverse: TypeUniverse,
                         candidates: Vector[NativeFunctionDefinition],
                         receiverType: ProperType[TypeId],
-                        argTypes: Vector[Vector[ProperType[TypeId]]]): Either[ResolutionError, NativeFunctionDefinition] =
-    OverloadTable.resolveMethodCall(typeUniverse, candidates, receiverType, argTypes)
+                        argTypes: Vector[Vector[ProperType[TypeId]]],
+                        initialSubs: Map[Type.Variable, ProperType[TypeId]] = Map.empty,
+                        expectedReturnType: Option[ProperType[TypeId]] = None): Either[ResolutionError, NativeFunctionDefinition] =
+    OverloadTable.resolveMethodCall(typeUniverse, candidates, receiverType, argTypes, initialSubs, expectedReturnType)
 }

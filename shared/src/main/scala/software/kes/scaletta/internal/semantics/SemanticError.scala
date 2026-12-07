@@ -49,6 +49,12 @@ object SemanticError {
   // Runtime context errors
   final case class UnsatisfiedContextRequirement(contextType: TypeId) extends SemanticError
 
+  // Polymorphic resolution errors
+  final case class TypeArgumentArityMismatch(expectedCount: Int,
+                                             actualCount: Int) extends SemanticError
+
+  final case class UnresolvedTypeParameter(variable: ProperType[TypeId]) extends SemanticError
+
   // Type resolution errors
   final case class TypeResolution(error: TypeResolutionError) extends SemanticError
 }
