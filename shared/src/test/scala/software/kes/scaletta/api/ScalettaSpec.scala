@@ -217,13 +217,94 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
         result.errors shouldNot be(empty)
       }
     }
+
+    describe("explicit type arguments on function and method calls") {
+      val scaletta = Scaletta.builder.addModule(collectionsModule).build
+
+      ignore("should successfully compile parameterless calls with explicit type arguments (Vector.empty[Int] and Vector.empty[Int]())") {
+        val result1 = scaletta.compile("Vector.empty[Int]()")
+        result1.isSuccess shouldBe true
+        result1.errors shouldBe empty
+
+        val result2 = scaletta.compile("Vector.empty[Int]")
+        result2.isSuccess shouldBe true
+        result2.errors shouldBe empty
+      }
+
+      it("should successfully compile root polymorphic functions with explicit type arguments (emptyVector[String]())") {
+        val result = scaletta.compile("emptyVector[String]()")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile calls with multiple type arguments (invariantFactory[String, Int]())") {
+        val result = scaletta.compile("invariantFactory[String, Int]()")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile chained pipelines using explicitly type-applied calls") {
+        val result = scaletta.compile("Vector(41, 43, 47).foldLeft[Int](0)((acc, el) => acc + el)")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile multi-generator comprehensions with explicitly type-applied calls") {
+        val result = scaletta.compile(
+          """for {
+            |  x <- Vector.empty[Int]()
+            |  y <- Vector(41, 43)
+            |} yield x + y""".stripMargin
+        )
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      ignore("should successfully compile type ascriptions matching explicit type arguments") {
+        val result1 = scaletta.compile("{ val v: Vector[Int] = Vector.empty[Int](); v }")
+        result1.isSuccess shouldBe true
+        result1.errors shouldBe empty
+
+        val result2 = scaletta.compile("{ val v: Vector[Int] = Vector.empty[Int]; v }")
+        result2.isSuccess shouldBe true
+        result2.errors shouldBe empty
+      }
+
+      it("should return syntax errors on malformed type argument brackets") {
+        val resultUnclosed = scaletta.compile("Vector.empty[Int()")
+        resultUnclosed.isFailure shouldBe true
+        resultUnclosed.errors shouldNot be(empty)
+
+        val resultEmptyArgs = scaletta.compile("Vector.empty[]()")
+        resultEmptyArgs.isFailure shouldBe true
+        resultEmptyArgs.errors shouldNot be(empty)
+      }
+
+      it("should return compile errors for type argument arity mismatches") {
+        val result = scaletta.compile("Vector.empty[Int, String]()")
+        result.isFailure shouldBe true
+        result.errors shouldNot be(empty)
+        result.errors.exists(_.message.contains("Type argument arity mismatch")) shouldBe true
+      }
+
+      it("should return compile errors for unresolvable types in type arguments") {
+        val result = scaletta.compile("Vector.empty[NonExistentType]()")
+        result.isFailure shouldBe true
+        result.errors shouldNot be(empty)
+        result.errors.exists(_.message.contains("Unknown type 'NonExistentType'")) shouldBe true
+      }
+    }
   }
 
   private lazy val collectionsModule: ScalettaModule[Unit] = ScalettaModule { setup =>
     val st = setup.standardTypes
     val typeA = Type.variable(0)
+    val typeB = Type.variable(1)
+    val typeK = Type.variable(0)
+    val typeV = Type.variable(1)
     val optionTc = TypeApplier.fromNode(st.OptionT)
     val vectorTc = TypeApplier.fromNode(st.VectorT)
+    val mapTc = TypeApplier.fromNode(st.MapT)
 
     setup.methodRegistry.addMethod(
       MethodName(ReceiverType.Static(PackagePath.root), Name("Some")),
@@ -249,6 +330,37 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
       Vector(FormalParameter(Name("a"), typeA), FormalParameter(Name("b"), typeA), FormalParameter(Name("c"), typeA)),
       vectorTc.applyAll(typeA),
       FunctionImpl.objectResult(args => Vector(args.readObject(0), args.readObject(1), args.readObject(2)))
+    )
+
+    setup.methodRegistry.addMethod(
+      MethodName(ReceiverType.Static(PackagePath.parseAbsolute("Vector")), Name("empty")),
+      Vector.empty,
+      vectorTc.applyAll(typeA),
+      FunctionImpl.objectResult(_ => Vector.empty)
+    )
+
+    setup.methodRegistry.addMethod(
+      MethodName(ReceiverType.Static(PackagePath.root), Name("emptyVector")),
+      Vector.empty,
+      vectorTc.applyAll(typeA),
+      FunctionImpl.objectResult(_ => Vector.empty)
+    )
+
+    setup.methodRegistry.addMethod(
+      MethodName(ReceiverType.Static(PackagePath.root), Name("invariantFactory")),
+      Vector.empty,
+      mapTc.applyAll(typeK, typeV),
+      FunctionImpl.objectResult(_ => Map.empty)
+    )
+
+    setup.methodRegistry.addMultiParamGroupMethod(
+      MethodName(ReceiverType.instance(vectorTc.applyAll(typeA)), Name("foldLeft")),
+      Vector(
+        ParameterGroup(Vector(FormalParameter(Name("z"), typeB))),
+        ParameterGroup(Vector(FormalParameter(Name("op"), Type.Function(Vector(typeB, typeA), typeB))))
+      ),
+      typeB,
+      FunctionImpl.objectResult(_ => "res")
     )
   }
 

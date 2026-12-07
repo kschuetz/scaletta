@@ -988,10 +988,17 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
       }
     }
 
-    // TODO: finish support for explicit type argument application and unconstrained variable grounding
-    ignore("explicit type argument application and unconstrained variable grounding") {
+    describe("explicit type arguments on native calls") {
       it("resolves static factory with explicit type arguments (Vector.empty[Int]())") {
         val res = typeCheckHof("Vector.empty[Int]()")
+        res.hasErrors shouldBe false
+        val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedVecInt
+        assertNoTypeVariables(res.attributed)
+      }
+
+      ignore("resolves static factory with explicit type arguments without parens (Vector.empty[Int])") {
+        val res = typeCheckHof("Vector.empty[Int]")
         res.hasErrors shouldBe false
         val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
         res.attributed.properType shouldBe expectedVecInt
@@ -1006,6 +1013,39 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         assertNoTypeVariables(res.attributed)
       }
 
+      ignore("resolves root function with explicit type arguments without parens (emptyVector[String])") {
+        val res = typeCheckHof("emptyVector[String]")
+        res.hasErrors shouldBe false
+        val expectedVecStr = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.StringT)
+        res.attributed.properType shouldBe expectedVecStr
+        assertNoTypeVariables(res.attributed)
+      }
+
+      it("resolves multiple explicit type arguments (invariantFactory[String, Int]())") {
+        val res = typeCheckHof("invariantFactory[String, Int]()")
+        res.hasErrors shouldBe false
+        val expectedMap = TypeApplier.fromNode(hofFixture.mapT).applyAll(CoreTypes.StringT, CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedMap
+        assertNoTypeVariables(res.attributed)
+      }
+
+      ignore("resolves multiple explicit type arguments without parens (invariantFactory[String, Int])") {
+        val res = typeCheckHof("invariantFactory[String, Int]")
+        res.hasErrors shouldBe false
+        val expectedMap = TypeApplier.fromNode(hofFixture.mapT).applyAll(CoreTypes.StringT, CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedMap
+        assertNoTypeVariables(res.attributed)
+      }
+
+      it("resolves complex applied types as arguments (emptyVector[Option[Int]]())") {
+        val res = typeCheckHof("emptyVector[Option[Int]]()")
+        res.hasErrors shouldBe false
+        val expectedOptInt = TypeApplier.fromNode(hofFixture.optionT).applyAll(CoreTypes.IntT)
+        val expectedVecOptInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(expectedOptInt)
+        res.attributed.properType shouldBe expectedVecOptInt
+        assertNoTypeVariables(res.attributed)
+      }
+
       it("resolves instance method with explicit type arguments (opt.getOrElseWidened[Any](43))") {
         val res = typeCheckHof("Some(41).getOrElseWidened[Any](\"fallback\")")
         res.hasErrors shouldBe false
@@ -1013,7 +1053,14 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         assertNoTypeVariables(res.attributed)
       }
 
-      it("propagates explicit type arguments to higher-order method call (Vector(41, 43).foldLeft[String]... )") {
+      it("resolves multi-parameter-group methods with explicit type arguments (Vector(41, 43).foldLeft[Int]...)") {
+        val res = typeCheckHof("Vector(41, 43).foldLeft[Int](0)((acc, el) => acc + el)")
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+        assertNoTypeVariables(res.attributed)
+      }
+
+      ignore("propagates widened accumulator type in multi-parameter-group method (Vector(41, 43).foldLeft[String]... )") {
         val res = typeCheckHof("Vector(41, 43).foldLeft[String](\"\")((acc, el) => acc + el.toString)")
         res.hasErrors shouldBe false
         res.attributed.properType shouldBe CoreTypes.StringT
@@ -1052,13 +1099,42 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         assertNoTypeVariables(res.attributed)
       }
 
-      it("reports TypeArgumentArityMismatch when supplied type argument count does not match candidate") {
+      it("reports TypeArgumentArityMismatch when supplied type argument count exceeds candidate") {
         val res = typeCheckHof("Vector.empty[Int, String]()")
         res.hasErrors shouldBe true
         res.errors.exists { err =>
           err.value match {
             case SemanticError.TypeArgumentArityMismatch(expected, actual) =>
               expected == 1 && actual == 2
+            case _ => false
+          }
+        } shouldBe true
+      }
+
+      it("reports TypeArgumentArityMismatch when supplied type argument count is fewer than candidate") {
+        val res = typeCheckHof("invariantFactory[String]()")
+        res.hasErrors shouldBe true
+        res.errors.exists { err =>
+          err.value match {
+            case SemanticError.TypeArgumentArityMismatch(expected, actual) =>
+              expected == 2 && actual == 1
+            case _ => false
+          }
+        } shouldBe true
+      }
+
+      it("reports TypeResolution error for unresolvable type in type argument") {
+        val res = typeCheckHof("Vector.empty[NonExistentType]()")
+        res.hasErrors shouldBe true
+        res.errors.exists(_.value.isInstanceOf[SemanticError.TypeResolution]) shouldBe true
+      }
+
+      it("reports error when value arguments conflict with explicit type argument") {
+        val res = typeCheckHof("Vector(41, 43).foldLeft[Int](\"invalid\")((acc, el) => acc + el)")
+        res.hasErrors shouldBe true
+        res.errors.exists { err =>
+          err.value match {
+            case _: SemanticError.TypeMismatch | _: SemanticError.NoSuchMethod => true
             case _ => false
           }
         } shouldBe true
