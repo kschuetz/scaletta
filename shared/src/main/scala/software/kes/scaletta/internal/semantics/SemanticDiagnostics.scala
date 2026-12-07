@@ -77,6 +77,8 @@ object SemanticDiagnostics {
       s"Type argument arity mismatch: expected $expectedCount, but got $actualCount"
     case SemanticError.UnresolvedTypeParameter(variable) =>
       s"Cannot resolve type parameter '${formatType(variable)}' without contextual type or fallback"
+    case SemanticError.SplatNonCollection(actual) =>
+      s"Sequence argument (: _*) requires a collection type, but found ${formatType(actual)}"
     case SemanticError.TypeResolution(error) =>
       formatTypeResolutionError(error)
   }

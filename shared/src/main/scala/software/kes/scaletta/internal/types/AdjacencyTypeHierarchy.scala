@@ -1,6 +1,7 @@
 package software.kes.scaletta.internal.types
 
-import software.kes.scaletta.api.{ProperType, Type, Variance}
+import software.kes.scaletta.api.{ProperType, Type, TypeId, Variance}
+import software.kes.scaletta.internal.runtime.CoreTypes
 import software.kes.scaletta.util.{NonEmptyVector, SetTwoPlus, VectorTwoPlus}
 
 import scala.annotation.tailrec
@@ -172,8 +173,32 @@ final class AdjacencyTypeHierarchy[T] private(private val supertypes: Map[Type[T
     }
   }
 
+  private def isNumeric(t: Type[T]): Boolean = t match {
+    case CoreTypes.ByteT | CoreTypes.ShortT | CoreTypes.CharT | CoreTypes.IntT | CoreTypes.LongT | CoreTypes.FloatT | CoreTypes.DoubleT => true
+    case _ => false
+  }
+
+  private def numericLUB(a: Type[T], b: Type[T]): Type[T] = {
+    if (a == b) a
+    else if (TypeConversionGraph.conversionRelation(a.asInstanceOf[Type[TypeId]], b.asInstanceOf[Type[TypeId]]).isInstanceOf[TypeConversion.Widening]) b
+    else if (TypeConversionGraph.conversionRelation(b.asInstanceOf[Type[TypeId]], a.asInstanceOf[Type[TypeId]]).isInstanceOf[TypeConversion.Widening]) a
+    else CoreTypes.IntT.asInstanceOf[Type[T]]
+  }
+
+  def lub(types: Seq[ProperType[T]]): ProperType[T] = {
+    if (types.isEmpty) CoreTypes.NothingT.asInstanceOf[ProperType[T]]
+    else if (types.size == 1) types.head
+    else types.tail.foldLeft(types.head) { (acc, t) =>
+      leastUpperBound(acc, t).asInstanceOf[ProperType[T]]
+    }
+  }
+
+  def findCommonSupertype(a: Type[T], b: Type[T]): Option[Type[T]] =
+    Some(leastUpperBound(a, b))
+
   def leastUpperBound(a: Type[T], b: Type[T]): Type[T] = {
     if (a == b) a
+    else if (isNumeric(a) && isNumeric(b)) numericLUB(a, b)
     else if (isSubtype(a, b)) b
     else if (isSubtype(b, a)) a
     else {

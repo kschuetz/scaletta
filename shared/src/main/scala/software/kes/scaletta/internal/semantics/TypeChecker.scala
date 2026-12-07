@@ -4,6 +4,7 @@ import software.kes.scaletta.api._
 import software.kes.scaletta.internal.ast._
 import software.kes.scaletta.internal.builtins.{MethodResolver, NativeFunctionDefinition, OverloadResolver, ResolutionError}
 import software.kes.scaletta.internal.interpolators.LinkedInterpolator
+import software.kes.scaletta.internal.library.standard.StandardTypes
 import software.kes.scaletta.internal.reporting.{CharIndex, Pos}
 import software.kes.scaletta.internal.runtime.CoreTypes
 import software.kes.scaletta.internal.symbols.SignatureQuery
@@ -775,6 +776,26 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
     }
   }
 
+  private def candidateMatchesSplat(candidate: NativeFunctionDefinition,
+                                    args: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
+                                    isMethod: Boolean): Boolean = {
+    args.zipWithIndex.forall { case (g, groupIdx) =>
+      if (g.value.splat.isDefined) {
+        if (isMethod) {
+          if (groupIdx == 0) {
+            candidate.paramGroups.headOption.exists(_.variadic.isDefined)
+          } else {
+            candidate.paramGroups.lift(groupIdx).exists(_.variadic.isDefined)
+          }
+        } else {
+          candidate.paramGroups.lift(groupIdx).exists(_.variadic.isDefined)
+        }
+      } else {
+        true
+      }
+    }
+  }
+
   private def checkCallStandard(target: Pos[LinkedPhase.Expression[Pos]],
                                 typeArgs: Vector[Pos[LinkedPhase.TypeArgument[Pos]]],
                                 args: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
@@ -790,7 +811,8 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
         id.value match {
           case LinkedInfo.StaticFunctionCandidates(name, _, candidates) =>
             val (effectiveCandidates, explicitSubs, sCandidates) = prepareTypeArgsAndSubs(candidates, typeArgs, attrTypeArgs, isMethod = false, begin, end, s1)
-            val (attrArgs, argTypes, s2) = checkArgumentGroupsWithCandidates(args, effectiveCandidates, isMethod = false, None, scope, sCandidates, explicitSubs)
+            val splatCandidates = effectiveCandidates.filter(c => candidateMatchesSplat(c, args, isMethod = false))
+            val (attrArgs, argTypes, s2) = checkArgumentGroupsWithCandidates(args, splatCandidates, isMethod = false, None, scope, sCandidates, explicitSubs)
             val flatArgTypes = argTypes.flatten
             if (effectiveCandidates.isEmpty && typeArgs.nonEmpty) {
               val expectedCount = candidates.headOption.map(c => TypeUnification.extractTypeParameters(c, isMethod = false).size).getOrElse(0)
@@ -799,7 +821,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
               val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs), begin, end, CoreTypes.NothingT)
               (attr, s2)
             } else {
-              OverloadResolver.resolveFunctionCall(typeUniverse, effectiveCandidates, argTypes, explicitSubs, expectedType) match {
+              OverloadResolver.resolveFunctionCall(typeUniverse, splatCandidates, argTypes, explicitSubs, expectedType) match {
                 case Right(fnDef) =>
                   val retType = fnDef.returnType.asInstanceOf[ProperType[TypeId]]
                   val s3 = s2.addContexts(fnDef.requireRuntimeContexts)
@@ -837,7 +859,8 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
 
           case LinkedInfo.MethodCandidates(name, _, candidates) =>
             val (effectiveCandidates, explicitSubs, sCandidates) = prepareTypeArgsAndSubs(candidates, typeArgs, attrTypeArgs, isMethod = false, begin, end, s1)
-            val (attrArgs, argTypes, s2) = checkArgumentGroupsWithCandidates(args, effectiveCandidates, isMethod = false, None, scope, sCandidates, explicitSubs)
+            val splatCandidates = effectiveCandidates.filter(c => candidateMatchesSplat(c, args, isMethod = false))
+            val (attrArgs, argTypes, s2) = checkArgumentGroupsWithCandidates(args, splatCandidates, isMethod = false, None, scope, sCandidates, explicitSubs)
             val flatArgTypes = argTypes.flatten
             if (effectiveCandidates.isEmpty && typeArgs.nonEmpty) {
               val expectedCount = candidates.headOption.map(c => TypeUnification.extractTypeParameters(c, isMethod = false).size).getOrElse(0)
@@ -846,7 +869,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
               val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs), begin, end, CoreTypes.NothingT)
               (attr, s2)
             } else {
-              OverloadResolver.resolveFunctionCall(typeUniverse, effectiveCandidates, argTypes, explicitSubs, expectedType) match {
+              OverloadResolver.resolveFunctionCall(typeUniverse, splatCandidates, argTypes, explicitSubs, expectedType) match {
                 case Right(fnDef) =>
                   val retType = fnDef.returnType.asInstanceOf[ProperType[TypeId]]
                   val s3 = s2.addContexts(fnDef.requireRuntimeContexts)
@@ -893,7 +916,8 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
                   case Type.Function(paramTypes, resultType) =>
                     val (attrArgs, argTypes, s2) = checkArgumentGroupsWithExpected(args, paramTypes, scope, s1)
                     val flatArgTypes = argTypes.flatten
-                    val s3 = if (paramTypes.size != flatArgTypes.size) {
+                    val hasSplat = args.exists(_.value.splat.isDefined)
+                    val s3 = if (hasSplat || paramTypes.size != flatArgTypes.size) {
                       s2.addError(Pos(SemanticError.NoSuchFunction(name, flatArgTypes), begin, end))
                     } else {
                       paramTypes.zip(flatArgTypes).foldLeft(s2) { case (accSt, (expected, actual)) =>
@@ -952,7 +976,8 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
         nameIdent.value match {
           case LinkedInfo.MethodCandidates(nameStr, _, candidates) =>
             val (effectiveCandidates, explicitSubs, sCandidates) = prepareTypeArgsAndSubs(candidates, typeArgs, attrTypeArgs, isMethod = true, begin, end, sQual)
-            val (attrArgs, argTypes, sArgs) = checkArgumentGroupsWithCandidates(args, effectiveCandidates, isMethod = true, Some(qualType), scope, sCandidates, explicitSubs)
+            val splatCandidates = effectiveCandidates.filter(c => candidateMatchesSplat(c, args, isMethod = true))
+            val (attrArgs, argTypes, sArgs) = checkArgumentGroupsWithCandidates(args, splatCandidates, isMethod = true, Some(qualType), scope, sCandidates, explicitSubs)
             val flatArgTypes = argTypes.flatten
             if (effectiveCandidates.isEmpty && typeArgs.nonEmpty) {
               val expectedCount = candidates.headOption.map(c => TypeUnification.extractTypeParameters(c, isMethod = true).size).getOrElse(0)
@@ -961,7 +986,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
               val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs), begin, end, CoreTypes.NothingT)
               (attr, sArgs)
             } else {
-              OverloadResolver.resolveMethodCall(typeUniverse, effectiveCandidates, qualType, argTypes, explicitSubs, expectedType) match {
+              OverloadResolver.resolveMethodCall(typeUniverse, splatCandidates, qualType, argTypes, explicitSubs, expectedType) match {
                 case Right(fnDef) =>
                   val retType = fnDef.returnType.asInstanceOf[ProperType[TypeId]]
                   val sFinal = sArgs.addContexts(fnDef.requireRuntimeContexts)
@@ -1001,7 +1026,8 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
             val candidates = methodResolver.getMethodCandidates(qualType, Name(nameStr), SignatureQuery.empty)
             if (candidates.nonEmpty) {
               val (effectiveCandidates, explicitSubs, sCandidates) = prepareTypeArgsAndSubs(candidates.toVector, typeArgs, attrTypeArgs, isMethod = true, begin, end, sQual)
-              val (attrArgs, argTypes, sArgs) = checkArgumentGroupsWithCandidates(args, effectiveCandidates, isMethod = true, Some(qualType), scope, sCandidates, explicitSubs)
+              val splatCandidates = effectiveCandidates.filter(c => candidateMatchesSplat(c, args, isMethod = true))
+              val (attrArgs, argTypes, sArgs) = checkArgumentGroupsWithCandidates(args, splatCandidates, isMethod = true, Some(qualType), scope, sCandidates, explicitSubs)
               val flatArgTypes = argTypes.flatten
               if (effectiveCandidates.isEmpty && typeArgs.nonEmpty) {
                 val expectedCount = candidates.headOption.map(c => TypeUnification.extractTypeParameters(c, isMethod = true).size).getOrElse(0)
@@ -1010,7 +1036,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
                 val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs), begin, end, CoreTypes.NothingT)
                 (attr, sArgs)
               } else {
-                OverloadResolver.resolveMethodCall(typeUniverse, effectiveCandidates, qualType, argTypes, explicitSubs, expectedType) match {
+                OverloadResolver.resolveMethodCall(typeUniverse, splatCandidates, qualType, argTypes, explicitSubs, expectedType) match {
                   case Right(fnDef) =>
                     val retType = fnDef.returnType.asInstanceOf[ProperType[TypeId]]
                     val sFinal = sArgs.addContexts(fnDef.requireRuntimeContexts)
@@ -1059,7 +1085,8 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
 
           case LinkedInfo.StaticFunctionCandidates(nameStr, _, candidates) =>
             val (effectiveCandidates, explicitSubs, sCandidates) = prepareTypeArgsAndSubs(candidates, typeArgs, attrTypeArgs, isMethod = false, begin, end, sQual)
-            val (attrArgs, argTypes, sArgs) = checkArgumentGroupsWithCandidates(args, effectiveCandidates, isMethod = false, None, scope, sCandidates, explicitSubs)
+            val splatCandidates = effectiveCandidates.filter(c => candidateMatchesSplat(c, args, isMethod = false))
+            val (attrArgs, argTypes, sArgs) = checkArgumentGroupsWithCandidates(args, splatCandidates, isMethod = false, None, scope, sCandidates, explicitSubs)
             val flatArgTypes = argTypes.flatten
             if (effectiveCandidates.isEmpty && typeArgs.nonEmpty) {
               val expectedCount = candidates.headOption.map(c => TypeUnification.extractTypeParameters(c, isMethod = false).size).getOrElse(0)
@@ -1068,7 +1095,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
               val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs), begin, end, CoreTypes.NothingT)
               (attr, sArgs)
             } else {
-              OverloadResolver.resolveFunctionCall(typeUniverse, effectiveCandidates, argTypes, explicitSubs, expectedType) match {
+              OverloadResolver.resolveFunctionCall(typeUniverse, splatCandidates, argTypes, explicitSubs, expectedType) match {
                 case Right(fnDef) =>
                   val retType = fnDef.returnType.asInstanceOf[ProperType[TypeId]]
                   val sFinal = sArgs.addContexts(fnDef.requireRuntimeContexts)
@@ -1131,7 +1158,8 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
           case Type.Function(paramTypes, resultType) =>
             val (attrArgs, argTypes, sArgs) = checkArgumentGroupsWithExpected(args, paramTypes, scope, sTarget)
             val flatArgTypes = argTypes.flatten
-            val sFinal = if (paramTypes.size != flatArgTypes.size) {
+            val hasSplat = args.exists(_.value.splat.isDefined)
+            val sFinal = if (hasSplat || paramTypes.size != flatArgTypes.size) {
               sArgs.addError(Pos(SemanticError.NoSuchFunction("<function>", flatArgTypes), begin, end))
             } else {
               paramTypes.zip(flatArgTypes).foldLeft(sArgs) { case (accSt, (expected, actual)) =>
@@ -1755,6 +1783,35 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
     (res.attrs, res.st)
   }
 
+  private val seqConstructor: Option[Type.Constructor[TypeId]] =
+    typeUniverse.nameIndex.get(Packages.scalettaCollection.qualify(StandardTypes.names.SeqT)) match {
+      case Some(c: Type.Constructor[TypeId]) => Some(c)
+      case _ => None
+    }
+
+  private def isSeq(t: Type[TypeId]): Boolean = t match {
+    case Type.Constructor(name, _) =>
+      seqConstructor.exists(_.name == name)
+    case _ => false
+  }
+
+  private def extractCollectionElementType(tpe: ProperType[TypeId]): Option[ProperType[TypeId]] = {
+    def extractFrom(t: Type[TypeId]): Option[ProperType[TypeId]] = t match {
+      case Type.Applied(c, args) if args.nonEmpty && isSeq(c) =>
+        args.head.value match {
+          case p: ProperType[TypeId] => Some(p)
+          case _ => None
+        }
+      case _ => None
+    }
+
+    extractFrom(tpe).orElse {
+      typeUniverse.hierarchy.allAncestors(tpe).foldLeft(Option.empty[ProperType[TypeId]]) { (found, anc) =>
+        found.orElse(extractFrom(anc))
+      }
+    }
+  }
+
   private def checkArgumentGroups(groups: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
                                   scope: UnifiedScope,
                                   state: State): (Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]], Vector[Vector[ProperType[TypeId]]], State) = {
@@ -1775,19 +1832,26 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
         val attrArg = Attributed[TypedPhase.Argument[Attributed]](TypedPhase.Argument(attrVal, attrName), arg.begin, arg.end, attrVal.properType)
         ArgGroupAcc(gAcc.attrArgs :+ attrArg, gAcc.argTypes :+ attrVal.properType, nextSt)
       }
-      val (attrSplat, finalSt) = group.value.splat match {
+      val (attrSplat, splatElemType, finalSt) = group.value.splat match {
         case Some(splat) =>
           val (attrVal, nextSt) = checkPosExpression(splat.value.value, scope, groupRes.st)
           val attrName = splat.value.name.map { n =>
             attrIdent(TypedInfo.FieldAccess(n.value.toString, attrVal.properType), n.begin, n.end, attrVal.properType)
           }
           val attrSplatArg = Attributed[TypedPhase.Argument[Attributed]](TypedPhase.Argument(attrVal, attrName), splat.begin, splat.end, attrVal.properType)
-          (Some(attrSplatArg), nextSt)
+          extractCollectionElementType(attrVal.properType) match {
+            case Some(elemType) =>
+              (Some(attrSplatArg), Some(elemType), nextSt)
+            case None =>
+              val errSt = nextSt.addError(Pos(SemanticError.SplatNonCollection(attrVal.properType), splat.begin, splat.end))
+              (Some(attrSplatArg), Some(CoreTypes.NothingT), errSt)
+          }
         case None =>
-          (None, groupRes.st)
+          (None, None, groupRes.st)
       }
+      val allGroupTypes = splatElemType.fold(groupRes.argTypes)(elem => groupRes.argTypes :+ elem)
       val attrGroup = Attributed[TypedPhase.ArgumentGroup[Attributed]](TypedPhase.ArgumentGroup(groupRes.attrArgs, attrSplat), group.begin, group.end, CoreTypes.UnitT)
-      GroupsAcc(acc.attrGroups :+ attrGroup, acc.groupTypes :+ groupRes.argTypes, finalSt)
+      GroupsAcc(acc.attrGroups :+ attrGroup, acc.groupTypes :+ allGroupTypes, finalSt)
     }
     (res.attrGroups, res.groupTypes, res.st)
   }
@@ -1814,19 +1878,26 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
         val attrArg = Attributed[TypedPhase.Argument[Attributed]](TypedPhase.Argument(attrVal, attrName), arg.begin, arg.end, attrVal.properType)
         ArgGroupAcc(gAcc.attrArgs :+ attrArg, gAcc.argTypes :+ attrVal.properType, nextSt)
       }
-      val (attrSplat, finalSt) = group.value.splat match {
+      val (attrSplat, splatElemType, finalSt) = group.value.splat match {
         case Some(splat) =>
           val (attrVal, nextSt) = checkPosExpression(splat.value.value, scope, groupRes.st)
           val attrName = splat.value.name.map { n =>
             attrIdent(TypedInfo.FieldAccess(n.value.toString, attrVal.properType), n.begin, n.end, attrVal.properType)
           }
           val attrSplatArg = Attributed[TypedPhase.Argument[Attributed]](TypedPhase.Argument(attrVal, attrName), splat.begin, splat.end, attrVal.properType)
-          (Some(attrSplatArg), nextSt)
+          extractCollectionElementType(attrVal.properType) match {
+            case Some(elemType) =>
+              (Some(attrSplatArg), Some(elemType), nextSt)
+            case None =>
+              val errSt = nextSt.addError(Pos(SemanticError.SplatNonCollection(attrVal.properType), splat.begin, splat.end))
+              (Some(attrSplatArg), Some(CoreTypes.NothingT), errSt)
+          }
         case None =>
-          (None, groupRes.st)
+          (None, None, groupRes.st)
       }
+      val allGroupTypes = splatElemType.fold(groupRes.argTypes)(elem => groupRes.argTypes :+ elem)
       val attrGroup = Attributed[TypedPhase.ArgumentGroup[Attributed]](TypedPhase.ArgumentGroup(groupRes.attrArgs, attrSplat), group.begin, group.end, CoreTypes.UnitT)
-      GroupsAcc(acc.attrGroups :+ attrGroup, acc.groupTypes :+ groupRes.argTypes, finalSt)
+      GroupsAcc(acc.attrGroups :+ attrGroup, acc.groupTypes :+ allGroupTypes, finalSt)
     }
     (res.attrGroups, res.groupTypes, res.st)
   }
@@ -1904,13 +1975,32 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
             }
         }
       }
+      val pass1SubsWithSplat = group.value.splat match {
+        case Some(splat) =>
+          val (attrVal, _) = checkPosExpression(splat.value.value, scope, acc.st)
+          extractCollectionElementType(attrVal.properType) match {
+            case Some(elemType) =>
+              val splatIdx = group.value.arguments.size
+              findFormalParamType(groupIdx, splatIdx) match {
+                case Some(formalType) =>
+                  val specializedFormal = TypeUnification.instantiate(formalType, pass1Subs)
+                  TypeUnification.unify(specializedFormal, elemType, pass1Subs, Some(typeUniverse.hierarchy)).getOrElse(pass1Subs)
+                case None =>
+                  pass1Subs
+              }
+            case None =>
+              pass1Subs
+          }
+        case None =>
+          pass1Subs
+      }
 
       case class ArgGroupAcc(attrArgs: Vector[Attributed[TypedPhase.Argument[Attributed]]],
                              argTypes: Vector[ProperType[TypeId]],
                              subs: Map[Type.Variable, ProperType[TypeId]],
                              st: State)
 
-      val groupInit = ArgGroupAcc(Vector.empty, Vector.empty, pass1Subs, acc.st)
+      val groupInit = ArgGroupAcc(Vector.empty, Vector.empty, pass1SubsWithSplat, acc.st)
 
       val groupRes = group.value.arguments.zipWithIndex.foldLeft(groupInit) { case (gAcc, (arg, argIdx)) =>
         val expectedType = findFormalParamType(groupIdx, argIdx).map { formalType =>
@@ -1931,20 +2021,35 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
         ArgGroupAcc(gAcc.attrArgs :+ attrArg, gAcc.argTypes :+ attrVal.properType, nextSubs, nextSt)
       }
 
-      val (attrSplat, finalSubs, finalSt) = group.value.splat match {
+      val (attrSplat, splatElemType, finalSubs, finalSt) = group.value.splat match {
         case Some(splat) =>
+          val splatIdx = group.value.arguments.size
           val (attrVal, nextSt) = checkPosExpression(splat.value.value, scope, groupRes.st)
           val attrName = splat.value.name.map { n =>
             attrIdent(TypedInfo.FieldAccess(n.value.toString, attrVal.properType), n.begin, n.end, attrVal.properType)
           }
           val attrSplatArg = Attributed[TypedPhase.Argument[Attributed]](TypedPhase.Argument(attrVal, attrName), splat.begin, splat.end, attrVal.properType)
-          (Some(attrSplatArg), groupRes.subs, nextSt)
+          extractCollectionElementType(attrVal.properType) match {
+            case Some(elemType) =>
+              val nextSubs = findFormalParamType(groupIdx, splatIdx) match {
+                case Some(formalType) =>
+                  val specializedFormal = TypeUnification.instantiate(formalType, groupRes.subs)
+                  TypeUnification.unify(specializedFormal, elemType, groupRes.subs, Some(typeUniverse.hierarchy)).getOrElse(groupRes.subs)
+                case None =>
+                  groupRes.subs
+              }
+              (Some(attrSplatArg), Some(elemType), nextSubs, nextSt)
+            case None =>
+              val errSt = nextSt.addError(Pos(SemanticError.SplatNonCollection(attrVal.properType), splat.begin, splat.end))
+              (Some(attrSplatArg), Some(CoreTypes.NothingT), groupRes.subs, errSt)
+          }
         case None =>
-          (None, groupRes.subs, groupRes.st)
+          (None, None, groupRes.subs, groupRes.st)
       }
 
+      val allGroupTypes = splatElemType.fold(groupRes.argTypes)(elem => groupRes.argTypes :+ elem)
       val attrGroup = Attributed[TypedPhase.ArgumentGroup[Attributed]](TypedPhase.ArgumentGroup(groupRes.attrArgs, attrSplat), group.begin, group.end, CoreTypes.UnitT)
-      GroupsAcc(acc.attrGroups :+ attrGroup, acc.groupTypes :+ groupRes.argTypes, finalSubs, finalSt)
+      GroupsAcc(acc.attrGroups :+ attrGroup, acc.groupTypes :+ allGroupTypes, finalSubs, finalSt)
     }
 
     (res.attrGroups, res.groupTypes, res.st)

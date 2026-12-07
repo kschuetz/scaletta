@@ -231,28 +231,25 @@ object OverloadTable {
             case Some(v) =>
               fixedResult match {
                 case Some(fixedSubs) =>
-                  varArgs.foldLeft(Option(fixedSubs)) {
-                    case (Some(currentSubs), arg) =>
-                      val currentVarType = TypeUnification.instantiate(v.typ, currentSubs)
-                      if (!currentVarType.isGround) {
-                        TypeUnification.unify(currentVarType, arg, currentSubs, Some(typeUniverse.hierarchy)) match {
-                          case Some(newSubs) =>
-                            val postType = TypeUnification.instantiate(currentVarType, newSubs)
-                            if (checkArgCompatibility(typeUniverse, arg, postType, allowConversions)) {
-                              Some(newSubs)
-                            } else {
-                              None
-                            }
-                          case None => None
+                  if (varArgs.isEmpty) {
+                    Some(fixedSubs)
+                  } else {
+                    val currentVarType = TypeUnification.instantiate(v.typ, fixedSubs)
+                    val varLub = typeUniverse.hierarchy.lub(varArgs)
+                    val varSubsOpt = if (!currentVarType.isGround) {
+                      TypeUnification.unify(currentVarType, varLub, fixedSubs, Some(typeUniverse.hierarchy))
+                    } else {
+                      Some(fixedSubs)
+                    }
+                    varSubsOpt match {
+                      case Some(varSubs) =>
+                        val postVarType = TypeUnification.instantiate(v.typ, varSubs)
+                        val allCompatible = varArgs.forall { arg =>
+                          checkArgCompatibility(typeUniverse, arg, postVarType, allowConversions)
                         }
-                      } else {
-                        if (checkArgCompatibility(typeUniverse, arg, currentVarType, allowConversions)) {
-                          Some(currentSubs)
-                        } else {
-                          None
-                        }
-                      }
-                    case (None, _) => None
+                        if (allCompatible) Some(varSubs) else None
+                      case None => None
+                    }
                   }
                 case None => None
               }
@@ -288,9 +285,21 @@ object OverloadTable {
             val allVars = TypeUnification.extractVariables(definition)
             val unconstrainedVars = allVars.filterNot(contextualSubs.contains)
             val unconstrainedSorted = unconstrainedVars.toVector.sortBy(_.paramIndex)
+            val excludeVariadicGroups = if (singleEmptyMatch) {
+              definition.paramGroups.indices.toSet
+            } else {
+              definition.paramGroups.zip(argTypes).zipWithIndex.foldLeft(Set.empty[Int]) {
+                case (acc, ((formalGroup, argGroup), gIdx)) =>
+                  if (formalGroup.variadic.isDefined && argGroup.size == formalGroup.params.size) {
+                    acc + gIdx
+                  } else {
+                    acc
+                  }
+              }
+            }
             val groundedSubsRes = unconstrainedSorted.foldLeft[Either[ResolutionError, Map[Type.Variable, ProperType[TypeId]]]](Right(contextualSubs)) { (accRes, v) =>
               accRes.flatMap { currSubs =>
-                val variance = TypeUnification.computeVariableVariance(definition, v)
+                val variance = TypeUnification.computeVariableVariance(definition, v, excludeVariadicGroups)
                 variance match {
                   case Variance.Covariant =>
                     Right(currSubs + (v -> CoreTypes.NothingT))

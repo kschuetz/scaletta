@@ -311,15 +311,22 @@ object TypeUnification {
   /**
    * Computes the overall variance of `target` within `definition`.
    * Return type is treated as covariant position (+), and parameter types as contravariant positions (-).
+   * Unsupplied variadic parameter groups (specified by excludeVariadicGroups) are omitted from parameter variance.
    */
-  def computeVariableVariance(definition: NativeFunctionDefinition, target: Type.Variable): Variance = {
+  def computeVariableVariance(definition: NativeFunctionDefinition,
+                              target: Type.Variable,
+                              excludeVariadicGroups: Set[Int] = Set.empty): Variance = {
     val retVariance = computeTypeVariance(definition.returnType, target, Variance.Covariant)
-    val paramVariance = definition.paramGroups.foldLeft(Option.empty[Variance]) { (acc, g) =>
+    val paramVariance = definition.paramGroups.zipWithIndex.foldLeft(Option.empty[Variance]) { case (acc, (g, gIdx)) =>
       val gParamsVar = g.params.foldLeft(acc) { (pAcc, p) =>
         combineVariances(pAcc, computeTypeVariance(p.typ, target, Variance.Contravariant))
       }
-      g.variadic.fold(gParamsVar) { v =>
-        combineVariances(gParamsVar, computeTypeVariance(v.typ, target, Variance.Contravariant))
+      if (excludeVariadicGroups.contains(gIdx)) {
+        gParamsVar
+      } else {
+        g.variadic.fold(gParamsVar) { v =>
+          combineVariances(gParamsVar, computeTypeVariance(v.typ, target, Variance.Contravariant))
+        }
       }
     }
     combineVariances(retVariance, paramVariance).getOrElse(Variance.Invariant)

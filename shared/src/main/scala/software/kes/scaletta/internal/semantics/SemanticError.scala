@@ -55,6 +55,8 @@ object SemanticError {
 
   final case class UnresolvedTypeParameter(variable: ProperType[TypeId]) extends SemanticError
 
+  final case class SplatNonCollection(actual: ProperType[TypeId]) extends SemanticError
+
   // Type resolution errors
   final case class TypeResolution(error: TypeResolutionError) extends SemanticError
 }

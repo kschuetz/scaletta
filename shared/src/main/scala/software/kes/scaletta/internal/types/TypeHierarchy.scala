@@ -1,6 +1,6 @@
 package software.kes.scaletta.internal.types
 
-import software.kes.scaletta.api.Type
+import software.kes.scaletta.api.{ProperType, Type}
 
 trait TypeHierarchy[T] {
   def relationshipFor(lhs: Type[T], rhs: Type[T]): TypeRelationship[T]
@@ -21,4 +21,12 @@ trait TypeHierarchy[T] {
    * Returns true if the first type is a subtype of the second type.
    */
   def isSubtype(lhs: Type[T], rhs: Type[T]): Boolean
+
+  def leastUpperBound(a: Type[T], b: Type[T]): Type[T]
+
+  def greatestLowerBound(a: Type[T], b: Type[T]): Type[T]
+
+  def lub(types: Seq[ProperType[T]]): ProperType[T]
+
+  def findCommonSupertype(a: Type[T], b: Type[T]): Option[Type[T]]
 }

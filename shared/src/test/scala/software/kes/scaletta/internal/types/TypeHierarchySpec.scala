@@ -2,7 +2,7 @@ package software.kes.scaletta.internal.types
 
 import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
-import software.kes.scaletta.api.Type
+import software.kes.scaletta.api.{ProperType, Type}
 
 import scala.annotation.tailrec
 import scala.collection.immutable.Queue
@@ -126,6 +126,27 @@ class TypeHierarchySpec extends AnyFunSpec with Matchers {
 
       go(Queue(t), Set(t), Set.empty)
     }
+
+    def leastUpperBound(a: Type[TestType], b: Type[TestType]): Type[TestType] =
+      findCommonSupertype(a, b).getOrElse(Type.Top)
+
+    def greatestLowerBound(a: Type[TestType], b: Type[TestType]): Type[TestType] =
+      if (isSubtype(a, b)) a
+      else if (isSubtype(b, a)) b
+      else Type.Bottom
+
+    def lub(types: Seq[ProperType[TestType]]): ProperType[TestType] =
+      if (types.isEmpty) Type.Bottom
+      else types.reduce((a, b) => leastUpperBound(a, b).asInstanceOf[ProperType[TestType]])
+
+    def findCommonSupertype(a: Type[TestType], b: Type[TestType]): Option[Type[TestType]] =
+      if (a == b) Some(a)
+      else if (isSubtype(a, b)) Some(b)
+      else if (isSubtype(b, a)) Some(a)
+      else relationshipFor(a, b) match {
+        case TypeRelationship.HaveCommonSupertype(c) => Some(c)
+        case _ => None
+      }
   }
 
   private def toNominal(t: TestType): Type[TestType] = Type.Nominal(t)

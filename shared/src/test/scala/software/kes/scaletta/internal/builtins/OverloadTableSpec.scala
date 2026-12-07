@@ -453,7 +453,7 @@ class OverloadTableSpec extends AnyFunSpec with Matchers {
       ))
     }
 
-    it("should reject incompatible variadic arguments for polymorphic function") {
+    it("should infer common supertype for heterogeneous variadic arguments in polymorphic function") {
       val fnVariadic = NativeFunctionDefinition(
         paramGroups = Vector(
           ParameterGroup.variadic(
@@ -471,7 +471,15 @@ class OverloadTableSpec extends AnyFunSpec with Matchers {
         Vector(fnVariadic),
         Vector(Vector(intT, stringT))
       )
-      res shouldBe Left(ResolutionError.NotFound)
+      res shouldBe Right(fnVariadic.copy(
+        paramGroups = Vector(
+          ParameterGroup.variadic(
+            Vector.empty,
+            VariadicParameter(Name("elems"), anyT)
+          )
+        ),
+        returnType = vectorOf(anyT)
+      ))
     }
 
     it("should detect symmetric ambiguity between polymorphic overloads") {
