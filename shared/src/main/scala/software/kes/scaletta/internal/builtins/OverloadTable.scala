@@ -162,6 +162,10 @@ object OverloadTable {
     }
   }
 
+  private def isSingleEmptyParamGroup(definition: NativeFunctionDefinition): Boolean = {
+    definition.paramGroups.size == 1 && definition.paramGroups.head.params.isEmpty && definition.paramGroups.head.variadic.isEmpty
+  }
+
   private def isApplicablePolymorphic(typeUniverse: TypeUniverse,
                                       definition: NativeFunctionDefinition,
                                       argTypes: Vector[Vector[ProperType[TypeId]]],
@@ -182,10 +186,11 @@ object OverloadTable {
                                         allowConversions: Boolean,
                                         initialSubs: Map[Type.Variable, ProperType[TypeId]],
                                         expectedReturnType: Option[ProperType[TypeId]]): Either[ResolutionError, NativeFunctionDefinition] = {
-    if (definition.paramGroups.size != argTypes.size) {
+    val singleEmptyMatch = argTypes.isEmpty && isSingleEmptyParamGroup(definition)
+    if (!singleEmptyMatch && definition.paramGroups.size != argTypes.size) {
       Left(ResolutionError.NotFound)
     } else {
-      val aritiesMatch = definition.paramGroups.zip(argTypes).forall { case (formalGroup, argGroup) =>
+      val aritiesMatch = singleEmptyMatch || definition.paramGroups.zip(argTypes).forall { case (formalGroup, argGroup) =>
         formalGroup.variadic match {
           case Some(_) => argGroup.size >= formalGroup.params.size
           case None => argGroup.size == formalGroup.params.size
@@ -258,10 +263,14 @@ object OverloadTable {
           }
         }
 
-        val allGroupsResult = definition.paramGroups.zip(argTypes).foldLeft(Option(initialSubs)) {
-          case (Some(subs), (formalGroup, argGroup)) =>
-            processGroup(formalGroup, argGroup, subs)
-          case (None, _) => None
+        val allGroupsResult = if (singleEmptyMatch) {
+          Some(initialSubs)
+        } else {
+          definition.paramGroups.zip(argTypes).foldLeft(Option(initialSubs)) {
+            case (Some(subs), (formalGroup, argGroup)) =>
+              processGroup(formalGroup, argGroup, subs)
+            case (None, _) => None
+          }
         }
 
         allGroupsResult match {
@@ -345,7 +354,9 @@ object OverloadTable {
   private def isApplicable(typeUniverse: TypeUniverse,
                            definition: NativeFunctionDefinition,
                            argTypes: Vector[Vector[ProperType[TypeId]]]): Boolean = {
-    if (definition.paramGroups.size != argTypes.size) {
+    if (argTypes.isEmpty && isSingleEmptyParamGroup(definition)) {
+      true
+    } else if (definition.paramGroups.size != argTypes.size) {
       false
     } else {
       definition.paramGroups.zip(argTypes).forall { case (formalGroup, argGroup) =>
@@ -370,7 +381,9 @@ object OverloadTable {
   private def isApplicableWithConversions(typeUniverse: TypeUniverse,
                                           definition: NativeFunctionDefinition,
                                           argTypes: Vector[Vector[ProperType[TypeId]]]): Boolean = {
-    if (definition.paramGroups.size != argTypes.size) {
+    if (argTypes.isEmpty && isSingleEmptyParamGroup(definition)) {
+      true
+    } else if (definition.paramGroups.size != argTypes.size) {
       false
     } else {
       definition.paramGroups.zip(argTypes).forall { case (formalGroup, argGroup) =>
@@ -504,35 +517,39 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
   def findCandidates(typeUniverse: TypeUniverse,
                      query: SignatureQuery): List[NativeFunctionDefinition] = {
     variations.foldLeft(List.empty[NativeFunctionDefinition]) { (acc, variation) =>
-      val matches = variation.paramGroups.size == query.groups.size &&
-        variation.paramGroups.zip(query.groups).forall { case (formalGroup, queryGroup) =>
-          formalGroup.variadic match {
-            case Some(v) =>
-              queryGroup.parameters.size >= formalGroup.params.size && {
-                val (fixedQuery, variadicQuery) = queryGroup.parameters.splitAt(formalGroup.params.size)
-                formalGroup.params.zip(fixedQuery).forall {
-                  case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
-                    isParamCompatible(typeUniverse, queryType, formalParam.typ)
-                  case (_, SignatureQueryParameter.Unknown) =>
-                    true
-                } &&
-                  variadicQuery.forall {
-                    case SignatureQueryParameter.OfType(queryType) =>
-                      isParamCompatible(typeUniverse, queryType, v.typ)
-                    case SignatureQueryParameter.Unknown =>
+      val matches = if (query.groups.isEmpty && OverloadTable.isSingleEmptyParamGroup(variation)) {
+        true
+      } else {
+        variation.paramGroups.size == query.groups.size &&
+          variation.paramGroups.zip(query.groups).forall { case (formalGroup, queryGroup) =>
+            formalGroup.variadic match {
+              case Some(v) =>
+                queryGroup.parameters.size >= formalGroup.params.size && {
+                  val (fixedQuery, variadicQuery) = queryGroup.parameters.splitAt(formalGroup.params.size)
+                  formalGroup.params.zip(fixedQuery).forall {
+                    case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
+                      isParamCompatible(typeUniverse, queryType, formalParam.typ)
+                    case (_, SignatureQueryParameter.Unknown) =>
+                      true
+                  } &&
+                    variadicQuery.forall {
+                      case SignatureQueryParameter.OfType(queryType) =>
+                        isParamCompatible(typeUniverse, queryType, v.typ)
+                      case SignatureQueryParameter.Unknown =>
+                        true
+                    }
+                }
+              case None =>
+                formalGroup.params.size == queryGroup.parameters.size &&
+                  formalGroup.params.zip(queryGroup.parameters).forall {
+                    case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
+                      isParamCompatible(typeUniverse, queryType, formalParam.typ)
+                    case (_, SignatureQueryParameter.Unknown) =>
                       true
                   }
-              }
-            case None =>
-              formalGroup.params.size == queryGroup.parameters.size &&
-                formalGroup.params.zip(queryGroup.parameters).forall {
-                  case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
-                    isParamCompatible(typeUniverse, queryType, formalParam.typ)
-                  case (_, SignatureQueryParameter.Unknown) =>
-                    true
-                }
+            }
           }
-        }
+      }
       if (matches) acc :+ variation else acc
     }
   }
@@ -571,35 +588,39 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
   def findCandidatesWithConversions(typeUniverse: TypeUniverse,
                                     query: SignatureQuery): List[NativeFunctionDefinition] = {
     variations.foldLeft(List.empty[NativeFunctionDefinition]) { (acc, variation) =>
-      val matches = variation.paramGroups.size == query.groups.size &&
-        variation.paramGroups.zip(query.groups).forall { case (formalGroup, queryGroup) =>
-          formalGroup.variadic match {
-            case Some(v) =>
-              queryGroup.parameters.size >= formalGroup.params.size && {
-                val (fixedQuery, variadicQuery) = queryGroup.parameters.splitAt(formalGroup.params.size)
-                formalGroup.params.zip(fixedQuery).forall {
-                  case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
-                    isParamCompatibleWithConversions(typeUniverse, queryType, formalParam.typ)
-                  case (_, SignatureQueryParameter.Unknown) =>
-                    true
-                } &&
-                  variadicQuery.forall {
-                    case SignatureQueryParameter.OfType(queryType) =>
-                      isParamCompatibleWithConversions(typeUniverse, queryType, v.typ)
-                    case SignatureQueryParameter.Unknown =>
+      val matches = if (query.groups.isEmpty && OverloadTable.isSingleEmptyParamGroup(variation)) {
+        true
+      } else {
+        variation.paramGroups.size == query.groups.size &&
+          variation.paramGroups.zip(query.groups).forall { case (formalGroup, queryGroup) =>
+            formalGroup.variadic match {
+              case Some(v) =>
+                queryGroup.parameters.size >= formalGroup.params.size && {
+                  val (fixedQuery, variadicQuery) = queryGroup.parameters.splitAt(formalGroup.params.size)
+                  formalGroup.params.zip(fixedQuery).forall {
+                    case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
+                      isParamCompatibleWithConversions(typeUniverse, queryType, formalParam.typ)
+                    case (_, SignatureQueryParameter.Unknown) =>
+                      true
+                  } &&
+                    variadicQuery.forall {
+                      case SignatureQueryParameter.OfType(queryType) =>
+                        isParamCompatibleWithConversions(typeUniverse, queryType, v.typ)
+                      case SignatureQueryParameter.Unknown =>
+                        true
+                    }
+                }
+              case None =>
+                formalGroup.params.size == queryGroup.parameters.size &&
+                  formalGroup.params.zip(queryGroup.parameters).forall {
+                    case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
+                      isParamCompatibleWithConversions(typeUniverse, queryType, formalParam.typ)
+                    case (_, SignatureQueryParameter.Unknown) =>
                       true
                   }
-              }
-            case None =>
-              formalGroup.params.size == queryGroup.parameters.size &&
-                formalGroup.params.zip(queryGroup.parameters).forall {
-                  case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
-                    isParamCompatibleWithConversions(typeUniverse, queryType, formalParam.typ)
-                  case (_, SignatureQueryParameter.Unknown) =>
-                    true
-                }
+            }
           }
-        }
+      }
       if (matches) acc :+ variation else acc
     }
   }

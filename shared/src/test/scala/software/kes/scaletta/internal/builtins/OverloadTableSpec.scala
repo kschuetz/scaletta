@@ -97,6 +97,11 @@ class OverloadTableSpec extends AnyFunSpec with Matchers {
       val query = SignatureQuery.of(intT, intT)
       tableWithVar.findCandidates(universe, query) shouldBe empty
     }
+
+    it("should match single empty parameter group when query has zero groups") {
+      val emptyTable = OverloadTable(List(fnEmpty))
+      emptyTable.findCandidates(universe, SignatureQuery.empty) should contain(fnEmpty)
+    }
   }
 
   describe("OverloadTable.resolveBestMatch") {
@@ -203,6 +208,11 @@ class OverloadTableSpec extends AnyFunSpec with Matchers {
 
       val queryNumber = SignatureQuery.of(numberT, intT)
       tableVar.resolveBestMatch(universe, queryNumber) shouldBe Right(fnVarNumber)
+    }
+
+    it("should resolve single empty parameter group when query has zero groups") {
+      val emptyTable = OverloadTable(List(fnEmpty))
+      emptyTable.resolveBestMatch(universe, SignatureQuery.empty) shouldBe Right(fnEmpty)
     }
 
     it("should score conversion costs across multiple trailing variadic arguments") {
@@ -535,6 +545,19 @@ class OverloadTableSpec extends AnyFunSpec with Matchers {
         returnType = Type.tuple(stringT, CoreTypes.DoubleT)
       ))
     }
+
+    it("should resolve parameterless polymorphic call with explicit type arguments (Vector.empty[Int])") {
+      val res = OverloadTable.resolveFunctionCall(
+        universe,
+        Vector(fnEmpty),
+        Vector.empty,
+        initialSubs = Map(Type.Variable(0, 0) -> intT),
+        expectedReturnType = None
+      )
+      res shouldBe Right(fnEmpty.copy(
+        returnType = vectorOf(intT)
+      ))
+    }
   }
 
   object Fixtures {
@@ -595,6 +618,13 @@ class OverloadTableSpec extends AnyFunSpec with Matchers {
       returnType = Type.Variable(1, 0),
       pure = true,
       nativeFunctionId = NativeFunctionId(109)
+    )
+
+    val fnEmpty = NativeFunctionDefinition(
+      paramGroups = Vector(ParameterGroup(Vector.empty, None)),
+      returnType = vectorOf(Type.Variable(0, 0)),
+      pure = true,
+      nativeFunctionId = NativeFunctionId(113)
     )
 
     val fn1 = NativeFunctionDefinition(

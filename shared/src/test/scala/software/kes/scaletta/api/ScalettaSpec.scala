@@ -221,7 +221,7 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
     describe("explicit type arguments on function and method calls") {
       val scaletta = Scaletta.builder.addModule(collectionsModule).build
 
-      ignore("should successfully compile parameterless calls with explicit type arguments (Vector.empty[Int] and Vector.empty[Int]())") {
+      it("should successfully compile parameterless calls with explicit type arguments (Vector.empty[Int] and Vector.empty[Int]())") {
         val result1 = scaletta.compile("Vector.empty[Int]()")
         result1.isSuccess shouldBe true
         result1.errors shouldBe empty
@@ -260,7 +260,7 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
         result.errors shouldBe empty
       }
 
-      ignore("should successfully compile type ascriptions matching explicit type arguments") {
+      it("should successfully compile type ascriptions matching explicit type arguments") {
         val result1 = scaletta.compile("{ val v: Vector[Int] = Vector.empty[Int](); v }")
         result1.isSuccess shouldBe true
         result1.errors shouldBe empty

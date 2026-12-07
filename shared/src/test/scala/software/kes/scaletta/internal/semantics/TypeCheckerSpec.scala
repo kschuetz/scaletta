@@ -997,7 +997,7 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         assertNoTypeVariables(res.attributed)
       }
 
-      ignore("resolves static factory with explicit type arguments without parens (Vector.empty[Int])") {
+      it("resolves static factory with explicit type arguments without parens (Vector.empty[Int])") {
         val res = typeCheckHof("Vector.empty[Int]")
         res.hasErrors shouldBe false
         val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
@@ -1013,7 +1013,7 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         assertNoTypeVariables(res.attributed)
       }
 
-      ignore("resolves root function with explicit type arguments without parens (emptyVector[String])") {
+      it("resolves root function with explicit type arguments without parens (emptyVector[String])") {
         val res = typeCheckHof("emptyVector[String]")
         res.hasErrors shouldBe false
         val expectedVecStr = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.StringT)
@@ -1029,7 +1029,7 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         assertNoTypeVariables(res.attributed)
       }
 
-      ignore("resolves multiple explicit type arguments without parens (invariantFactory[String, Int])") {
+      it("resolves multiple explicit type arguments without parens (invariantFactory[String, Int])") {
         val res = typeCheckHof("invariantFactory[String, Int]")
         res.hasErrors shouldBe false
         val expectedMap = TypeApplier.fromNode(hofFixture.mapT).applyAll(CoreTypes.StringT, CoreTypes.IntT)
