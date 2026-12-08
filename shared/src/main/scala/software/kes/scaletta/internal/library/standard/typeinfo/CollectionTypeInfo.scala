@@ -32,6 +32,9 @@ object CollectionTypeInfo {
   final val VectorWithFilterT = RuntimeTypeInfo(_.isInstanceOf[VectorWithFilter],
     unapplySeq(_.isInstanceOf[VectorWithFilter]))
 
+  final val SeqT = RuntimeTypeInfo(_.isInstanceOf[Seq[_]],
+    unapplySeq(_.isInstanceOf[Seq[_]]))
+
   final val SetT = RuntimeTypeInfo(_.isInstanceOf[Set[_]])
 
   final val MapT = RuntimeTypeInfo(_.isInstanceOf[Map[_, _]])

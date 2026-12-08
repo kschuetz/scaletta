@@ -76,8 +76,12 @@ private[scaletta] final class StandardTypesImpl(registry: TypeRegistryBootstrap)
     registry.registerCoreRefType(base(names.StringT), CoreTypes.StringT, CoreTypeInfo.StringT)
 
   val IterableOnceT: Type.Constructor[TypeId] =
-    registry.addTypeConstructor(base(names.IterableOnceT),
+    registry.addTypeConstructor(collection(names.IterableOnceT),
       singleCovariant, CollectionTypeInfo.IterableOnceT)
+
+  val SeqT: Type.Constructor[TypeId] =
+    registry.addTypeConstructor(collection(names.SeqT),
+      singleCovariant, CollectionTypeInfo.SeqT)
 
   val OptionT: Type.Constructor[TypeId] =
     registry.addTypeConstructor(base(names.OptionT),

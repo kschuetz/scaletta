@@ -24,6 +24,7 @@ object StandardTypes {
     val NothingT = Name("Nothing")
     val NullT = Name("Null")
     val OptionT = Name("Option")
+    val SeqT = Name("Seq")
     val SetT = Name("Set")
     val ShortT = Name("Short")
     val SomeT = Name("Some")
@@ -74,6 +75,8 @@ trait StandardTypes {
   def NullT: ProperType[TypeId]
 
   def OptionT: Type.Constructor[TypeId]
+
+  def SeqT: Type.Constructor[TypeId]
 
   def SetT: Type.Constructor[TypeId]
 

@@ -59,5 +59,13 @@ final class StandardTypesSubtypingSpec extends AnyFunSpec with Matchers {
       hierarchy.relationshipFor(standardTypes.NilT, consInt).commonSupertype shouldBe Some(listInt)
       hierarchy.relationshipFor(consInt, standardTypes.NilT).commonSupertype shouldBe Some(listInt)
     }
+
+    it("Seq and IterableOnce should be in the scaletta.collection package") {
+      val universe = registry.build()
+      universe.nameIndex.get(Packages.scalettaCollection.qualify(StandardTypes.names.SeqT)) shouldBe Some(standardTypes.SeqT)
+      universe.nameIndex.get(Packages.scalettaCollection.qualify(StandardTypes.names.IterableOnceT)) shouldBe Some(standardTypes.IterableOnceT)
+      universe.nameIndex.get(Packages.scaletta.qualify(StandardTypes.names.SeqT)) shouldBe None
+      universe.nameIndex.get(Packages.scaletta.qualify(StandardTypes.names.IterableOnceT)) shouldBe None
+    }
   }
 }
