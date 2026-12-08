@@ -155,10 +155,21 @@ private[scaletta] final class StandardTypesImpl(registry: TypeRegistryBootstrap)
   )
 
   private val iterableOnceApplied: ProperType[TypeId] = TypeApplier.fromNode(IterableOnceT).applyAll(Type.variable(0))
+  private val seqApplied: ProperType[TypeId] = TypeApplier.fromNode(SeqT).applyAll(Type.variable(0))
 
   registry.addRelationship(
     supertype = iterableOnceApplied,
+    subtype = SeqT
+  )
+
+  registry.addRelationship(
+    supertype = seqApplied,
     subtype = ListT
+  )
+
+  registry.addRelationship(
+    supertype = seqApplied,
+    subtype = VectorT
   )
 
   registry.addRelationship(
@@ -169,11 +180,6 @@ private[scaletta] final class StandardTypesImpl(registry: TypeRegistryBootstrap)
   registry.addRelationship(
     supertype = iterableOnceApplied,
     subtype = SetT
-  )
-
-  registry.addRelationship(
-    supertype = iterableOnceApplied,
-    subtype = VectorT
   )
 
   private def base(name: Name): QualifiedName.Full =
