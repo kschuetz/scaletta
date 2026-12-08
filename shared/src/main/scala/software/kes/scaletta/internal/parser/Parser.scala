@@ -91,17 +91,21 @@ final class Parser private() {
     }
 
     private def shouldContinueWithIdentifier(minBindingPower: BindingPower, idToken: Token.Identifier): Boolean = {
-      val bp = Operators.bindingPower(idToken)
-      if (bp > minBindingPower) {
-        // Alphanumeric infix check: if we are at the top level and it's not a symbolic operator,
-        // ensure it's actually followed by an expression to avoid consuming trailing garbage.
-        if (minBindingPower == BindingPower.Minimum && !idToken.isInstanceOf[Token.Identifier.Operator]) {
-          isFollowedByExpression
-        } else {
-          true
-        }
-      } else {
+      if (idToken.name == "*" && isSplatAsterisk) {
         false
+      } else {
+        val bp = Operators.bindingPower(idToken)
+        if (bp > minBindingPower) {
+          // Alphanumeric infix check: if we are at the top level and it's not a symbolic operator,
+          // ensure it's actually followed by an expression to avoid consuming trailing garbage.
+          if (minBindingPower == BindingPower.Minimum && !idToken.isInstanceOf[Token.Identifier.Operator]) {
+            isFollowedByExpression
+          } else {
+            true
+          }
+        } else {
+          false
+        }
       }
     }
 
@@ -111,6 +115,16 @@ final class Parser private() {
       } else {
         Operators.bindingPower(rw) > minBindingPower
       }
+    }
+
+    private def isSplatAsterisk: Boolean = {
+      (scanner.peek(1).value match {
+        case id: Token.Identifier if id.name == "*" => true
+        case _ => false
+      }) && (scanner.peek(2).value match {
+        case Token.RParen | Token.Comma | Token.EndOfInput | Token.RBrace => true
+        case _ => false
+      })
     }
 
     private def isSplatAscription: Boolean = {
@@ -1497,7 +1511,10 @@ final class Parser private() {
                 val error = if (diagnostics.hasErrors) diagnostics.errors.last.value else ParseError.MissingExpression("named argument value")
                 syntheticExpression(error, nextToken.begin, nextToken.end)
               }
-              if (isSplatAscription) {
+              if (isSplatAsterisk) {
+                val starToken = scanner.get() // consume '*'
+                (Pos(Argument(valueExpr, Some(idPos)), expr.begin, starToken.end), true)
+              } else if (isSplatAscription) {
                 scanner.get() // consume ':'
                 scanner.get() // consume '_'
                 val starToken = scanner.get() // consume '*'
@@ -1506,7 +1523,10 @@ final class Parser private() {
                 (Pos(Argument(valueExpr, Some(idPos)), expr.begin, valueExpr.end), false)
               }
             case _ =>
-              if (isSplatAscription) {
+              if (isSplatAsterisk) {
+                val starToken = scanner.get() // consume '*'
+                (Pos(Argument(expr), expr.begin, starToken.end), true)
+              } else if (isSplatAscription) {
                 scanner.get() // consume ':'
                 scanner.get() // consume '_'
                 val starToken = scanner.get() // consume '*'

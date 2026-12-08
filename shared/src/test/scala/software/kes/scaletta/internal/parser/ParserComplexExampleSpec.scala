@@ -653,6 +653,33 @@ class ParserComplexExampleSpec extends AnyFunSuite with Matchers {
       )
   }
 
+  // Variadic Function Call with Scala 3 Sequence Argument Syntax
+  test(example) {
+    """{
+      |  def sum(head: Int, tail: Int*): Int = head
+      |  val rest = Vector(43, 47, 53)
+      |  sum(41, rest*)
+      |}""".stripMargin shouldParseTo
+      block(
+        callWithSplat(ref("sum"), Vector(arg(lit(41))), splatArg(ref("rest"))),
+        defDecl("sum")
+          .groupVariadic(Vector(param("head", "Int")), param("tail", "Int"))
+          .returnType("Int")
+          .body(ref("head")),
+        valId("rest", callSimple(ref("Vector"), lit(43), lit(47), lit(53)))
+      )
+  }
+
+  // Nested Calls and Method Chains with Scala 3 Sequence Arguments
+  test(example) {
+    """combine(prefix, transform(data, options*)*)""" shouldParseTo
+      callWithSplat(
+        ref("combine"),
+        Vector(arg(ref("prefix"))),
+        splatArg(callWithSplat(ref("transform"), Vector(arg(ref("data"))), splatArg(ref("options"))))
+      )
+  }
+
   private def example(implicit pos: Position): String =
     s"Example on line ${pos.lineNumber}"
 

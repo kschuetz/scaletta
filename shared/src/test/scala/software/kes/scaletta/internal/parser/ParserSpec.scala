@@ -118,14 +118,50 @@ class ParserSpec extends AnyFunSpec with Matchers with TableDrivenPropertyChecks
           "f(obj.items: _*)" shouldParseTo callWithSplat(ref("f"), splatArg(select(ref("obj"), "items")))
         }
 
-        it("should fail when an argument follows a sequence argument") {
+        it("should parse a function call with a Scala 3 sequence argument (f(xs*))") {
+          "f(xs*)" shouldParseTo callWithSplat(ref("f"), splatArg(ref("xs")))
+        }
+
+        it("should parse a function call with positional arguments and a Scala 3 sequence argument (f(1, 2, xs*))") {
+          "f(1, 2, xs*)" shouldParseTo callWithSplat(ref("f"), Vector(arg(lit(1)), arg(lit(2))), splatArg(ref("xs")))
+        }
+
+        it("should parse a Scala 3 sequence argument with a complex expression (f(1, (xs ++ ys)*))") {
+          "f(1, (xs ++ ys)*)" shouldParseTo callWithSplat(ref("f"), Vector(arg(lit(1))), splatArg(infix(ref("xs"), "++", ref("ys"))))
+        }
+
+        it("should parse a Scala 3 sequence argument with member selection (f(obj.items*))") {
+          "f(obj.items*)" shouldParseTo callWithSplat(ref("f"), splatArg(select(ref("obj"), "items")))
+        }
+
+        it("should parse a named sequence argument with Scala 3 syntax (f(items = xs*))") {
+          "f(items = xs*)" shouldParseTo callWithSplat(ref("f"), namedSplatArg("items", ref("xs")))
+        }
+
+        it("should parse a named sequence argument with Scala 2 syntax (f(items = xs: _*))") {
+          "f(items = xs: _*)" shouldParseTo callWithSplat(ref("f"), namedSplatArg("items", ref("xs")))
+        }
+
+        it("should fail when an argument follows a sequence argument (Scala 2 syntax)") {
           "f(xs: _*, 1)" shouldFailWith (ParseError.SequenceArgumentMustBeLast at 10) producing {
             callWithSplat(ref("f"), Vector(arg(lit(1))), splatArg(ref("xs")))
           }
         }
 
-        it("should fail when multiple sequence arguments are provided") {
+        it("should fail when an argument follows a sequence argument (Scala 3 syntax)") {
+          "f(xs*, 1)" shouldFailWith (ParseError.SequenceArgumentMustBeLast at 7) producing {
+            callWithSplat(ref("f"), Vector(arg(lit(1))), splatArg(ref("xs")))
+          }
+        }
+
+        it("should fail when multiple sequence arguments are provided (Scala 2 syntax)") {
           "f(xs: _*, ys: _*)" shouldFailWith (ParseError.SequenceArgumentMustBeLast at 10) producing {
+            callWithSplat(ref("f"), Vector(splatArg(ref("ys"))), splatArg(ref("xs")))
+          }
+        }
+
+        it("should fail when multiple sequence arguments are provided (Scala 3 syntax)") {
+          "f(xs*, ys*)" shouldFailWith (ParseError.SequenceArgumentMustBeLast at 7) producing {
             callWithSplat(ref("f"), Vector(splatArg(ref("ys"))), splatArg(ref("xs")))
           }
         }
