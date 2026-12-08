@@ -8,6 +8,9 @@ object CollectionTypeInfo {
   final val IterableOnceT = RuntimeTypeInfo(_.isInstanceOf[IterableOnce[_]],
     unapplySeq(_.isInstanceOf[IterableOnce[_]]))
 
+  final val IterableT = RuntimeTypeInfo(_.isInstanceOf[Iterable[_]],
+    unapplySeq(_.isInstanceOf[Iterable[_]]))
+
   final val ListT = RuntimeTypeInfo(_.isInstanceOf[List[_]],
     unapplySeq(_.isInstanceOf[List[_]]))
 

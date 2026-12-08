@@ -60,23 +60,55 @@ final class StandardTypesSubtypingSpec extends AnyFunSpec with Matchers {
       hierarchy.relationshipFor(consInt, standardTypes.NilT).commonSupertype shouldBe Some(listInt)
     }
 
-    it("Seq and IterableOnce should be in the scaletta.collection package") {
+    it("Iterable, Seq and IterableOnce should be in the scaletta.collection package") {
       val universe = registry.build()
+      universe.nameIndex.get(Packages.scalettaCollection.qualify(StandardTypes.names.IterableT)) shouldBe Some(standardTypes.IterableT)
       universe.nameIndex.get(Packages.scalettaCollection.qualify(StandardTypes.names.SeqT)) shouldBe Some(standardTypes.SeqT)
       universe.nameIndex.get(Packages.scalettaCollection.qualify(StandardTypes.names.IterableOnceT)) shouldBe Some(standardTypes.IterableOnceT)
+      universe.nameIndex.get(Packages.scaletta.qualify(StandardTypes.names.IterableT)) shouldBe None
       universe.nameIndex.get(Packages.scaletta.qualify(StandardTypes.names.SeqT)) shouldBe None
       universe.nameIndex.get(Packages.scaletta.qualify(StandardTypes.names.IterableOnceT)) shouldBe None
     }
 
-    it("Seq[A] should be a subtype of IterableOnce[A] (not an alias)") {
+    it("Iterable[A] should be a subtype of IterableOnce[A] (not an alias)") {
       val A = Type.variable(0)
-      val seqA = TypeApplier.fromNode(standardTypes.SeqT).applyAll(A)
+      val iterableA = TypeApplier.fromNode(standardTypes.IterableT).applyAll(A)
       val iterableOnceA = TypeApplier.fromNode(standardTypes.IterableOnceT).applyAll(A)
 
       val hierarchy = registry.build().hierarchy
 
-      hierarchy.isSubtype(seqA, iterableOnceA) shouldBe true
-      hierarchy.isSubtype(iterableOnceA, seqA) shouldBe false
+      hierarchy.isSubtype(iterableA, iterableOnceA) shouldBe true
+      hierarchy.isSubtype(iterableOnceA, iterableA) shouldBe false
+    }
+
+    it("Seq[A] and Set[A] should be subtypes of Iterable[A] (not aliases)") {
+      val A = Type.variable(0)
+      val seqA = TypeApplier.fromNode(standardTypes.SeqT).applyAll(A)
+      val setA = TypeApplier.fromNode(standardTypes.SetT).applyAll(A)
+      val iterableA = TypeApplier.fromNode(standardTypes.IterableT).applyAll(A)
+
+      val hierarchy = registry.build().hierarchy
+
+      hierarchy.isSubtype(seqA, iterableA) shouldBe true
+      hierarchy.isSubtype(iterableA, seqA) shouldBe false
+
+      hierarchy.isSubtype(setA, iterableA) shouldBe true
+      hierarchy.isSubtype(iterableA, setA) shouldBe false
+    }
+
+    it("Option[A] should be a subtype of IterableOnce[A], but not Iterable[A]") {
+      val A = Type.variable(0)
+      val optionA = TypeApplier.fromNode(standardTypes.OptionT).applyAll(A)
+      val iterableOnceA = TypeApplier.fromNode(standardTypes.IterableOnceT).applyAll(A)
+      val iterableA = TypeApplier.fromNode(standardTypes.IterableT).applyAll(A)
+
+      val hierarchy = registry.build().hierarchy
+
+      hierarchy.isSubtype(optionA, iterableOnceA) shouldBe true
+      hierarchy.isSubtype(iterableOnceA, optionA) shouldBe false
+
+      hierarchy.isSubtype(optionA, iterableA) shouldBe false
+      hierarchy.isSubtype(iterableA, optionA) shouldBe false
     }
 
     it("List[A] and Vector[A] should be subtypes of Seq[A] (not aliases)") {
@@ -94,19 +126,28 @@ final class StandardTypesSubtypingSpec extends AnyFunSpec with Matchers {
       hierarchy.isSubtype(seqA, vectorA) shouldBe false
     }
 
-    it("List[A], ::[A], Nil, and Vector[A] should transitively be subtypes of IterableOnce[A]") {
+    it("List[A], ::[A], Nil, Vector[A], and Set[A] should transitively be subtypes of Iterable[A] and IterableOnce[A]") {
       val intT = standardTypes.IntT
       val listInt = TypeApplier.fromNode(standardTypes.ListT).applyAll(intT)
       val consInt = TypeApplier.fromNode(standardTypes.ConsT).applyAll(intT)
       val vectorInt = TypeApplier.fromNode(standardTypes.VectorT).applyAll(intT)
+      val setInt = TypeApplier.fromNode(standardTypes.SetT).applyAll(intT)
+      val iterableInt = TypeApplier.fromNode(standardTypes.IterableT).applyAll(intT)
       val iterableOnceInt = TypeApplier.fromNode(standardTypes.IterableOnceT).applyAll(intT)
 
       val hierarchy = registry.build().hierarchy
+
+      hierarchy.isSubtype(listInt, iterableInt) shouldBe true
+      hierarchy.isSubtype(consInt, iterableInt) shouldBe true
+      hierarchy.isSubtype(standardTypes.NilT, iterableInt) shouldBe true
+      hierarchy.isSubtype(vectorInt, iterableInt) shouldBe true
+      hierarchy.isSubtype(setInt, iterableInt) shouldBe true
 
       hierarchy.isSubtype(listInt, iterableOnceInt) shouldBe true
       hierarchy.isSubtype(consInt, iterableOnceInt) shouldBe true
       hierarchy.isSubtype(standardTypes.NilT, iterableOnceInt) shouldBe true
       hierarchy.isSubtype(vectorInt, iterableOnceInt) shouldBe true
+      hierarchy.isSubtype(setInt, iterableOnceInt) shouldBe true
     }
 
     it("should find Seq[Int] as common supertype for List[Int] and Vector[Int]") {

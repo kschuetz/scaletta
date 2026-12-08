@@ -15,6 +15,7 @@ object StandardTypes {
     val FloatT = Name("Float")
     val IntT = Name("Int")
     val IterableOnceT = Name("IterableOnce")
+    val IterableT = Name("Iterable")
     val ListT = Name("List")
     val ListWithFilterT = Name("ListWithFilter")
     val LongT = Name("Long")
@@ -57,6 +58,8 @@ trait StandardTypes {
   def IntT: Type.Nominal[TypeId]
 
   def IterableOnceT: Type.Constructor[TypeId]
+
+  def IterableT: Type.Constructor[TypeId]
 
   def ListT: Type.Constructor[TypeId]
 

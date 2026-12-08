@@ -79,6 +79,10 @@ private[scaletta] final class StandardTypesImpl(registry: TypeRegistryBootstrap)
     registry.addTypeConstructor(collection(names.IterableOnceT),
       singleCovariant, CollectionTypeInfo.IterableOnceT)
 
+  val IterableT: Type.Constructor[TypeId] =
+    registry.addTypeConstructor(collection(names.IterableT),
+      singleCovariant, CollectionTypeInfo.IterableT)
+
   val SeqT: Type.Constructor[TypeId] =
     registry.addTypeConstructor(collection(names.SeqT),
       singleCovariant, CollectionTypeInfo.SeqT)
@@ -155,10 +159,16 @@ private[scaletta] final class StandardTypesImpl(registry: TypeRegistryBootstrap)
   )
 
   private val iterableOnceApplied: ProperType[TypeId] = TypeApplier.fromNode(IterableOnceT).applyAll(Type.variable(0))
+  private val iterableApplied: ProperType[TypeId] = TypeApplier.fromNode(IterableT).applyAll(Type.variable(0))
   private val seqApplied: ProperType[TypeId] = TypeApplier.fromNode(SeqT).applyAll(Type.variable(0))
 
   registry.addRelationship(
     supertype = iterableOnceApplied,
+    subtype = IterableT
+  )
+
+  registry.addRelationship(
+    supertype = iterableApplied,
     subtype = SeqT
   )
 
@@ -178,7 +188,7 @@ private[scaletta] final class StandardTypesImpl(registry: TypeRegistryBootstrap)
   )
 
   registry.addRelationship(
-    supertype = iterableOnceApplied,
+    supertype = iterableApplied,
     subtype = SetT
   )
 
