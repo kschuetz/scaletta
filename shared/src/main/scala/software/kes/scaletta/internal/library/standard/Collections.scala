@@ -23,25 +23,29 @@ object Collections {
     type C = List[Any]
     type Builder = mutable.Builder[Any, List[Any]]
 
-    protected def makeEmpty(): C = Nil
+    def makeEmpty(): C = Nil
 
-    protected def makeBuilder(): Builder = List.newBuilder[Any]
+    def makeBuilder(): Builder = List.newBuilder[Any]
 
-    protected def addElement(builder: Builder, elem: Any): Unit = builder += elem
+    def addElement(builder: Builder, elem: Any): Unit = {
+      builder += elem
+    }
 
-    protected def makeResult(builder: Builder): C = builder.result()
+    def makeResult(builder: Builder): C = builder.result()
   }
 
   object vector extends IterableBase {
     type C = Vector[Any]
     type Builder = mutable.Builder[Any, Vector[Any]]
 
-    protected def makeEmpty(): C = Vector.empty[Any]
+    def makeEmpty(): C = Vector.empty[Any]
 
-    protected def makeBuilder(): Builder = Vector.newBuilder[Any]
+    def makeBuilder(): Builder = Vector.newBuilder[Any]
 
-    protected def addElement(builder: Builder, elem: Any): Unit = builder += elem
+    def addElement(builder: Builder, elem: Any): Unit = {
+      builder += elem
+    }
 
-    protected def makeResult(builder: Builder): C = builder.result()
+    def makeResult(builder: Builder): C = builder.result()
   }
 }

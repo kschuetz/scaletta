@@ -2,20 +2,187 @@ package software.kes.scaletta.internal.library.standard
 
 import software.kes.scaletta.api.{ArgumentReader, NativeStep}
 import software.kes.scaletta.internal.library.standard.buildingblocks.{FilterFunction, FlatMapFunction, MapFunction}
+import software.kes.scaletta.internal.library.standard.collection.CollectionStrategy
 import software.kes.scaletta.internal.library.standard.higherorder.Step
 
-trait IterableBase {
-  type C <: IterableOnce[_]
+trait IterableBase extends CollectionStrategy {
 
-  type Builder
+  def toIterator(collection: AnyRef): Iterator[Any] =
+    collection.asInstanceOf[C].iterator
 
-  protected def makeEmpty(): C
+  def takeImpl(reader: ArgumentReader): AnyRef = {
+    val receiver = reader.readObject(0)
+    val n = reader.readInt(1)
+    if (n <= 0) {
+      makeEmpty().asInstanceOf[AnyRef]
+    } else {
+      val iter = toIterator(receiver)
+      val builder = makeBuilder()
+      var count = 0
+      while (count < n && iter.hasNext) {
+        addElement(builder, iter.next())
+        count += 1
+      }
+      makeResult(builder).asInstanceOf[AnyRef]
+    }
+  }
 
-  protected def makeBuilder(): Builder
+  def dropImpl(reader: ArgumentReader): AnyRef = {
+    val receiver = reader.readObject(0)
+    val n = reader.readInt(1)
+    val iter = toIterator(receiver)
+    if (n > 0) {
+      var count = 0
+      while (count < n && iter.hasNext) {
+        iter.next()
+        count += 1
+      }
+    }
+    val builder = makeBuilder()
+    while (iter.hasNext) {
+      addElement(builder, iter.next())
+    }
+    makeResult(builder).asInstanceOf[AnyRef]
+  }
 
-  protected def addElement(builder: Builder, elem: Any): Unit
+  def sliceImpl(reader: ArgumentReader): AnyRef = {
+    val receiver = reader.readObject(0)
+    val from = math.max(0, reader.readInt(1))
+    val until = reader.readInt(2)
+    if (until <= from) {
+      makeEmpty().asInstanceOf[AnyRef]
+    } else {
+      val iter = toIterator(receiver)
+      var index = 0
+      while (index < from && iter.hasNext) {
+        iter.next()
+        index += 1
+      }
+      val builder = makeBuilder()
+      while (index < until && iter.hasNext) {
+        addElement(builder, iter.next())
+        index += 1
+      }
+      makeResult(builder).asInstanceOf[AnyRef]
+    }
+  }
 
-  protected def makeResult(builder: Builder): C
+  def tailImpl(reader: ArgumentReader): AnyRef = {
+    val receiver = reader.readObject(0)
+    val iter = toIterator(receiver)
+    if (iter.isEmpty) {
+      throw new UnsupportedOperationException("empty.tail")
+    }
+    iter.next()
+    val builder = makeBuilder()
+    while (iter.hasNext) {
+      addElement(builder, iter.next())
+    }
+    makeResult(builder).asInstanceOf[AnyRef]
+  }
+
+  def initImpl(reader: ArgumentReader): AnyRef = {
+    val receiver = reader.readObject(0)
+    val iter = toIterator(receiver)
+    if (iter.isEmpty) {
+      throw new UnsupportedOperationException("empty.init")
+    }
+    val builder = makeBuilder()
+    var prev = iter.next()
+    while (iter.hasNext) {
+      addElement(builder, prev)
+      prev = iter.next()
+    }
+    makeResult(builder).asInstanceOf[AnyRef]
+  }
+
+  def splitAtImpl(reader: ArgumentReader): (AnyRef, AnyRef) = {
+    val receiver = reader.readObject(0)
+    val n = reader.readInt(1)
+    val iter = toIterator(receiver)
+    val leftBuilder = makeBuilder()
+    val rightBuilder = makeBuilder()
+    if (n > 0) {
+      var count = 0
+      while (count < n && iter.hasNext) {
+        addElement(leftBuilder, iter.next())
+        count += 1
+      }
+    }
+    while (iter.hasNext) {
+      addElement(rightBuilder, iter.next())
+    }
+    (makeResult(leftBuilder).asInstanceOf[AnyRef], makeResult(rightBuilder).asInstanceOf[AnyRef])
+  }
+
+  def concatImpl(reader: ArgumentReader): AnyRef = {
+    val receiver = reader.readObject(0)
+    val suffix = reader.readObject(1).asInstanceOf[IterableOnce[Any]]
+    val builder = makeBuilder()
+    val iter1 = toIterator(receiver)
+    while (iter1.hasNext) {
+      addElement(builder, iter1.next())
+    }
+    val iter2 = suffix.iterator
+    while (iter2.hasNext) {
+      addElement(builder, iter2.next())
+    }
+    makeResult(builder).asInstanceOf[AnyRef]
+  }
+
+  def zipImpl(reader: ArgumentReader): AnyRef = {
+    val receiver = reader.readObject(0)
+    val that = reader.readObject(1).asInstanceOf[IterableOnce[Any]]
+    val iter1 = toIterator(receiver)
+    val iter2 = that.iterator
+    val builder = makeBuilder()
+    while (iter1.hasNext && iter2.hasNext) {
+      addElement(builder, (iter1.next(), iter2.next()))
+    }
+    makeResult(builder).asInstanceOf[AnyRef]
+  }
+
+  def zipWithIndexImpl(reader: ArgumentReader): AnyRef = {
+    val receiver = reader.readObject(0)
+    val iter = toIterator(receiver)
+    val builder = makeBuilder()
+    var index = 0
+    while (iter.hasNext) {
+      addElement(builder, (iter.next(), index))
+      index += 1
+    }
+    makeResult(builder).asInstanceOf[AnyRef]
+  }
+
+  def headOptionImpl(reader: ArgumentReader): Option[Any] = {
+    val receiver = reader.readObject(0)
+    val iter = toIterator(receiver)
+    if (iter.hasNext) Some(iter.next()) else None
+  }
+
+  def lastOptionImpl(reader: ArgumentReader): Option[Any] = {
+    val receiver = reader.readObject(0)
+    val iter = toIterator(receiver)
+    if (iter.isEmpty) None
+    else {
+      var last = iter.next()
+      while (iter.hasNext) {
+        last = iter.next()
+      }
+      Some(last)
+    }
+  }
+
+  def mkStringImpl(reader: ArgumentReader): String = {
+    val receiver = reader.readObject(0)
+    val iter = toIterator(receiver)
+    reader.argCount match {
+      case 1 => iter.mkString
+      case 2 => iter.mkString(reader.read(1).toString)
+      case 4 => iter.mkString(reader.read(1).toString, reader.read(2).toString, reader.read(3).toString)
+      case _ => iter.mkString
+    }
+  }
 
   val filterImpl: ArgumentReader => NativeStep =
     FilterFunction.create(FilterStrategy)
@@ -25,6 +192,309 @@ trait IterableBase {
 
   val mapImpl: ArgumentReader => NativeStep =
     MapFunction.create(MapStrategy)
+
+  val takeWhileImpl: ArgumentReader => NativeStep = argumentReader => {
+    val input = argumentReader.readObject(0)
+    val iter = toIterator(input)
+    if (iter.isEmpty) NativeStep.done(makeEmpty())
+    else {
+      val fn = argumentReader.unsafeReadFunction(1)
+      val builder = makeBuilder()
+
+      def go(elem: Any): NativeStep = {
+        fn.setArgument(0, elem)
+        NativeStep.call(fn, keep => {
+          if (keep.asInstanceOf[Boolean]) {
+            addElement(builder, elem)
+            if (iter.hasNext) go(iter.next())
+            else NativeStep.done(makeResult(builder))
+          } else {
+            NativeStep.done(makeResult(builder))
+          }
+        })
+      }
+
+      go(iter.next())
+    }
+  }
+
+  val dropWhileImpl: ArgumentReader => NativeStep = argumentReader => {
+    val input = argumentReader.readObject(0)
+    val iter = toIterator(input)
+    if (iter.isEmpty) NativeStep.done(makeEmpty())
+    else {
+      val fn = argumentReader.unsafeReadFunction(1)
+      val builder = makeBuilder()
+
+      def go(elem: Any): NativeStep = {
+        fn.setArgument(0, elem)
+        NativeStep.call(fn, keep => {
+          if (keep.asInstanceOf[Boolean]) {
+            if (iter.hasNext) go(iter.next())
+            else NativeStep.done(makeResult(builder))
+          } else {
+            addElement(builder, elem)
+            while (iter.hasNext) {
+              addElement(builder, iter.next())
+            }
+            NativeStep.done(makeResult(builder))
+          }
+        })
+      }
+
+      go(iter.next())
+    }
+  }
+
+  val scanLeftImpl: ArgumentReader => NativeStep = argumentReader => {
+    val input = argumentReader.readObject(0)
+    val z = argumentReader.read(1)
+    val iter = toIterator(input)
+    val builder = makeBuilder()
+    addElement(builder, z)
+    if (iter.isEmpty) NativeStep.done(makeResult(builder))
+    else {
+      val op = argumentReader.unsafeReadFunction(2)
+
+      def go(acc: Any, elem: Any): NativeStep = {
+        op.setArgument(0, acc)
+        op.setArgument(1, elem)
+        NativeStep.call(op, newAcc => {
+          addElement(builder, newAcc)
+          if (iter.hasNext) go(newAcc, iter.next())
+          else NativeStep.done(makeResult(builder))
+        })
+      }
+
+      go(z, iter.next())
+    }
+  }
+
+  val partitionImpl: ArgumentReader => NativeStep = argumentReader => {
+    val input = argumentReader.readObject(0)
+    val iter = toIterator(input)
+    val leftBuilder = makeBuilder()
+    val rightBuilder = makeBuilder()
+    if (iter.isEmpty) {
+      NativeStep.done((makeResult(leftBuilder), makeResult(rightBuilder)))
+    } else {
+      val fn = argumentReader.unsafeReadFunction(1)
+
+      def go(elem: Any): NativeStep = {
+        fn.setArgument(0, elem)
+        NativeStep.call(fn, keep => {
+          if (keep.asInstanceOf[Boolean]) {
+            addElement(leftBuilder, elem)
+          } else {
+            addElement(rightBuilder, elem)
+          }
+          if (iter.hasNext) go(iter.next())
+          else NativeStep.done((makeResult(leftBuilder), makeResult(rightBuilder)))
+        })
+      }
+
+      go(iter.next())
+    }
+  }
+
+  val spanImpl: ArgumentReader => NativeStep = argumentReader => {
+    val input = argumentReader.readObject(0)
+    val iter = toIterator(input)
+    val leftBuilder = makeBuilder()
+    val rightBuilder = makeBuilder()
+    if (iter.isEmpty) {
+      NativeStep.done((makeResult(leftBuilder), makeResult(rightBuilder)))
+    } else {
+      val fn = argumentReader.unsafeReadFunction(1)
+
+      def go(elem: Any): NativeStep = {
+        fn.setArgument(0, elem)
+        NativeStep.call(fn, keep => {
+          if (keep.asInstanceOf[Boolean]) {
+            addElement(leftBuilder, elem)
+            if (iter.hasNext) go(iter.next())
+            else NativeStep.done((makeResult(leftBuilder), makeResult(rightBuilder)))
+          } else {
+            addElement(rightBuilder, elem)
+            while (iter.hasNext) {
+              addElement(rightBuilder, iter.next())
+            }
+            NativeStep.done((makeResult(leftBuilder), makeResult(rightBuilder)))
+          }
+        })
+      }
+
+      go(iter.next())
+    }
+  }
+
+  val foldLeftImpl: ArgumentReader => NativeStep = argumentReader => {
+    val input = argumentReader.readObject(0)
+    val z = argumentReader.read(1)
+    val iter = toIterator(input)
+    if (iter.isEmpty) NativeStep.done(z)
+    else {
+      val op = argumentReader.unsafeReadFunction(2)
+
+      def go(acc: Any, elem: Any): NativeStep = {
+        op.setArgument(0, acc)
+        op.setArgument(1, elem)
+        NativeStep.call(op, newAcc => {
+          if (iter.hasNext) go(newAcc, iter.next())
+          else NativeStep.done(newAcc)
+        })
+      }
+
+      go(z, iter.next())
+    }
+  }
+
+  val reduceLeftImpl: ArgumentReader => NativeStep = argumentReader => {
+    val input = argumentReader.readObject(0)
+    val iter = toIterator(input)
+    if (iter.isEmpty) {
+      throw new UnsupportedOperationException("empty.reduceLeft")
+    }
+    val first = iter.next()
+    if (iter.isEmpty) NativeStep.done(first)
+    else {
+      val op = argumentReader.unsafeReadFunction(1)
+
+      def go(acc: Any, elem: Any): NativeStep = {
+        op.setArgument(0, acc)
+        op.setArgument(1, elem)
+        NativeStep.call(op, newAcc => {
+          if (iter.hasNext) go(newAcc, iter.next())
+          else NativeStep.done(newAcc)
+        })
+      }
+
+      go(first, iter.next())
+    }
+  }
+
+  val reduceLeftOptionImpl: ArgumentReader => NativeStep = argumentReader => {
+    val input = argumentReader.readObject(0)
+    val iter = toIterator(input)
+    if (iter.isEmpty) NativeStep.done(None)
+    else {
+      val first = iter.next()
+      if (iter.isEmpty) NativeStep.done(Some(first))
+      else {
+        val op = argumentReader.unsafeReadFunction(1)
+
+        def go(acc: Any, elem: Any): NativeStep = {
+          op.setArgument(0, acc)
+          op.setArgument(1, elem)
+          NativeStep.call(op, newAcc => {
+            if (iter.hasNext) go(newAcc, iter.next())
+            else NativeStep.done(Some(newAcc))
+          })
+        }
+
+        go(first, iter.next())
+      }
+    }
+  }
+
+  val findImpl: ArgumentReader => NativeStep = argumentReader => {
+    val input = argumentReader.readObject(0)
+    val iter = toIterator(input)
+    if (iter.isEmpty) NativeStep.done(None)
+    else {
+      val fn = argumentReader.unsafeReadFunction(1)
+
+      def go(elem: Any): NativeStep = {
+        fn.setArgument(0, elem)
+        NativeStep.call(fn, matches => {
+          if (matches.asInstanceOf[Boolean]) NativeStep.done(Some(elem))
+          else if (iter.hasNext) go(iter.next())
+          else NativeStep.done(None)
+        })
+      }
+
+      go(iter.next())
+    }
+  }
+
+  val existsImpl: ArgumentReader => NativeStep = argumentReader => {
+    val input = argumentReader.readObject(0)
+    val iter = toIterator(input)
+    if (iter.isEmpty) NativeStep.done(false)
+    else {
+      val fn = argumentReader.unsafeReadFunction(1)
+
+      def go(elem: Any): NativeStep = {
+        fn.setArgument(0, elem)
+        NativeStep.call(fn, matches => {
+          if (matches.asInstanceOf[Boolean]) NativeStep.done(true)
+          else if (iter.hasNext) go(iter.next())
+          else NativeStep.done(false)
+        })
+      }
+
+      go(iter.next())
+    }
+  }
+
+  val forallImpl: ArgumentReader => NativeStep = argumentReader => {
+    val input = argumentReader.readObject(0)
+    val iter = toIterator(input)
+    if (iter.isEmpty) NativeStep.done(true)
+    else {
+      val fn = argumentReader.unsafeReadFunction(1)
+
+      def go(elem: Any): NativeStep = {
+        fn.setArgument(0, elem)
+        NativeStep.call(fn, matches => {
+          if (!matches.asInstanceOf[Boolean]) NativeStep.done(false)
+          else if (iter.hasNext) go(iter.next())
+          else NativeStep.done(true)
+        })
+      }
+
+      go(iter.next())
+    }
+  }
+
+  val countImpl: ArgumentReader => NativeStep = argumentReader => {
+    val input = argumentReader.readObject(0)
+    val iter = toIterator(input)
+    if (iter.isEmpty) NativeStep.done(0)
+    else {
+      val fn = argumentReader.unsafeReadFunction(1)
+
+      def go(count: Int, elem: Any): NativeStep = {
+        fn.setArgument(0, elem)
+        NativeStep.call(fn, matches => {
+          val newCount = if (matches.asInstanceOf[Boolean]) count + 1 else count
+          if (iter.hasNext) go(newCount, iter.next())
+          else NativeStep.done(newCount)
+        })
+      }
+
+      go(0, iter.next())
+    }
+  }
+
+  val foreachImpl: ArgumentReader => NativeStep = argumentReader => {
+    val input = argumentReader.readObject(0)
+    val iter = toIterator(input)
+    if (iter.isEmpty) NativeStep.done(())
+    else {
+      val fn = argumentReader.unsafeReadFunction(1)
+
+      def go(elem: Any): NativeStep = {
+        fn.setArgument(0, elem)
+        NativeStep.call(fn, _ => {
+          if (iter.hasNext) go(iter.next())
+          else NativeStep.done(())
+        })
+      }
+
+      go(iter.next())
+    }
+  }
 
   private abstract class HigherOrderStrategyBase {
     def initialState(input: C): Step[C, HigherOrderState] = {
