@@ -389,6 +389,7 @@ object IterableDynamicDelegation {
       case _: Vector[_] => VectorStrategy
       case _: List[_] => ListStrategy
       case _: Set[_] => SetStrategy
+      case _: Map[_, _] => MapStrategy
       case _ => VectorStrategy
     }
 

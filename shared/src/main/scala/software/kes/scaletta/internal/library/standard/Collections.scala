@@ -24,7 +24,10 @@ object Collections {
       Iterables.registerConcreteCollection(registry, st)(st.VectorT, VectorStrategy)
       Iterables.registerConcreteCollection(registry, st)(st.SetT, SetStrategy)
 
-      // 3. Existing WithFilter Registrations (retained for Commit 4 expansion)
+      // 3. Concrete Map Registration
+      MapOpsRegistration.registerMapOps(registry, st)
+
+      // 4. WithFilter Registrations
       WithFilterOps.registerCollectionMethods(registry, st)(st.ListT, WithFilterOps.list)
       WithFilterOps.registerCollectionMethods(registry, st)(st.VectorT, WithFilterOps.vector)
       WithFilterOps.registerCollectionWithFilterMethods(registry, st)(st.ListWithFilterT, WithFilterOps.list)

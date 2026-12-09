@@ -74,7 +74,36 @@ final class CollectionsLookup(methodResolver: MethodResolver) {
     val mkStringPrefixSepSuffix: NativeFunctionId = resolve("mkString", SignatureQuery.of(SignatureQueryParameter.unknown, SignatureQueryParameter.unknown, SignatureQueryParameter.unknown))
   }
 
-  abstract class CollectionWithFilterBase(typeName: Name) extends MethodLookupBase(typeName)
+  abstract class CollectionWithFilterBase(typeName: Name) extends MethodLookupBase(typeName) {
+    val foreach: NativeFunctionId = resolve("foreach", SignatureQuery.of(SignatureQueryParameter.unknown))
+  }
+
+  abstract class MapBase(typeName: Name) {
+    protected val typ: Type[TypeId] = universe.typeUniverse.nameIndex
+      .get(scalettaCollection.qualify(typeName)) match {
+      case Some(c: Type.Constructor[TypeId]) => c
+      case Some(n: Type.Nominal[TypeId]) => n
+      case Some(other) => throw new AssertionError(s"Type $typeName is not a nominal type or constructor: $other")
+      case None => throw new AssertionError(s"Could not find type $typeName")
+    }
+
+    protected def resolve(name: String, query: SignatureQuery): NativeFunctionId =
+      methodResolver.resolveBestMethod(typ, Name(name), query) match {
+        case Right(method) => method.nativeFunctionId
+        case Left(err) => throw new AssertionError(s"Could not resolve method $name for $typeName: $err")
+      }
+
+    val get: NativeFunctionId = resolve("get", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val apply: NativeFunctionId = resolve("apply", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val contains: NativeFunctionId = resolve("contains", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val updated: NativeFunctionId = resolve("updated", SignatureQuery.of(SignatureQueryParameter.unknown, SignatureQueryParameter.unknown))
+    val removed: NativeFunctionId = resolve("removed", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val keys: NativeFunctionId = resolve("keys", SignatureQuery.empty)
+    val values: NativeFunctionId = resolve("values", SignatureQuery.empty)
+    val keySet: NativeFunctionId = resolve("keySet", SignatureQuery.empty)
+    val mapValues: NativeFunctionId = resolve("mapValues", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val filterKeys: NativeFunctionId = resolve("filterKeys", SignatureQuery.of(SignatureQueryParameter.unknown))
+  }
 
   object list extends CollectionBase(StandardTypes.names.ListT)
 
@@ -83,6 +112,8 @@ final class CollectionsLookup(methodResolver: MethodResolver) {
   object set extends CollectionBase(StandardTypes.names.SetT)
 
   object iterable extends CollectionBase(StandardTypes.names.IterableT)
+
+  object map extends MapBase(StandardTypes.names.MapT)
 
   object listWithFilter extends CollectionWithFilterBase(StandardTypes.names.ListWithFilterT)
 

@@ -52,6 +52,14 @@ object WithFilterOps {
       FunctionImpl.higherOrder(strategy.mapImpl)
     )
 
+    // foreach(f: A => Unit): Unit
+    registry.addMethod(
+      MethodName(receiverType, CommonMethodNames.foreach),
+      Vector(FormalParameter(CommonParameterNames.f, Type.function[TypeId](typeA)(standardTypes.UnitT))),
+      standardTypes.UnitT,
+      FunctionImpl.higherOrder(strategy.foreachImpl)
+    )
+
     // withFilter(p: A => Boolean): WithFilter[A]
     registry.addMethod(
       MethodName(receiverType, CommonMethodNames.withFilter),
@@ -93,6 +101,46 @@ object WithFilterOps {
           addElement(builder, elem)
         }
       }
+
+    lazy val foreachImpl: ArgumentReader => NativeStep = { argumentReader =>
+      val input = argumentReader.readObject(0).asInstanceOf[CollectionWithFilter]
+      val underlying = getUnderlying(input)
+
+      val iter = underlying.iterator
+      if (iter.isEmpty) NativeStep.done(())
+      else {
+        val predicates = getPredicates(input)
+        val fn = argumentReader.unsafeReadFunction(1)
+
+        def go(predicateIndex: Int, elem: Any): NativeStep = {
+          if (predicateIndex < predicates.length) {
+            val p = predicates(predicateIndex)
+            p.setArgument(0, elem)
+
+            NativeStep.call(p, keep => {
+              if (keep.asInstanceOf[Boolean]) {
+                go(predicateIndex + 1, elem)
+              } else if (iter.hasNext) {
+                go(0, iter.next())
+              } else {
+                NativeStep.done(())
+              }
+            })
+          } else {
+            fn.setArgument(0, elem)
+            NativeStep.call(fn, _ => {
+              if (iter.hasNext) {
+                go(0, iter.next())
+              } else {
+                NativeStep.done(())
+              }
+            })
+          }
+        }
+
+        go(0, iter.next())
+      }
+    }
 
     def withFilterImpl(argumentReader: ArgumentReader): AnyRef = {
       val input = argumentReader.readObject(0).asInstanceOf[Collection]
