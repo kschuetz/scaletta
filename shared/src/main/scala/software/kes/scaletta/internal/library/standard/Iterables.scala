@@ -1,22 +1,23 @@
 package software.kes.scaletta.internal.library.standard
 
 import software.kes.scaletta.api._
-import software.kes.scaletta.internal.library.standard.higherorder.CommonHigherOrderMethods
-import software.kes.scaletta.internal.library.standard.higherorder.CommonHigherOrderMethods.FlatMap
+import software.kes.scaletta.internal.library.standard.collection.{CollectionStrategy, IterableOpsRegistration, IterableSupertypeRegistration}
 
 object Iterables {
 
-  def registerMethods(registry: MethodRegistry,
-                      standardTypes: StandardTypes)
-                     (constructor: Type.Constructor[TypeId],
-                      base: IterableBase): Unit = {
+  def registerConcreteCollection(registry: MethodRegistry,
+                                 standardTypes: StandardTypes)
+                                (constructor: Type.Constructor[TypeId],
+                                 strategy: CollectionStrategy): Unit = {
+    val impls = strategy.toIterableOpsImplementations
+    IterableOpsRegistration.registerSubtypeOps(registry, standardTypes)(constructor, impls)
+  }
 
-    val higherOrderImpls = CommonHigherOrderMethods.Implementations(
-      filterImpl = Some(base.filterImpl),
-      mapImpl = Some(base.mapImpl),
-      flatMapImpl = Some(FlatMap(base.flatMapImpl, Some(standardTypes.IterableOnceT)))
-    )
-
-    CommonHigherOrderMethods.registerMethods(registry, standardTypes)(constructor, higherOrderImpls)
+  def registerIterableSupertype(registry: MethodRegistry,
+                                standardTypes: StandardTypes)
+                               (supertypeImpls: IterableSupertypeRegistration.SupertypeImplementations,
+                                dynamicOpsImpls: IterableOpsRegistration.Implementations): Unit = {
+    IterableSupertypeRegistration.registerSupertypeOps(registry, standardTypes)(supertypeImpls)
+    IterableOpsRegistration.registerSubtypeOps(registry, standardTypes)(standardTypes.IterableT, dynamicOpsImpls)
   }
 }

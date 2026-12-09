@@ -21,16 +21,57 @@ final class CollectionsLookup(methodResolver: MethodResolver) {
 
     val map: NativeFunctionId = resolve("map", SignatureQuery.of(SignatureQueryParameter.unknown))
     val flatMap: NativeFunctionId = resolve("flatMap", SignatureQuery.of(SignatureQueryParameter.unknown))
-    val withFilter: NativeFunctionId = resolve("withFilter", SignatureQuery.of(SignatureQueryParameter.unknown))
+    lazy val withFilter: NativeFunctionId = resolve("withFilter", SignatureQuery.of(SignatureQueryParameter.unknown))
 
     protected def resolve(name: String, query: SignatureQuery): NativeFunctionId =
-      methodResolver.resolveBestMethod(typ, Name(name), query)
-        .getOrElse(throw new AssertionError(s"Could not resolve method $name for $typeName"))
-        .nativeFunctionId
+      methodResolver.resolveBestMethod(typ, Name(name), query) match {
+        case Right(method) => method.nativeFunctionId
+        case Left(err) => throw new AssertionError(s"Could not resolve method $name for $typeName: $err")
+      }
   }
 
   abstract class CollectionBase(typeName: Name) extends MethodLookupBase(typeName) {
     val filter: NativeFunctionId = resolve("filter", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val filterNot: NativeFunctionId = resolve("filterNot", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val take: NativeFunctionId = resolve("take", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val drop: NativeFunctionId = resolve("drop", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val slice: NativeFunctionId = resolve("slice", SignatureQuery.of(SignatureQueryParameter.unknown, SignatureQueryParameter.unknown))
+    val tail: NativeFunctionId = resolve("tail", SignatureQuery.empty)
+    val init: NativeFunctionId = resolve("init", SignatureQuery.empty)
+    val splitAt: NativeFunctionId = resolve("splitAt", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val concat: NativeFunctionId = resolve("concat", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val zip: NativeFunctionId = resolve("zip", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val zipWithIndex: NativeFunctionId = resolve("zipWithIndex", SignatureQuery.empty)
+    val scanLeft: NativeFunctionId = resolve("scanLeft", SignatureQuery.of(SignatureQueryParameter.unknown).addGroup(SignatureQueryParameter.unknown))
+    val takeWhile: NativeFunctionId = resolve("takeWhile", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val dropWhile: NativeFunctionId = resolve("dropWhile", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val partition: NativeFunctionId = resolve("partition", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val span: NativeFunctionId = resolve("span", SignatureQuery.of(SignatureQueryParameter.unknown))
+
+    val isEmpty: NativeFunctionId = resolve("isEmpty", SignatureQuery.empty)
+    val nonEmpty: NativeFunctionId = resolve("nonEmpty", SignatureQuery.empty)
+    val size: NativeFunctionId = resolve("size", SignatureQuery.empty)
+    val knownSize: NativeFunctionId = resolve("knownSize", SignatureQuery.empty)
+    val hasDefiniteSize: NativeFunctionId = resolve("hasDefiniteSize", SignatureQuery.empty)
+
+    val head: NativeFunctionId = resolve("head", SignatureQuery.empty)
+    val headOption: NativeFunctionId = resolve("headOption", SignatureQuery.empty)
+    val last: NativeFunctionId = resolve("last", SignatureQuery.empty)
+    val lastOption: NativeFunctionId = resolve("lastOption", SignatureQuery.empty)
+
+    val exists: NativeFunctionId = resolve("exists", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val forall: NativeFunctionId = resolve("forall", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val find: NativeFunctionId = resolve("find", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val count: NativeFunctionId = resolve("count", SignatureQuery.of(SignatureQueryParameter.unknown))
+
+    val foldLeft: NativeFunctionId = resolve("foldLeft", SignatureQuery.of(SignatureQueryParameter.unknown).addGroup(SignatureQueryParameter.unknown))
+    val reduceLeft: NativeFunctionId = resolve("reduceLeft", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val reduceLeftOption: NativeFunctionId = resolve("reduceLeftOption", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val foreach: NativeFunctionId = resolve("foreach", SignatureQuery.of(SignatureQueryParameter.unknown))
+
+    val mkString: NativeFunctionId = resolve("mkString", SignatureQuery.empty)
+    val mkStringSep: NativeFunctionId = resolve("mkString", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val mkStringPrefixSepSuffix: NativeFunctionId = resolve("mkString", SignatureQuery.of(SignatureQueryParameter.unknown, SignatureQueryParameter.unknown, SignatureQueryParameter.unknown))
   }
 
   abstract class CollectionWithFilterBase(typeName: Name) extends MethodLookupBase(typeName)
@@ -38,6 +79,10 @@ final class CollectionsLookup(methodResolver: MethodResolver) {
   object list extends CollectionBase(StandardTypes.names.ListT)
 
   object vector extends CollectionBase(StandardTypes.names.VectorT)
+
+  object set extends CollectionBase(StandardTypes.names.SetT)
+
+  object iterable extends CollectionBase(StandardTypes.names.IterableT)
 
   object listWithFilter extends CollectionWithFilterBase(StandardTypes.names.ListWithFilterT)
 

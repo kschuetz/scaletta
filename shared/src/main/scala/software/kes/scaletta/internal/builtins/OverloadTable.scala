@@ -17,11 +17,9 @@ object OverloadTable {
                                     t2: Type[TypeId]): ParamComparison = {
     if (t1.isGround && !t2.isGround) {
       ParamComparison(compatible = true, advantage = true)
-    } else if (t1.isGround && t2.isGround) {
+    } else if ((t1.isGround && t2.isGround) || (!t1.isGround && !t2.isGround)) {
       val isSub = typeUniverse.hierarchy.isSubtype(t1, t2)
       ParamComparison(compatible = isSub, advantage = isSub && t1 != t2)
-    } else if (!t1.isGround && !t2.isGround) {
-      ParamComparison(compatible = t1 == t2, advantage = false)
     } else {
       ParamComparison(compatible = false, advantage = false)
     }

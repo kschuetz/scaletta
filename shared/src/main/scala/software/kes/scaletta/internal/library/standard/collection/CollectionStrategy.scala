@@ -17,6 +17,8 @@ trait CollectionStrategy {
   def makeResult(builder: Builder): C
 
   def toIterator(collection: AnyRef): Iterator[Any]
+
+  def toIterableOpsImplementations: IterableOpsRegistration.Implementations
 }
 
 object VectorStrategy extends IterableBase {
@@ -89,6 +91,91 @@ object IterableDynamicStrategy extends IterableBase {
 
   override def toIterator(collection: AnyRef): Iterator[Any] =
     collection.asInstanceOf[Iterable[Any]].iterator
+}
+
+object IterableStrategy {
+  val supertypeImplementations: IterableSupertypeRegistration.SupertypeImplementations =
+    IterableDynamicStrategy.toIterableSupertypeImplementations
+
+  val dynamicOpsImplementations: IterableOpsRegistration.Implementations =
+    IterableOpsRegistration.Implementations(
+      takeImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        val n = reader.readInt(1)
+        IterableDynamicDelegation.take(receiver, n)
+      }),
+      dropImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        val n = reader.readInt(1)
+        IterableDynamicDelegation.drop(receiver, n)
+      }),
+      sliceImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        val from = reader.readInt(1)
+        val until = reader.readInt(2)
+        IterableDynamicDelegation.slice(receiver, from, until)
+      }),
+      tailImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.tailImpl.get(reader)
+      }),
+      initImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.initImpl.get(reader)
+      }),
+      splitAtImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.splitAtImpl.get(reader)
+      }),
+      concatImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.concatImpl.get(reader)
+      }),
+      zipImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.zipImpl.get(reader)
+      }),
+      zipWithIndexImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.zipWithIndexImpl.get(reader)
+      }),
+      filterImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.filterImpl.get(reader)
+      }),
+      filterNotImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.filterNotImpl.get(reader)
+      }),
+      mapImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.mapImpl.get(reader)
+      }),
+      flatMapImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.flatMapImpl.get(reader)
+      }),
+      scanLeftImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.scanLeftImpl.get(reader)
+      }),
+      takeWhileImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.takeWhileImpl.get(reader)
+      }),
+      dropWhileImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.dropWhileImpl.get(reader)
+      }),
+      partitionImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.partitionImpl.get(reader)
+      }),
+      spanImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.spanImpl.get(reader)
+      })
+    )
 }
 
 object IterableDynamicDelegation {

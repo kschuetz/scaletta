@@ -1,7 +1,7 @@
 package software.kes.scaletta.internal.library.standard
 
 import software.kes.scaletta.api._
-import software.kes.scaletta.internal.library.standard.collection.{ListStrategy, VectorStrategy, WithFilterOps}
+import software.kes.scaletta.internal.library.standard.collection._
 
 object Collections {
 
@@ -9,8 +9,22 @@ object Collections {
     ScalettaModule { setup =>
       val st = setup.standardTypes
       val registry = setup.methodRegistry
-      Iterables.registerMethods(registry, st)(st.ListT, ListStrategy)
-      Iterables.registerMethods(registry, st)(st.VectorT, VectorStrategy)
+
+      // 1. Supertype Tier 1 methods & Tier 2 Host-Level Dynamic Delegation on IterableT
+      Iterables.registerIterableSupertype(
+        registry,
+        st
+      )(
+        IterableStrategy.supertypeImplementations,
+        IterableStrategy.dynamicOpsImplementations
+      )
+
+      // 2. Concrete Unary Collection Registrations (Tier 2 Subtype-Preserving)
+      Iterables.registerConcreteCollection(registry, st)(st.ListT, ListStrategy)
+      Iterables.registerConcreteCollection(registry, st)(st.VectorT, VectorStrategy)
+      Iterables.registerConcreteCollection(registry, st)(st.SetT, SetStrategy)
+
+      // 3. Existing WithFilter Registrations (retained for Commit 4 expansion)
       WithFilterOps.registerCollectionMethods(registry, st)(st.ListT, WithFilterOps.list)
       WithFilterOps.registerCollectionMethods(registry, st)(st.VectorT, WithFilterOps.vector)
       WithFilterOps.registerCollectionWithFilterMethods(registry, st)(st.ListWithFilterT, WithFilterOps.list)

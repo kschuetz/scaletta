@@ -1,8 +1,8 @@
 package software.kes.scaletta.internal.library.standard
 
 import software.kes.scaletta.api.{ArgumentReader, NativeStep}
-import software.kes.scaletta.internal.library.standard.buildingblocks.{FilterFunction, FlatMapFunction, MapFunction}
-import software.kes.scaletta.internal.library.standard.collection.CollectionStrategy
+import software.kes.scaletta.internal.library.standard.buildingblocks.{FilterFunction, FlatMapFunction, HigherOrderCommon, MapFunction}
+import software.kes.scaletta.internal.library.standard.collection.{CollectionStrategy, IterableOpsRegistration, IterableSupertypeRegistration}
 import software.kes.scaletta.internal.library.standard.higherorder.Step
 
 trait IterableBase extends CollectionStrategy {
@@ -154,6 +154,62 @@ trait IterableBase extends CollectionStrategy {
     makeResult(builder).asInstanceOf[AnyRef]
   }
 
+  def isEmptyImpl(reader: ArgumentReader): Boolean = {
+    val receiver = reader.readObject(0)
+    toIterator(receiver).isEmpty
+  }
+
+  def nonEmptyImpl(reader: ArgumentReader): Boolean = {
+    val receiver = reader.readObject(0)
+    toIterator(receiver).nonEmpty
+  }
+
+  def sizeImpl(reader: ArgumentReader): Int = {
+    val receiver = reader.readObject(0)
+    receiver match {
+      case coll: Iterable[_] => coll.size
+      case _ => toIterator(receiver).size
+    }
+  }
+
+  def knownSizeImpl(reader: ArgumentReader): Int = {
+    val receiver = reader.readObject(0)
+    receiver match {
+      case coll: Iterable[_] => coll.knownSize
+      case _ => toIterator(receiver).knownSize
+    }
+  }
+
+  def hasDefiniteSizeImpl(reader: ArgumentReader): Boolean = {
+    val receiver = reader.readObject(0)
+    receiver match {
+      case coll: Iterable[_] => coll.hasDefiniteSize
+      case _ => toIterator(receiver).hasDefiniteSize
+    }
+  }
+
+  def headImpl(reader: ArgumentReader): AnyRef = {
+    val receiver = reader.readObject(0)
+    val iter = toIterator(receiver)
+    if (iter.isEmpty) {
+      throw new NoSuchElementException("head of empty collection")
+    }
+    iter.next().asInstanceOf[AnyRef]
+  }
+
+  def lastImpl(reader: ArgumentReader): AnyRef = {
+    val receiver = reader.readObject(0)
+    val iter = toIterator(receiver)
+    if (iter.isEmpty) {
+      throw new NoSuchElementException("last of empty collection")
+    }
+    var last = iter.next()
+    while (iter.hasNext) {
+      last = iter.next()
+    }
+    last.asInstanceOf[AnyRef]
+  }
+
   def headOptionImpl(reader: ArgumentReader): Option[Any] = {
     val receiver = reader.readObject(0)
     val iter = toIterator(receiver)
@@ -184,8 +240,30 @@ trait IterableBase extends CollectionStrategy {
     }
   }
 
+  def mkStringNoArgImpl(reader: ArgumentReader): String = {
+    val receiver = reader.readObject(0)
+    toIterator(receiver).mkString
+  }
+
+  def mkStringSepImpl(reader: ArgumentReader): String = {
+    val receiver = reader.readObject(0)
+    val sep = reader.readObject(1).asInstanceOf[String]
+    toIterator(receiver).mkString(sep)
+  }
+
+  def mkStringPrefixSepSuffixImpl(reader: ArgumentReader): String = {
+    val receiver = reader.readObject(0)
+    val start = reader.readObject(1).asInstanceOf[String]
+    val sep = reader.readObject(2).asInstanceOf[String]
+    val end = reader.readObject(3).asInstanceOf[String]
+    toIterator(receiver).mkString(start, sep, end)
+  }
+
   val filterImpl: ArgumentReader => NativeStep =
     FilterFunction.create(FilterStrategy)
+
+  val filterNotImpl: ArgumentReader => NativeStep =
+    HigherOrderCommon.create((in, keep) => (in, !keep.asInstanceOf[Boolean]))(FilterStrategy)
 
   val flatMapImpl: ArgumentReader => NativeStep =
     FlatMapFunction.create(FlatMapStrategy)
@@ -495,6 +573,52 @@ trait IterableBase extends CollectionStrategy {
       go(iter.next())
     }
   }
+
+  def toIterableOpsImplementations: IterableOpsRegistration.Implementations =
+    IterableOpsRegistration.Implementations(
+      takeImpl = Some(takeImpl),
+      dropImpl = Some(dropImpl),
+      sliceImpl = Some(sliceImpl),
+      tailImpl = Some(tailImpl),
+      initImpl = Some(initImpl),
+      splitAtImpl = Some(splitAtImpl),
+      concatImpl = Some(concatImpl),
+      zipImpl = Some(zipImpl),
+      zipWithIndexImpl = Some(zipWithIndexImpl),
+      filterImpl = Some(filterImpl),
+      filterNotImpl = Some(filterNotImpl),
+      mapImpl = Some(mapImpl),
+      flatMapImpl = Some(flatMapImpl),
+      scanLeftImpl = Some(scanLeftImpl),
+      takeWhileImpl = Some(takeWhileImpl),
+      dropWhileImpl = Some(dropWhileImpl),
+      partitionImpl = Some(partitionImpl),
+      spanImpl = Some(spanImpl)
+    )
+
+  def toIterableSupertypeImplementations: IterableSupertypeRegistration.SupertypeImplementations =
+    IterableSupertypeRegistration.SupertypeImplementations(
+      isEmptyImpl = isEmptyImpl,
+      nonEmptyImpl = nonEmptyImpl,
+      sizeImpl = sizeImpl,
+      knownSizeImpl = knownSizeImpl,
+      hasDefiniteSizeImpl = hasDefiniteSizeImpl,
+      headImpl = headImpl,
+      headOptionImpl = headOptionImpl,
+      lastImpl = lastImpl,
+      lastOptionImpl = lastOptionImpl,
+      existsImpl = existsImpl,
+      forallImpl = forallImpl,
+      findImpl = findImpl,
+      countImpl = countImpl,
+      foldLeftImpl = foldLeftImpl,
+      reduceLeftImpl = reduceLeftImpl,
+      reduceLeftOptionImpl = reduceLeftOptionImpl,
+      foreachImpl = foreachImpl,
+      mkStringNoArgImpl = mkStringNoArgImpl,
+      mkStringSepImpl = mkStringSepImpl,
+      mkStringPrefixSepSuffixImpl = mkStringPrefixSepSuffixImpl
+    )
 
   private abstract class HigherOrderStrategyBase {
     def initialState(input: C): Step[C, HigherOrderState] = {
