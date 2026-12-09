@@ -680,6 +680,96 @@ class ParserComplexExampleSpec extends AnyFunSuite with Matchers {
       )
   }
 
+  // Complex Collection Operations and Chained Higher-Order Invocations
+  test(example) {
+    """{
+      |  val nums: Vector[Int] = Vector(1, 2, 3, 41, 43)
+      |  val filtered = nums.filter(n => n > 2).map(n => n * 2)
+      |  val sum = filtered.foldLeft(0)((acc, n) => acc + n)
+      |  sum
+      |}""".stripMargin shouldParseTo
+      block(
+        ref("sum"),
+        valDecl(pTypedId("nums", tApplied("Vector", "Int")),
+          callSimple(ref("Vector"), lit(1), lit(2), lit(3), lit(41), lit(43))),
+        valId("filtered",
+          callSimple(
+            select(
+              callSimple(
+                select(ref("nums"), "filter"),
+                lambda(infix(ref("n"), ">", lit(2)), lambdaParam("n"))
+              ),
+              "map"
+            ),
+            lambda(infix(ref("n"), "*", lit(2)), lambdaParam("n"))
+          )
+        ),
+        valId("sum",
+          call(select(ref("filtered"), "foldLeft"))
+            .group(lit(0))
+            .group(lambda(infix(ref("acc"), "+", ref("n")), lambdaParam("acc"), lambdaParam("n")))
+            .build()
+        )
+      )
+  }
+
+  // Multi-Parameter Group ScanLeft and Zipped Transformations
+  test(example) {
+    """{
+      |  val pairs = Vector(1, 41).zip(Vector("a", "b"))
+      |  val scanned = pairs.scanLeft(0)((acc, pair) => acc + pair._1)
+      |  scanned
+      |}""".stripMargin shouldParseTo
+      block(
+        ref("scanned"),
+        valId("pairs",
+          callSimple(
+            select(
+              callSimple(ref("Vector"), lit(1), lit(41)),
+              "zip"
+            ),
+            callSimple(ref("Vector"), lit("a"), lit("b"))
+          )
+        ),
+        valId("scanned",
+          call(select(ref("pairs"), "scanLeft"))
+            .group(lit(0))
+            .group(lambda(infix(ref("acc"), "+", select(ref("pair"), "_1")), lambdaParam("acc"), lambdaParam("pair")))
+            .build()
+        )
+      )
+  }
+
+  // Chained Slicing, Partitioning, and Indexed Operations
+  test(example) {
+    """{
+      |  val raw = Vector(1, 2, 41, 43, 47)
+      |  val sliced = raw.slice(1, 4).takeWhile(n => n < 45)
+      |  val withIdx = sliced.zipWithIndex()
+      |  withIdx
+      |}""".stripMargin shouldParseTo
+      block(
+        ref("withIdx"),
+        valId("raw", callSimple(ref("Vector"), lit(1), lit(2), lit(41), lit(43), lit(47))),
+        valId("sliced",
+          callSimple(
+            select(
+              callSimple(
+                select(ref("raw"), "slice"),
+                lit(1),
+                lit(4)
+              ),
+              "takeWhile"
+            ),
+            lambda(infix(ref("n"), "<", lit(45)), lambdaParam("n"))
+          )
+        ),
+        valId("withIdx",
+          callSimple(select(ref("sliced"), "zipWithIndex"))
+        )
+      )
+  }
+
   private def example(implicit pos: Position): String =
     s"Example on line ${pos.lineNumber}"
 
