@@ -156,12 +156,18 @@ trait IterableBase extends CollectionStrategy {
 
   def isEmptyImpl(reader: ArgumentReader): Boolean = {
     val receiver = reader.readObject(0)
-    toIterator(receiver).isEmpty
+    receiver match {
+      case it: Iterable[_] => it.isEmpty
+      case _ => toIterator(receiver).isEmpty
+    }
   }
 
   def nonEmptyImpl(reader: ArgumentReader): Boolean = {
     val receiver = reader.readObject(0)
-    toIterator(receiver).nonEmpty
+    receiver match {
+      case it: Iterable[_] => it.nonEmpty
+      case _ => toIterator(receiver).nonEmpty
+    }
   }
 
   def sizeImpl(reader: ArgumentReader): Int = {
@@ -190,65 +196,90 @@ trait IterableBase extends CollectionStrategy {
 
   def headImpl(reader: ArgumentReader): AnyRef = {
     val receiver = reader.readObject(0)
-    val iter = toIterator(receiver)
-    if (iter.isEmpty) {
-      throw new NoSuchElementException("head of empty collection")
+    receiver match {
+      case it: Iterable[_] => it.head.asInstanceOf[AnyRef]
+      case _ =>
+        val iter = toIterator(receiver)
+        if (iter.isEmpty) {
+          throw new NoSuchElementException("head of empty collection")
+        }
+        iter.next().asInstanceOf[AnyRef]
     }
-    iter.next().asInstanceOf[AnyRef]
   }
 
   def lastImpl(reader: ArgumentReader): AnyRef = {
     val receiver = reader.readObject(0)
-    val iter = toIterator(receiver)
-    if (iter.isEmpty) {
-      throw new NoSuchElementException("last of empty collection")
+    receiver match {
+      case it: Iterable[_] => it.last.asInstanceOf[AnyRef]
+      case _ =>
+        val iter = toIterator(receiver)
+        if (iter.isEmpty) {
+          throw new NoSuchElementException("last of empty collection")
+        }
+        var last = iter.next()
+        while (iter.hasNext) {
+          last = iter.next()
+        }
+        last.asInstanceOf[AnyRef]
     }
-    var last = iter.next()
-    while (iter.hasNext) {
-      last = iter.next()
-    }
-    last.asInstanceOf[AnyRef]
   }
 
   def headOptionImpl(reader: ArgumentReader): Option[Any] = {
     val receiver = reader.readObject(0)
-    val iter = toIterator(receiver)
-    if (iter.hasNext) Some(iter.next()) else None
+    receiver match {
+      case it: Iterable[_] => it.headOption
+      case _ =>
+        val iter = toIterator(receiver)
+        if (iter.hasNext) Some(iter.next()) else None
+    }
   }
 
   def lastOptionImpl(reader: ArgumentReader): Option[Any] = {
     val receiver = reader.readObject(0)
-    val iter = toIterator(receiver)
-    if (iter.isEmpty) None
-    else {
-      var last = iter.next()
-      while (iter.hasNext) {
-        last = iter.next()
-      }
-      Some(last)
+    receiver match {
+      case it: Iterable[_] => it.lastOption
+      case _ =>
+        val iter = toIterator(receiver)
+        if (iter.isEmpty) None
+        else {
+          var last = iter.next()
+          while (iter.hasNext) {
+            last = iter.next()
+          }
+          Some(last)
+        }
     }
   }
 
   def mkStringImpl(reader: ArgumentReader): String = {
     val receiver = reader.readObject(0)
-    val iter = toIterator(receiver)
+    val coll = receiver match {
+      case it: Iterable[_] => it
+      case _ => toIterator(receiver)
+    }
     reader.argCount match {
-      case 1 => iter.mkString
-      case 2 => iter.mkString(reader.read(1).toString)
-      case 4 => iter.mkString(reader.read(1).toString, reader.read(2).toString, reader.read(3).toString)
-      case _ => iter.mkString
+      case 1 => coll.mkString
+      case 2 => coll.mkString(reader.read(1).toString)
+      case 4 => coll.mkString(reader.read(1).toString, reader.read(2).toString, reader.read(3).toString)
+      case _ => coll.mkString
     }
   }
 
   def mkStringNoArgImpl(reader: ArgumentReader): String = {
     val receiver = reader.readObject(0)
-    toIterator(receiver).mkString
+    receiver match {
+      case it: Iterable[_] => it.mkString
+      case _ => toIterator(receiver).mkString
+    }
   }
 
   def mkStringSepImpl(reader: ArgumentReader): String = {
     val receiver = reader.readObject(0)
     val sep = reader.readObject(1).asInstanceOf[String]
-    toIterator(receiver).mkString(sep)
+    receiver match {
+      case it: Iterable[_] => it.mkString(sep)
+      case _ => toIterator(receiver).mkString(sep)
+    }
   }
 
   def mkStringPrefixSepSuffixImpl(reader: ArgumentReader): String = {
@@ -256,7 +287,10 @@ trait IterableBase extends CollectionStrategy {
     val start = reader.readObject(1).asInstanceOf[String]
     val sep = reader.readObject(2).asInstanceOf[String]
     val end = reader.readObject(3).asInstanceOf[String]
-    toIterator(receiver).mkString(start, sep, end)
+    receiver match {
+      case it: Iterable[_] => it.mkString(start, sep, end)
+      case _ => toIterator(receiver).mkString(start, sep, end)
+    }
   }
 
   val filterImpl: ArgumentReader => NativeStep =

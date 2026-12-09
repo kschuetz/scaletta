@@ -1,5 +1,6 @@
 package software.kes.scaletta.internal.library.standard.collection
 
+import software.kes.scaletta.api.ArgumentReader
 import software.kes.scaletta.internal.library.standard.IterableBase
 
 import scala.collection.mutable
@@ -37,6 +38,73 @@ object VectorStrategy extends IterableBase {
 
   override def toIterator(collection: AnyRef): Iterator[Any] =
     collection.asInstanceOf[Vector[Any]].iterator
+
+  override def takeImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Vector[Any]].take(reader.readInt(1))
+
+  override def dropImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Vector[Any]].drop(reader.readInt(1))
+
+  override def sliceImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Vector[Any]].slice(reader.readInt(1), reader.readInt(2))
+
+  override def tailImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Vector[Any]].tail
+
+  override def initImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Vector[Any]].init
+
+  override def splitAtImpl(reader: ArgumentReader): (AnyRef, AnyRef) =
+    reader.readObject(0).asInstanceOf[Vector[Any]].splitAt(reader.readInt(1))
+
+  override def concatImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Vector[Any]] ++ reader.readObject(1).asInstanceOf[IterableOnce[Any]]
+
+  override def zipImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Vector[Any]].zip(reader.readObject(1).asInstanceOf[IterableOnce[Any]])
+
+  override def zipWithIndexImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Vector[Any]].zipWithIndex
+
+  override def isEmptyImpl(reader: ArgumentReader): Boolean =
+    reader.readObject(0).asInstanceOf[Vector[Any]].isEmpty
+
+  override def nonEmptyImpl(reader: ArgumentReader): Boolean =
+    reader.readObject(0).asInstanceOf[Vector[Any]].nonEmpty
+
+  override def sizeImpl(reader: ArgumentReader): Int =
+    reader.readObject(0).asInstanceOf[Vector[Any]].size
+
+  override def knownSizeImpl(reader: ArgumentReader): Int =
+    reader.readObject(0).asInstanceOf[Vector[Any]].knownSize
+
+  override def hasDefiniteSizeImpl(reader: ArgumentReader): Boolean =
+    reader.readObject(0).asInstanceOf[Vector[Any]].hasDefiniteSize
+
+  override def headImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Vector[Any]].head.asInstanceOf[AnyRef]
+
+  override def headOptionImpl(reader: ArgumentReader): Option[Any] =
+    reader.readObject(0).asInstanceOf[Vector[Any]].headOption
+
+  override def lastImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Vector[Any]].last.asInstanceOf[AnyRef]
+
+  override def lastOptionImpl(reader: ArgumentReader): Option[Any] =
+    reader.readObject(0).asInstanceOf[Vector[Any]].lastOption
+
+  override def mkStringNoArgImpl(reader: ArgumentReader): String =
+    reader.readObject(0).asInstanceOf[Vector[Any]].mkString
+
+  override def mkStringSepImpl(reader: ArgumentReader): String =
+    reader.readObject(0).asInstanceOf[Vector[Any]].mkString(reader.readObject(1).asInstanceOf[String])
+
+  override def mkStringPrefixSepSuffixImpl(reader: ArgumentReader): String =
+    reader.readObject(0).asInstanceOf[Vector[Any]].mkString(
+      reader.readObject(1).asInstanceOf[String],
+      reader.readObject(2).asInstanceOf[String],
+      reader.readObject(3).asInstanceOf[String]
+    )
 }
 
 object ListStrategy extends IterableBase {
@@ -55,6 +123,73 @@ object ListStrategy extends IterableBase {
 
   override def toIterator(collection: AnyRef): Iterator[Any] =
     collection.asInstanceOf[List[Any]].iterator
+
+  override def takeImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[List[Any]].take(reader.readInt(1))
+
+  override def dropImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[List[Any]].drop(reader.readInt(1))
+
+  override def sliceImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[List[Any]].slice(reader.readInt(1), reader.readInt(2))
+
+  override def tailImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[List[Any]].tail
+
+  override def initImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[List[Any]].init
+
+  override def splitAtImpl(reader: ArgumentReader): (AnyRef, AnyRef) =
+    reader.readObject(0).asInstanceOf[List[Any]].splitAt(reader.readInt(1))
+
+  override def concatImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[List[Any]] ++ reader.readObject(1).asInstanceOf[IterableOnce[Any]]
+
+  override def zipImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[List[Any]].zip(reader.readObject(1).asInstanceOf[IterableOnce[Any]])
+
+  override def zipWithIndexImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[List[Any]].zipWithIndex
+
+  override def isEmptyImpl(reader: ArgumentReader): Boolean =
+    reader.readObject(0).asInstanceOf[List[Any]].isEmpty
+
+  override def nonEmptyImpl(reader: ArgumentReader): Boolean =
+    reader.readObject(0).asInstanceOf[List[Any]].nonEmpty
+
+  override def sizeImpl(reader: ArgumentReader): Int =
+    reader.readObject(0).asInstanceOf[List[Any]].size
+
+  override def knownSizeImpl(reader: ArgumentReader): Int =
+    reader.readObject(0).asInstanceOf[List[Any]].knownSize
+
+  override def hasDefiniteSizeImpl(reader: ArgumentReader): Boolean =
+    reader.readObject(0).asInstanceOf[List[Any]].hasDefiniteSize
+
+  override def headImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[List[Any]].head.asInstanceOf[AnyRef]
+
+  override def headOptionImpl(reader: ArgumentReader): Option[Any] =
+    reader.readObject(0).asInstanceOf[List[Any]].headOption
+
+  override def lastImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[List[Any]].last.asInstanceOf[AnyRef]
+
+  override def lastOptionImpl(reader: ArgumentReader): Option[Any] =
+    reader.readObject(0).asInstanceOf[List[Any]].lastOption
+
+  override def mkStringNoArgImpl(reader: ArgumentReader): String =
+    reader.readObject(0).asInstanceOf[List[Any]].mkString
+
+  override def mkStringSepImpl(reader: ArgumentReader): String =
+    reader.readObject(0).asInstanceOf[List[Any]].mkString(reader.readObject(1).asInstanceOf[String])
+
+  override def mkStringPrefixSepSuffixImpl(reader: ArgumentReader): String =
+    reader.readObject(0).asInstanceOf[List[Any]].mkString(
+      reader.readObject(1).asInstanceOf[String],
+      reader.readObject(2).asInstanceOf[String],
+      reader.readObject(3).asInstanceOf[String]
+    )
 }
 
 object SetStrategy extends IterableBase {
@@ -73,6 +208,73 @@ object SetStrategy extends IterableBase {
 
   override def toIterator(collection: AnyRef): Iterator[Any] =
     collection.asInstanceOf[Set[Any]].iterator
+
+  override def takeImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Set[Any]].take(reader.readInt(1))
+
+  override def dropImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Set[Any]].drop(reader.readInt(1))
+
+  override def sliceImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Set[Any]].slice(reader.readInt(1), reader.readInt(2))
+
+  override def tailImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Set[Any]].tail
+
+  override def initImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Set[Any]].init
+
+  override def splitAtImpl(reader: ArgumentReader): (AnyRef, AnyRef) =
+    reader.readObject(0).asInstanceOf[Set[Any]].splitAt(reader.readInt(1))
+
+  override def concatImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Set[Any]] ++ reader.readObject(1).asInstanceOf[IterableOnce[Any]]
+
+  override def zipImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Set[Any]].zip(reader.readObject(1).asInstanceOf[IterableOnce[Any]])
+
+  override def zipWithIndexImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Set[Any]].zipWithIndex
+
+  override def isEmptyImpl(reader: ArgumentReader): Boolean =
+    reader.readObject(0).asInstanceOf[Set[Any]].isEmpty
+
+  override def nonEmptyImpl(reader: ArgumentReader): Boolean =
+    reader.readObject(0).asInstanceOf[Set[Any]].nonEmpty
+
+  override def sizeImpl(reader: ArgumentReader): Int =
+    reader.readObject(0).asInstanceOf[Set[Any]].size
+
+  override def knownSizeImpl(reader: ArgumentReader): Int =
+    reader.readObject(0).asInstanceOf[Set[Any]].knownSize
+
+  override def hasDefiniteSizeImpl(reader: ArgumentReader): Boolean =
+    reader.readObject(0).asInstanceOf[Set[Any]].hasDefiniteSize
+
+  override def headImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Set[Any]].head.asInstanceOf[AnyRef]
+
+  override def headOptionImpl(reader: ArgumentReader): Option[Any] =
+    reader.readObject(0).asInstanceOf[Set[Any]].headOption
+
+  override def lastImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Set[Any]].last.asInstanceOf[AnyRef]
+
+  override def lastOptionImpl(reader: ArgumentReader): Option[Any] =
+    reader.readObject(0).asInstanceOf[Set[Any]].lastOption
+
+  override def mkStringNoArgImpl(reader: ArgumentReader): String =
+    reader.readObject(0).asInstanceOf[Set[Any]].mkString
+
+  override def mkStringSepImpl(reader: ArgumentReader): String =
+    reader.readObject(0).asInstanceOf[Set[Any]].mkString(reader.readObject(1).asInstanceOf[String])
+
+  override def mkStringPrefixSepSuffixImpl(reader: ArgumentReader): String =
+    reader.readObject(0).asInstanceOf[Set[Any]].mkString(
+      reader.readObject(1).asInstanceOf[String],
+      reader.readObject(2).asInstanceOf[String],
+      reader.readObject(3).asInstanceOf[String]
+    )
 }
 
 object IterableDynamicStrategy extends IterableBase {
@@ -117,27 +319,30 @@ object IterableStrategy {
       }),
       tailImpl = Some(reader => {
         val receiver = reader.readObject(0)
-        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.tailImpl.get(reader)
+        IterableDynamicDelegation.tail(receiver)
       }),
       initImpl = Some(reader => {
         val receiver = reader.readObject(0)
-        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.initImpl.get(reader)
+        IterableDynamicDelegation.init(receiver)
       }),
       splitAtImpl = Some(reader => {
         val receiver = reader.readObject(0)
-        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.splitAtImpl.get(reader)
+        val n = reader.readInt(1)
+        IterableDynamicDelegation.splitAt(receiver, n)
       }),
       concatImpl = Some(reader => {
         val receiver = reader.readObject(0)
-        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.concatImpl.get(reader)
+        val that = reader.readObject(1).asInstanceOf[IterableOnce[Any]]
+        IterableDynamicDelegation.concat(receiver, that)
       }),
       zipImpl = Some(reader => {
         val receiver = reader.readObject(0)
-        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.zipImpl.get(reader)
+        val that = reader.readObject(1).asInstanceOf[IterableOnce[Any]]
+        IterableDynamicDelegation.zip(receiver, that)
       }),
       zipWithIndexImpl = Some(reader => {
         val receiver = reader.readObject(0)
-        IterableDynamicDelegation.selectStrategy(receiver).toIterableOpsImplementations.zipWithIndexImpl.get(reader)
+        IterableDynamicDelegation.zipWithIndex(receiver)
       }),
       filterImpl = Some(reader => {
         val receiver = reader.readObject(0)
@@ -209,5 +414,53 @@ object IterableDynamicDelegation {
       case lst: List[_] => lst.slice(from, until)
       case set: Set[_] => set.slice(from, until)
       case it: Iterable[_] => it.slice(from, until)
+    }
+
+  def tail(receiver: AnyRef): AnyRef =
+    receiver match {
+      case vec: Vector[_] => vec.tail
+      case lst: List[_] => lst.tail
+      case set: Set[_] => set.tail
+      case it: Iterable[_] => it.tail
+    }
+
+  def init(receiver: AnyRef): AnyRef =
+    receiver match {
+      case vec: Vector[_] => vec.init
+      case lst: List[_] => lst.init
+      case set: Set[_] => set.init
+      case it: Iterable[_] => it.init
+    }
+
+  def splitAt(receiver: AnyRef, n: Int): (AnyRef, AnyRef) =
+    receiver match {
+      case vec: Vector[_] => vec.splitAt(n)
+      case lst: List[_] => lst.splitAt(n)
+      case set: Set[_] => set.splitAt(n)
+      case it: Iterable[_] => it.splitAt(n)
+    }
+
+  def concat(receiver: AnyRef, suffix: IterableOnce[Any]): AnyRef =
+    receiver match {
+      case vec: Vector[_] => vec ++ suffix
+      case lst: List[_] => lst ++ suffix
+      case set: Set[_] => set ++ suffix
+      case it: Iterable[_] => it ++ suffix
+    }
+
+  def zip(receiver: AnyRef, that: IterableOnce[Any]): AnyRef =
+    receiver match {
+      case vec: Vector[_] => vec.zip(that)
+      case lst: List[_] => lst.zip(that)
+      case set: Set[_] => set.zip(that)
+      case it: Iterable[_] => it.zip(that)
+    }
+
+  def zipWithIndex(receiver: AnyRef): AnyRef =
+    receiver match {
+      case vec: Vector[_] => vec.zipWithIndex
+      case lst: List[_] => lst.zipWithIndex
+      case set: Set[_] => set.zipWithIndex
+      case it: Iterable[_] => it.zipWithIndex
     }
 }

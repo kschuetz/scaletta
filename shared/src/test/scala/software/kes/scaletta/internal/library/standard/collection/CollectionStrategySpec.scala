@@ -135,6 +135,39 @@ final class CollectionStrategySpec extends AnyFunSpec with Matchers {
       IterableDynamicDelegation.slice(vec, 1, 3) shouldBe Vector(11, 13)
       IterableDynamicDelegation.slice(lst, 1, 3) shouldBe List(11, 13)
     }
+
+    it("should delegate tail, init, and splitAt across collection types") {
+      val vec = Vector(7, 11, 13, 17)
+      val lst = List(7, 11, 13, 17)
+
+      IterableDynamicDelegation.tail(vec) shouldBe Vector(11, 13, 17)
+      IterableDynamicDelegation.tail(lst) shouldBe List(11, 13, 17)
+
+      IterableDynamicDelegation.init(vec) shouldBe Vector(7, 11, 13)
+      IterableDynamicDelegation.init(lst) shouldBe List(7, 11, 13)
+
+      val (vLeft, vRight) = IterableDynamicDelegation.splitAt(vec, 2)
+      vLeft shouldBe Vector(7, 11)
+      vRight shouldBe Vector(13, 17)
+
+      val (lLeft, lRight) = IterableDynamicDelegation.splitAt(lst, 2)
+      lLeft shouldBe List(7, 11)
+      lRight shouldBe List(13, 17)
+    }
+
+    it("should delegate concat, zip, and zipWithIndex across collection types") {
+      val vec = Vector(7, 11)
+      val lst = List(7, 11)
+
+      IterableDynamicDelegation.concat(vec, List(13, 17)) shouldBe Vector(7, 11, 13, 17)
+      IterableDynamicDelegation.concat(lst, Vector(13, 17)) shouldBe List(7, 11, 13, 17)
+
+      IterableDynamicDelegation.zip(vec, List("a", "b")) shouldBe Vector((7, "a"), (11, "b"))
+      IterableDynamicDelegation.zip(lst, List("a", "b")) shouldBe List((7, "a"), (11, "b"))
+
+      IterableDynamicDelegation.zipWithIndex(vec) shouldBe Vector((7, 0), (11, 1))
+      IterableDynamicDelegation.zipWithIndex(lst) shouldBe List((7, 0), (11, 1))
+    }
   }
 
   describe("Strict Slicing & Direct Handlers in IterableBase") {
@@ -188,25 +221,94 @@ final class CollectionStrategySpec extends AnyFunSpec with Matchers {
     it("zipWithIndexImpl should pair elements with 0-based indices") {
       strat.zipWithIndexImpl(new TestArgumentReader(Vector(Vector(7, 11, 13)))) shouldBe Vector((7, 0), (11, 1), (13, 2))
     }
+
+    it("ListStrategy direct handlers should operate on List") {
+      val lStrat = ListStrategy
+      lStrat.takeImpl(new TestArgumentReader(Vector(List(7, 11, 13), 2))) shouldBe List(7, 11)
+      lStrat.dropImpl(new TestArgumentReader(Vector(List(7, 11, 13), 1))) shouldBe List(11, 13)
+      lStrat.sliceImpl(new TestArgumentReader(Vector(List(7, 11, 13, 17), 1, 3))) shouldBe List(11, 13)
+      lStrat.tailImpl(new TestArgumentReader(Vector(List(7, 11, 13)))) shouldBe List(11, 13)
+      lStrat.initImpl(new TestArgumentReader(Vector(List(7, 11, 13)))) shouldBe List(7, 11)
+      val (left, right) = lStrat.splitAtImpl(new TestArgumentReader(Vector(List(7, 11, 13, 17), 2)))
+      left shouldBe List(7, 11)
+      right shouldBe List(13, 17)
+      lStrat.concatImpl(new TestArgumentReader(Vector(List(7, 11), Vector(13, 17)))) shouldBe List(7, 11, 13, 17)
+      lStrat.zipImpl(new TestArgumentReader(Vector(List(7, 11), List("a", "b")))) shouldBe List((7, "a"), (11, "b"))
+      lStrat.zipWithIndexImpl(new TestArgumentReader(Vector(List(7, 11)))) shouldBe List((7, 0), (11, 1))
+    }
+
+    it("SetStrategy direct handlers should operate on Set") {
+      val sStrat = SetStrategy
+      sStrat.takeImpl(new TestArgumentReader(Vector(Set(7, 11, 13), 2))).asInstanceOf[Set[Int]].size shouldBe 2
+      sStrat.dropImpl(new TestArgumentReader(Vector(Set(7, 11, 13), 1))).asInstanceOf[Set[Int]].size shouldBe 2
+      sStrat.sliceImpl(new TestArgumentReader(Vector(Set(7, 11, 13), 0, 2))).asInstanceOf[Set[Int]].size shouldBe 2
+      sStrat.tailImpl(new TestArgumentReader(Vector(Set(7, 11, 13)))).asInstanceOf[Set[Int]].size shouldBe 2
+      sStrat.initImpl(new TestArgumentReader(Vector(Set(7, 11, 13)))).asInstanceOf[Set[Int]].size shouldBe 2
+      val (left, right) = sStrat.splitAtImpl(new TestArgumentReader(Vector(Set(7, 11, 13, 17), 2)))
+      left.asInstanceOf[Set[Int]].size shouldBe 2
+      right.asInstanceOf[Set[Int]].size shouldBe 2
+      sStrat.concatImpl(new TestArgumentReader(Vector(Set(7, 11), Set(13, 17)))) shouldBe Set(7, 11, 13, 17)
+    }
   }
 
   describe("Direct Terminal Inspections") {
-    val strat = ListStrategy
-
-    it("headOptionImpl should return Some or None") {
+    it("ListStrategy inspections should match list operations") {
+      val strat = ListStrategy
+      strat.headImpl(new TestArgumentReader(Vector(List(17, 19)))) shouldBe 17.asInstanceOf[AnyRef]
       strat.headOptionImpl(new TestArgumentReader(Vector(List(17, 19)))) shouldBe Some(17)
       strat.headOptionImpl(new TestArgumentReader(Vector(Nil))) shouldBe None
-    }
 
-    it("lastOptionImpl should return Some or None") {
+      strat.lastImpl(new TestArgumentReader(Vector(List(17, 19, 23)))) shouldBe 23.asInstanceOf[AnyRef]
       strat.lastOptionImpl(new TestArgumentReader(Vector(List(17, 19, 23)))) shouldBe Some(23)
       strat.lastOptionImpl(new TestArgumentReader(Vector(Nil))) shouldBe None
-    }
 
-    it("mkStringImpl should handle 0, 1, and 3 argument variations") {
+      strat.isEmptyImpl(new TestArgumentReader(Vector(Nil))) shouldBe true
+      strat.isEmptyImpl(new TestArgumentReader(Vector(List(17)))) shouldBe false
+      strat.nonEmptyImpl(new TestArgumentReader(Vector(List(17)))) shouldBe true
+      strat.sizeImpl(new TestArgumentReader(Vector(List(17, 19)))) shouldBe 2
+      strat.knownSizeImpl(new TestArgumentReader(Vector(List(17, 19)))) shouldBe -1
+      strat.knownSizeImpl(new TestArgumentReader(Vector(Nil))) shouldBe 0
+      strat.hasDefiniteSizeImpl(new TestArgumentReader(Vector(List(17, 19)))) shouldBe true
+
       strat.mkStringImpl(new TestArgumentReader(Vector(List(3, 5, 7)))) shouldBe "357"
       strat.mkStringImpl(new TestArgumentReader(Vector(List(3, 5, 7), ","))) shouldBe "3,5,7"
       strat.mkStringImpl(new TestArgumentReader(Vector(List(3, 5, 7), "[", ";", "]"))) shouldBe "[3;5;7]"
+
+      strat.mkStringNoArgImpl(new TestArgumentReader(Vector(List(3, 5, 7)))) shouldBe "357"
+      strat.mkStringSepImpl(new TestArgumentReader(Vector(List(3, 5, 7), ","))) shouldBe "3,5,7"
+      strat.mkStringPrefixSepSuffixImpl(new TestArgumentReader(Vector(List(3, 5, 7), "[", ";", "]"))) shouldBe "[3;5;7]"
+    }
+
+    it("VectorStrategy inspections should match vector operations") {
+      val strat = VectorStrategy
+      strat.headImpl(new TestArgumentReader(Vector(Vector(17, 19)))) shouldBe 17.asInstanceOf[AnyRef]
+      strat.headOptionImpl(new TestArgumentReader(Vector(Vector(17, 19)))) shouldBe Some(17)
+      strat.headOptionImpl(new TestArgumentReader(Vector(Vector.empty))) shouldBe None
+
+      strat.lastImpl(new TestArgumentReader(Vector(Vector(17, 19, 23)))) shouldBe 23.asInstanceOf[AnyRef]
+      strat.lastOptionImpl(new TestArgumentReader(Vector(Vector(17, 19, 23)))) shouldBe Some(23)
+      strat.lastOptionImpl(new TestArgumentReader(Vector(Vector.empty))) shouldBe None
+
+      strat.isEmptyImpl(new TestArgumentReader(Vector(Vector.empty))) shouldBe true
+      strat.nonEmptyImpl(new TestArgumentReader(Vector(Vector(17)))) shouldBe true
+      strat.sizeImpl(new TestArgumentReader(Vector(Vector(17, 19)))) shouldBe 2
+      strat.knownSizeImpl(new TestArgumentReader(Vector(Vector(17, 19)))) shouldBe 2
+      strat.hasDefiniteSizeImpl(new TestArgumentReader(Vector(Vector(17, 19)))) shouldBe true
+
+      strat.mkStringNoArgImpl(new TestArgumentReader(Vector(Vector(3, 5, 7)))) shouldBe "357"
+      strat.mkStringSepImpl(new TestArgumentReader(Vector(Vector(3, 5, 7), ","))) shouldBe "3,5,7"
+      strat.mkStringPrefixSepSuffixImpl(new TestArgumentReader(Vector(Vector(3, 5, 7), "[", ";", "]"))) shouldBe "[3;5;7]"
+    }
+
+    it("SetStrategy inspections should match set operations") {
+      val strat = SetStrategy
+      strat.isEmptyImpl(new TestArgumentReader(Vector(Set.empty))) shouldBe true
+      strat.nonEmptyImpl(new TestArgumentReader(Vector(Set(17)))) shouldBe true
+      strat.sizeImpl(new TestArgumentReader(Vector(Set(17, 19)))) shouldBe 2
+      strat.knownSizeImpl(new TestArgumentReader(Vector(Set(17, 19)))) shouldBe 2
+      strat.hasDefiniteSizeImpl(new TestArgumentReader(Vector(Set(17, 19)))) shouldBe true
+      strat.headOptionImpl(new TestArgumentReader(Vector(Set.empty))) shouldBe None
+      strat.lastOptionImpl(new TestArgumentReader(Vector(Set.empty))) shouldBe None
     }
   }
 
