@@ -58,11 +58,11 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
       case LinkedInfo.StaticFunctionCandidates(nameStr, _, candidates) =>
         checkInfixCandidates(candidates, nameStr, isMethod = false, leftAttr, operation, typeArgs, attrTypeArgs, right, begin, end, scope, sTypeArgs, expectedType)
 
-      case LinkedInfo.Error(err) =>
-        buildErrorCallInfix(leftAttr, operation, attrTypeArgs, right, begin, end, err, scope, s1)
-
       case other =>
-        val err = SemanticError.UnknownIdentifier(other.toString)
+        val err = other match {
+          case LinkedInfo.Error(e) => e
+          case _ => SemanticError.UnknownIdentifier(other.toString)
+        }
         buildErrorCallInfix(leftAttr, operation, attrTypeArgs, right, begin, end, err, scope, s1)
     }
   }
@@ -79,6 +79,11 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
 
     target.value match {
       case LinkedPhase.Reference(id) =>
+        def buildRefTarget(typedInfo: TypedInfo, tpe: ProperType[TypeId]): Attributed[TypedPhase.Expression[Attributed]] = {
+          val attrId = attrIdent(typedInfo, id.begin, id.end, tpe)
+          Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Reference(attrId), target.begin, target.end, tpe)
+        }
+
         id.value match {
           case LinkedInfo.StaticFunctionCandidates(name, _, candidates) =>
             checkStandardCandidates(
@@ -86,10 +91,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
               name,
               isMethod = false,
               receiverType = None,
-              (typedInfo, tpe) => {
-                val attrId = attrIdent(typedInfo, id.begin, id.end, tpe)
-                Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Reference(attrId), target.begin, target.end, tpe)
-              },
+              buildRefTarget,
               typeArgs,
               attrTypeArgs,
               args,
@@ -106,10 +108,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
               name,
               isMethod = true,
               receiverType = None,
-              (typedInfo, tpe) => {
-                val attrId = attrIdent(typedInfo, id.begin, id.end, tpe)
-                Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Reference(attrId), target.begin, target.end, tpe)
-              },
+              buildRefTarget,
               typeArgs,
               attrTypeArgs,
               args,
@@ -125,53 +124,19 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
               case Some((foundDepth, binding)) =>
                 val tpe = binding.tpe.fold[ProperType[TypeId]](CoreTypes.AnyT)(identity)
                 val typedInfo = TypedInfo.Local(foundDepth, binding.slot, name, binding.kind, tpe)
-                val attrId = attrIdent(typedInfo, id.begin, id.end, tpe)
-                val attrTarget = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Reference(attrId), target.begin, target.end, tpe)
+                val attrTarget = buildRefTarget(typedInfo, tpe)
                 checkFunctionValueCall(attrTarget, tpe, args, attrTypeArgs, begin, end, scope, s1, name)
               case None =>
                 val err = SemanticError.UnknownIdentifier(name)
-                buildErrorCallStandard(
-                  (info, tpe) => Attributed(TypedPhase.Reference(attrIdent(info, id.begin, id.end, tpe)), target.begin, target.end, tpe),
-                  attrTypeArgs,
-                  args,
-                  begin,
-                  end,
-                  err,
-                  id.begin,
-                  id.end,
-                  scope,
-                  s1
-                )
+                buildErrorCallStandard(buildRefTarget, attrTypeArgs, args, begin, end, err, id.begin, id.end, scope, s1)
             }
 
-          case LinkedInfo.Error(err) =>
-            buildErrorCallStandard(
-              (info, tpe) => Attributed(TypedPhase.Reference(attrIdent(info, id.begin, id.end, tpe)), target.begin, target.end, tpe),
-              attrTypeArgs,
-              args,
-              begin,
-              end,
-              err,
-              id.begin,
-              id.end,
-              scope,
-              s1
-            )
-
           case other =>
-            val err = SemanticError.UnknownIdentifier(other.toString)
-            buildErrorCallStandard(
-              (info, tpe) => Attributed(TypedPhase.Reference(attrIdent(info, id.begin, id.end, tpe)), target.begin, target.end, tpe),
-              attrTypeArgs,
-              args,
-              begin,
-              end,
-              err,
-              id.begin,
-              id.end,
-              scope,
-              s1
-            )
+            val err = other match {
+              case LinkedInfo.Error(e) => e
+              case _ => SemanticError.UnknownIdentifier(other.toString)
+            }
+            buildErrorCallStandard(buildRefTarget, attrTypeArgs, args, begin, end, err, id.begin, id.end, scope, s1)
         }
 
       case LinkedPhase.Select(qualifier, nameIdent) =>
@@ -182,6 +147,12 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
             checkExpr(qualifier, scope, s1, None)
         }
         val qualType = qualAttr.properType
+
+        def buildSelectTarget(typedInfo: TypedInfo, tpe: ProperType[TypeId]): Attributed[TypedPhase.Expression[Attributed]] = {
+          val attrName = attrIdent(typedInfo, nameIdent.begin, nameIdent.end, tpe)
+          Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), target.begin, target.end, tpe)
+        }
+
         nameIdent.value match {
           case LinkedInfo.MethodCandidates(nameStr, _, candidates) =>
             checkStandardCandidates(
@@ -189,10 +160,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
               nameStr,
               isMethod = true,
               receiverType = Some(qualType),
-              (typedInfo, tpe) => {
-                val attrName = attrIdent(typedInfo, nameIdent.begin, nameIdent.end, tpe)
-                Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), target.begin, target.end, tpe)
-              },
+              buildSelectTarget,
               typeArgs,
               attrTypeArgs,
               args,
@@ -211,10 +179,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                 nameStr,
                 isMethod = true,
                 receiverType = Some(qualType),
-                (typedInfo, tpe) => {
-                  val attrName = attrIdent(typedInfo, nameIdent.begin, nameIdent.end, tpe)
-                  Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), target.begin, target.end, tpe)
-                },
+                buildSelectTarget,
                 typeArgs,
                 attrTypeArgs,
                 args,
@@ -226,7 +191,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
               )
             } else {
               buildErrorCallStandardWithArgTypes(
-                (info, tpe) => Attributed(TypedPhase.Select(qualAttr, attrIdent(info, nameIdent.begin, nameIdent.end, tpe)), target.begin, target.end, tpe),
+                buildSelectTarget,
                 attrTypeArgs,
                 args,
                 begin,
@@ -245,10 +210,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
               nameStr,
               isMethod = false,
               receiverType = None,
-              (typedInfo, tpe) => {
-                val attrName = attrIdent(typedInfo, nameIdent.begin, nameIdent.end, tpe)
-                Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), target.begin, target.end, tpe)
-              },
+              buildSelectTarget,
               typeArgs,
               attrTypeArgs,
               args,
@@ -259,34 +221,12 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
               expectedType
             )
 
-          case LinkedInfo.Error(err) =>
-            buildErrorCallStandard(
-              (info, tpe) => Attributed(TypedPhase.Select(qualAttr, attrIdent(info, nameIdent.begin, nameIdent.end, tpe)), target.begin, target.end, tpe),
-              attrTypeArgs,
-              args,
-              begin,
-              end,
-              err,
-              nameIdent.begin,
-              nameIdent.end,
-              scope,
-              sQual
-            )
-
           case other =>
-            val err = SemanticError.UnknownIdentifier(other.toString)
-            buildErrorCallStandard(
-              (info, tpe) => Attributed(TypedPhase.Select(qualAttr, attrIdent(info, nameIdent.begin, nameIdent.end, tpe)), target.begin, target.end, tpe),
-              attrTypeArgs,
-              args,
-              begin,
-              end,
-              err,
-              nameIdent.begin,
-              nameIdent.end,
-              scope,
-              sQual
-            )
+            val err = other match {
+              case LinkedInfo.Error(e) => e
+              case _ => SemanticError.UnknownIdentifier(other.toString)
+            }
+            buildErrorCallStandard(buildSelectTarget, attrTypeArgs, args, begin, end, err, nameIdent.begin, nameIdent.end, scope, sQual)
         }
 
       case other =>
