@@ -65,6 +65,14 @@ object SemanticDiagnostics {
       s"Expression of type ${formatType(targetType)} cannot be called as a function"
     case SemanticError.NoSuchInterpolator(name) =>
       s"Unknown interpolator '$name'"
+    case SemanticError.PositionalAfterNamed() =>
+      "Positional arguments are not allowed after named arguments"
+    case SemanticError.UnknownParameterName(paramName, targetName) =>
+      s"Unknown parameter '$paramName' for '$targetName'"
+    case SemanticError.DuplicateArgument(paramName) =>
+      s"Duplicate argument for parameter '$paramName'"
+    case SemanticError.MissingArgument(paramName, targetName) =>
+      s"Missing required argument for parameter '$paramName' of '$targetName'"
     case SemanticError.RefutableValPattern(description) =>
       s"Pattern in val definition must be irrefutable: $description"
     case SemanticError.InexhaustiveMatch(description) =>

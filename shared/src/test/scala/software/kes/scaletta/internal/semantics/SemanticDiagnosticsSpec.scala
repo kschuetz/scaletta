@@ -139,6 +139,43 @@ final class SemanticDiagnosticsSpec extends AnyFunSpec with Matchers {
         diagnostics.head.message shouldBe "Unknown interpolator 'json'"
       }
 
+      it("should format PositionalAfterNamed error") {
+        val expr = LinkedPhase.Reference[Pos](createPosIdent(SemanticError.PositionalAfterNamed(), begin = 10, end = 15))
+        val diagnostics = SemanticDiagnostics.collect(expr, lineMap)
+
+        diagnostics should have size 1
+        diagnostics.head.message shouldBe "Positional arguments are not allowed after named arguments"
+        diagnostics.head.begin shouldBe Position.of(1, 11)
+        diagnostics.head.end shouldBe Position.of(1, 16)
+      }
+
+      it("should format UnknownParameterName error") {
+        val error = SemanticError.UnknownParameterName(paramName = "timeout", targetName = "compute")
+        val expr = LinkedPhase.Reference[Pos](createPosIdent(error))
+        val diagnostics = SemanticDiagnostics.collect(expr, lineMap)
+
+        diagnostics should have size 1
+        diagnostics.head.message shouldBe "Unknown parameter 'timeout' for 'compute'"
+      }
+
+      it("should format DuplicateArgument error") {
+        val error = SemanticError.DuplicateArgument(paramName = "retries")
+        val expr = LinkedPhase.Reference[Pos](createPosIdent(error))
+        val diagnostics = SemanticDiagnostics.collect(expr, lineMap)
+
+        diagnostics should have size 1
+        diagnostics.head.message shouldBe "Duplicate argument for parameter 'retries'"
+      }
+
+      it("should format MissingArgument error") {
+        val error = SemanticError.MissingArgument(paramName = "host", targetName = "connect")
+        val expr = LinkedPhase.Reference[Pos](createPosIdent(error))
+        val diagnostics = SemanticDiagnostics.collect(expr, lineMap)
+
+        diagnostics should have size 1
+        diagnostics.head.message shouldBe "Missing required argument for parameter 'host' of 'connect'"
+      }
+
       it("should format RefutableValPattern error") {
         val error = SemanticError.RefutableValPattern("Some(x) may fail for None")
         val expr = LinkedPhase.Reference[Pos](createPosIdent(error))
