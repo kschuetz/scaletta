@@ -1508,8 +1508,7 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         assertGroundTree(res.attributed)
       }
 
-      // TODO: fix this
-      ignore("infers fluent method pipelines across chained transformations and tuple folds") {
+      it("infers fluent method pipelines across chained transformations and tuple folds") {
         val res = typeCheckHof(
           """sampleVectorInt
             |  .filter(x => x > 0)
