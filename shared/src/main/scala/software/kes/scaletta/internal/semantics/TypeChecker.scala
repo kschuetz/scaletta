@@ -1888,86 +1888,58 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
     }
   }
 
+  private def attrArgument(attrVal: Attributed[TypedPhase.Expression[Attributed]],
+                           nameOpt: Option[Pos[LinkedPhase.Ident]],
+                           begin: CharIndex,
+                           end: CharIndex): Attributed[TypedPhase.Argument[Attributed]] = {
+    val attrName = nameOpt.map { n =>
+      attrIdent(TypedInfo.FieldAccess(n.value.toString, attrVal.properType), n.begin, n.end, attrVal.properType)
+    }
+    Attributed[TypedPhase.Argument[Attributed]](TypedPhase.Argument(attrVal, attrName), begin, end, attrVal.properType)
+  }
+
+  private def checkSplatArgument(splat: Pos[LinkedPhase.Argument[Pos]],
+                                 scope: UnifiedScope,
+                                 state: State): (Attributed[TypedPhase.Argument[Attributed]], Option[ProperType[TypeId]], State) = {
+    val (attrVal, nextSt) = checkPosExpression(splat.value.value, scope, state)
+    val attrSplatArg = attrArgument(attrVal, splat.value.name, splat.begin, splat.end)
+    extractCollectionElementType(attrVal.properType) match {
+      case Some(elemType) =>
+        (attrSplatArg, Some(elemType), nextSt)
+      case None =>
+        val errSt = nextSt.addError(Pos(SemanticError.SplatNonCollection(attrVal.properType), splat.begin, splat.end))
+        (attrSplatArg, Some(CoreTypes.NothingT), errSt)
+    }
+  }
+
   private def checkArgumentGroups(groups: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
                                   scope: UnifiedScope,
-                                  state: State): (Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]], Vector[Vector[ProperType[TypeId]]], State) = {
-    case class GroupsAcc(attrGroups: Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]],
-                         groupTypes: Vector[Vector[ProperType[TypeId]]],
-                         st: State)
-    val initial = GroupsAcc(Vector.empty, Vector.empty, state)
-    val res = groups.foldLeft(initial) { (acc, group) =>
-      case class ArgGroupAcc(attrArgs: Vector[Attributed[TypedPhase.Argument[Attributed]]],
-                             argTypes: Vector[ProperType[TypeId]],
-                             st: State)
-      val groupInit = ArgGroupAcc(Vector.empty, Vector.empty, acc.st)
-      val groupRes = group.value.arguments.foldLeft(groupInit) { (gAcc, arg) =>
-        val (attrVal, nextSt) = checkPosExpression(arg.value.value, scope, gAcc.st)
-        val attrName = arg.value.name.map { n =>
-          attrIdent(TypedInfo.FieldAccess(n.value.toString, attrVal.properType), n.begin, n.end, attrVal.properType)
-        }
-        val attrArg = Attributed[TypedPhase.Argument[Attributed]](TypedPhase.Argument(attrVal, attrName), arg.begin, arg.end, attrVal.properType)
-        ArgGroupAcc(gAcc.attrArgs :+ attrArg, gAcc.argTypes :+ attrVal.properType, nextSt)
-      }
-      val (attrSplat, splatElemType, finalSt) = group.value.splat match {
-        case Some(splat) =>
-          val (attrVal, nextSt) = checkPosExpression(splat.value.value, scope, groupRes.st)
-          val attrName = splat.value.name.map { n =>
-            attrIdent(TypedInfo.FieldAccess(n.value.toString, attrVal.properType), n.begin, n.end, attrVal.properType)
-          }
-          val attrSplatArg = Attributed[TypedPhase.Argument[Attributed]](TypedPhase.Argument(attrVal, attrName), splat.begin, splat.end, attrVal.properType)
-          extractCollectionElementType(attrVal.properType) match {
-            case Some(elemType) =>
-              (Some(attrSplatArg), Some(elemType), nextSt)
-            case None =>
-              val errSt = nextSt.addError(Pos(SemanticError.SplatNonCollection(attrVal.properType), splat.begin, splat.end))
-              (Some(attrSplatArg), Some(CoreTypes.NothingT), errSt)
-          }
-        case None =>
-          (None, None, groupRes.st)
-      }
-      val allGroupTypes = splatElemType.fold(groupRes.argTypes)(elem => groupRes.argTypes :+ elem)
-      val attrGroup = Attributed[TypedPhase.ArgumentGroup[Attributed]](TypedPhase.ArgumentGroup(groupRes.attrArgs, attrSplat), group.begin, group.end, CoreTypes.UnitT)
-      GroupsAcc(acc.attrGroups :+ attrGroup, acc.groupTypes :+ allGroupTypes, finalSt)
-    }
-    (res.attrGroups, res.groupTypes, res.st)
-  }
+                                  state: State): (Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]], Vector[Vector[ProperType[TypeId]]], State) =
+    checkArgumentGroupsWithExpected(groups, Vector.empty, scope, state)
 
   private def checkArgumentGroupsWithExpected(groups: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
                                               expectedParamTypes: Vector[ProperType[TypeId]],
                                               scope: UnifiedScope,
                                               state: State): (Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]], Vector[Vector[ProperType[TypeId]]], State) = {
-    case class GroupsAcc(attrGroups: Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]],
-                         groupTypes: Vector[Vector[ProperType[TypeId]]],
-                         st: State)
+    final case class GroupsAcc(attrGroups: Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]],
+                               groupTypes: Vector[Vector[ProperType[TypeId]]],
+                               st: State)
     val initial = GroupsAcc(Vector.empty, Vector.empty, state)
     val res = groups.zipWithIndex.foldLeft(initial) { case (acc, (group, groupIdx)) =>
-      case class ArgGroupAcc(attrArgs: Vector[Attributed[TypedPhase.Argument[Attributed]]],
-                             argTypes: Vector[ProperType[TypeId]],
-                             st: State)
+      final case class ArgGroupAcc(attrArgs: Vector[Attributed[TypedPhase.Argument[Attributed]]],
+                                   argTypes: Vector[ProperType[TypeId]],
+                                   st: State)
       val groupInit = ArgGroupAcc(Vector.empty, Vector.empty, acc.st)
       val groupRes = group.value.arguments.zipWithIndex.foldLeft(groupInit) { case (gAcc, (arg, argIdx)) =>
         val expType = if (groupIdx == 0) expectedParamTypes.lift(argIdx) else None
         val (attrVal, nextSt) = checkArgumentWithExpected(arg.value.value, expType, scope, gAcc.st)
-        val attrName = arg.value.name.map { n =>
-          attrIdent(TypedInfo.FieldAccess(n.value.toString, attrVal.properType), n.begin, n.end, attrVal.properType)
-        }
-        val attrArg = Attributed[TypedPhase.Argument[Attributed]](TypedPhase.Argument(attrVal, attrName), arg.begin, arg.end, attrVal.properType)
+        val attrArg = attrArgument(attrVal, arg.value.name, arg.begin, arg.end)
         ArgGroupAcc(gAcc.attrArgs :+ attrArg, gAcc.argTypes :+ attrVal.properType, nextSt)
       }
       val (attrSplat, splatElemType, finalSt) = group.value.splat match {
         case Some(splat) =>
-          val (attrVal, nextSt) = checkPosExpression(splat.value.value, scope, groupRes.st)
-          val attrName = splat.value.name.map { n =>
-            attrIdent(TypedInfo.FieldAccess(n.value.toString, attrVal.properType), n.begin, n.end, attrVal.properType)
-          }
-          val attrSplatArg = Attributed[TypedPhase.Argument[Attributed]](TypedPhase.Argument(attrVal, attrName), splat.begin, splat.end, attrVal.properType)
-          extractCollectionElementType(attrVal.properType) match {
-            case Some(elemType) =>
-              (Some(attrSplatArg), Some(elemType), nextSt)
-            case None =>
-              val errSt = nextSt.addError(Pos(SemanticError.SplatNonCollection(attrVal.properType), splat.begin, splat.end))
-              (Some(attrSplatArg), Some(CoreTypes.NothingT), errSt)
-          }
+          val (attrSplatArg, elemType, nextSt) = checkSplatArgument(splat, scope, groupRes.st)
+          (Some(attrSplatArg), elemType, nextSt)
         case None =>
           (None, None, groupRes.st)
       }
@@ -2221,10 +2193,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
           case None =>
             gAcc.subs
         }
-        val attrName = arg.value.name.map { n =>
-          attrIdent(TypedInfo.FieldAccess(n.value.toString, attrVal.properType), n.begin, n.end, attrVal.properType)
-        }
-        val attrArg = Attributed[TypedPhase.Argument[Attributed]](TypedPhase.Argument(attrVal, attrName), arg.begin, arg.end, attrVal.properType)
+        val attrArg = attrArgument(attrVal, arg.value.name, arg.begin, arg.end)
         ArgGroupAcc(gAcc.attrArgs :+ attrArg, gAcc.argTypes :+ attrVal.properType, nextSubs, nextSt, gAcc.hadConflict || isConflict)
       }
 
@@ -2232,10 +2201,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
         case Some(splat) =>
           val splatIdx = group.value.arguments.size
           val (attrVal, nextSt) = checkPosExpression(splat.value.value, scope, groupRes.st)
-          val attrName = splat.value.name.map { n =>
-            attrIdent(TypedInfo.FieldAccess(n.value.toString, attrVal.properType), n.begin, n.end, attrVal.properType)
-          }
-          val attrSplatArg = Attributed[TypedPhase.Argument[Attributed]](TypedPhase.Argument(attrVal, attrName), splat.begin, splat.end, attrVal.properType)
+          val attrSplatArg = attrArgument(attrVal, splat.value.name, splat.begin, splat.end)
           extractCollectionElementType(attrVal.properType) match {
             case Some(elemType) =>
               val candidateFormalTypes = applicableCandidates.foldLeft(Vector.empty[ProperType[TypeId]]) { (cAcc, c) =>
