@@ -995,4 +995,45 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     val result = interpreter.run(emptyContextReader, initializer)
     result.intValue() shouldBe expected
   }
+
+  test("curried multi-group arithmetic function evaluation") {
+    val mainFrame = FrameSignature.fromSeq(Seq(CoreTypes.IntT, CoreTypes.IntT, CoreTypes.IntT))
+    val mainSignature = VarSpaceSignature.of(mainFrame)
+    val builder = ProgramBuilder.create(UserFunctionSignature(mainSignature, BasicTypes.Int, 0))
+    val mainAssembler = builder.mainAssembler()
+
+    mainAssembler.pushIntFromVar(0)
+    mainAssembler.pushIntFromVar(1)
+    mainAssembler.pushIntFromVar(2)
+    mainAssembler.callLocal(1)
+    mainAssembler.emitReturn()
+
+    val curriedFrame = FrameSignature.fromSeq(Seq(CoreTypes.IntT, CoreTypes.IntT, CoreTypes.IntT))
+    val curriedSignature = VarSpaceSignature.of(curriedFrame)
+    val curriedAssembler = builder.addFunction(UserFunctionSignature(curriedSignature, BasicTypes.Int, 3))
+
+    curriedAssembler.pushIntFromVar(0)
+    curriedAssembler.pushIntFromVar(1)
+    curriedAssembler.callNative(arithmetic.int.add.int)
+    curriedAssembler.pushIntFromVar(2)
+    curriedAssembler.callNative(arithmetic.int.multiply.int)
+    curriedAssembler.emitReturn()
+
+    val program = builder.build()
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
+
+    val a = 41
+    val b = 43
+    val c = 47
+    val expected = (a + b) * c
+
+    val initializer = Initializer { vs =>
+      vs.unsafeWriteInt(0, a)
+      vs.unsafeWriteInt(1, b)
+      vs.unsafeWriteInt(2, c)
+    }
+
+    val result = interpreter.run(emptyContextReader, initializer)
+    result.intValue() shouldBe expected
+  }
 }

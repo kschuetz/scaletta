@@ -476,4 +476,125 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
       result.intValue() shouldBe expected
     }
   }
+
+  test("vector filter, map, and foldLeft pipeline") {
+    val signature = UserFunctionSignature(
+      VarSpaceSignature.of(FrameSignature.fromSeq(Seq(
+        CoreTypes.AnyRefT // xs (param 0)
+      ))),
+      BasicTypes.Int,
+      1
+    )
+
+    // filter lambda: (x: Int) => x > 2
+    val filterLambda = Lambda(
+      signature = UserFunctionSignature(
+        VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT))),
+        BasicTypes.Boolean,
+        1
+      ),
+      captures = Vector.empty,
+      body = NativeCall(stdLib.comparison.int.gt.int, Vector(Reference(0, 0), int(2)))
+    )
+
+    // map lambda: (x: Int) => x * 2
+    val mapLambda = Lambda(
+      signature = UserFunctionSignature(
+        VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT))),
+        BasicTypes.Int,
+        1
+      ),
+      captures = Vector.empty,
+      body = NativeCall(stdLib.arithmetic.int.multiply.int, Vector(Reference(0, 0), int(2)))
+    )
+
+    // foldLeft lambda: (acc: Int, x: Int) => acc + x
+    val foldLambda = Lambda(
+      signature = UserFunctionSignature(
+        VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT, CoreTypes.IntT))),
+        BasicTypes.Int,
+        2
+      ),
+      captures = Vector.empty,
+      body = NativeCall(stdLib.arithmetic.int.add.int, Vector(Reference(0, 0), Reference(0, 1)))
+    )
+
+    val filtered = NativeCall(stdLib.collections.vector.filter, Vector(Reference(0, 0), filterLambda))
+    val mapped = NativeCall(stdLib.collections.vector.map, Vector(filtered, mapLambda))
+    val body = NativeCall(stdLib.collections.vector.foldLeft, Vector(mapped, int(0), foldLambda))
+
+    val program = compiler.compile(signature, body)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
+
+    val input = Vector(1, 2, 3, 41, 43)
+    val result = interpreter.run(emptyContextReader, vs => vs.unsafeWriteObject(0, input))
+    result.intValue() shouldBe 174
+  }
+
+  test("desugared multi-generator comprehension with withFilter and flatMap") {
+    val signature = UserFunctionSignature(
+      VarSpaceSignature.of(FrameSignature.fromSeq(Seq(
+        CoreTypes.AnyRefT, // xs (param 0)
+        CoreTypes.AnyRefT // ys (param 1)
+      ))),
+      BasicTypes.Object,
+      2
+    )
+
+    // withFilter lambda: (x: Int) => x > 1
+    val withFilterLambda = Lambda(
+      signature = UserFunctionSignature(
+        VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT))),
+        BasicTypes.Boolean,
+        1
+      ),
+      captures = Vector.empty,
+      body = NativeCall(stdLib.comparison.int.gt.int, Vector(Reference(0, 0), int(1)))
+    )
+
+    // inner map lambda: captures x, param y
+    val innerMapLambda = Lambda(
+      signature = UserFunctionSignature(
+        VarSpaceSignature.of(FrameSignature.fromSeq(Seq(
+          CoreTypes.IntT, // y (param 0)
+          CoreTypes.IntT // captured x (slot 1)
+        ))),
+        BasicTypes.Int,
+        1
+      ),
+      captures = Vector(Reference(0, 0)),
+      body = NativeCall(stdLib.arithmetic.int.add.int, Vector(Reference(0, 1), Reference(0, 0)))
+    )
+
+    // flatMap lambda: param x, captures ys from root function
+    val flatMapLambda = Lambda(
+      signature = UserFunctionSignature(
+        VarSpaceSignature.of(FrameSignature.fromSeq(Seq(
+          CoreTypes.IntT, // x (param 0)
+          CoreTypes.AnyRefT // captured ys (slot 1)
+        ))),
+        BasicTypes.Object,
+        1
+      ),
+      captures = Vector(Reference(0, 1)),
+      body = NativeCall(
+        stdLib.collections.vector.map,
+        Vector(Reference(0, 1), innerMapLambda)
+      )
+    )
+
+    val filtered = NativeCall(stdLib.collections.vector.withFilter, Vector(Reference(0, 0), withFilterLambda))
+    val body = NativeCall(stdLib.collections.vectorWithFilter.flatMap, Vector(filtered, flatMapLambda))
+
+    val program = compiler.compile(signature, body)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
+
+    val xs = Vector(1, 2, 3)
+    val ys = Vector(41, 43)
+    val result = interpreter.run(emptyContextReader, vs => {
+      vs.unsafeWriteObject(0, xs)
+      vs.unsafeWriteObject(1, ys)
+    })
+    result.value[Any]() shouldBe Vector(43, 45, 44, 46)
+  }
 }

@@ -770,6 +770,86 @@ class ParserComplexExampleSpec extends AnyFunSuite with Matchers {
       )
   }
 
+  // Multi-Generator Comprehension with Type-Applied Constructors and Pattern Bindings
+  test(example) {
+    """{
+      |  val results = for {
+      |    x <- Vector.empty[Int]()
+      |    if x > 0
+      |    squared = x * x
+      |    y <- Vector("alpha", "beta")
+      |  } yield (squared, y)
+      |  results
+      |}""".stripMargin shouldParseTo
+      block(
+        ref("results"),
+        valId("results",
+          forYield(
+            generator(pId("x"), callWithTypes(select(ref("Vector"), "empty"), tName("Int")).group().build()),
+            guard(infix(ref("x"), ">", lit(0))),
+            valueBinding(pId("squared"), infix(ref("x"), "*", ref("x"))),
+            generator(pId("y"), callSimple(ref("Vector"), lit("alpha"), lit("beta")))
+          )(tuple(ref("squared"), ref("y")))
+        )
+      )
+  }
+
+  // Generic Curried Method Pipeline with Infix and Lambda Combinators
+  test(example) {
+    """{
+      |  val mapped = map2(Some(41), Some("scaletta"))((a, b) => a + b.length)
+      |  val formatted = mapped.map(n => s"result: $n")
+      |  formatted.getOrElse("fallback")
+      |}""".stripMargin shouldParseTo
+      block(
+        callSimple(select(ref("formatted"), "getOrElse"), lit("fallback")),
+        valId("mapped",
+          call(ref("map2"))
+            .group(callSimple(ref("Some"), lit(41)), callSimple(ref("Some"), lit("scaletta")))
+            .group(lambda(infix(ref("a"), "+", select(ref("b"), "length")), lambdaParam("a"), lambdaParam("b")))
+            .build()
+        ),
+        valId("formatted",
+          callSimple(
+            select(ref("mapped"), "map"),
+            lambda(sLit("result: ", ref("n") -> ""), lambdaParam("n"))
+          )
+        )
+      )
+  }
+
+  // Polymorphic Collection Processing Pipeline with Destructured Tuples
+  test(example) {
+    """{
+      |  val nested = Vector(Vector(1, 2), Vector(41, 43))
+      |  val flattened = nested.flatMap(v => v.filter(n => n > 1))
+      |  val total = flattened.foldLeft(0)((acc, n) => acc + n)
+      |  total
+      |}""".stripMargin shouldParseTo
+      block(
+        ref("total"),
+        valId("nested", callSimple(ref("Vector"), callSimple(ref("Vector"), lit(1), lit(2)), callSimple(ref("Vector"), lit(41), lit(43)))),
+        valId("flattened",
+          callSimple(
+            select(ref("nested"), "flatMap"),
+            lambda(
+              callSimple(
+                select(ref("v"), "filter"),
+                lambda(infix(ref("n"), ">", lit(1)), lambdaParam("n"))
+              ),
+              lambdaParam("v")
+            )
+          )
+        ),
+        valId("total",
+          call(select(ref("flattened"), "foldLeft"))
+            .group(lit(0))
+            .group(lambda(infix(ref("acc"), "+", ref("n")), lambdaParam("acc"), lambdaParam("n")))
+            .build()
+        )
+      )
+  }
+
   private def example(implicit pos: Position): String =
     s"Example on line ${pos.lineNumber}"
 
