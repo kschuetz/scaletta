@@ -835,8 +835,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
         result.value[String]() shouldBe "[DEBUG] 41 & prime"
       }
 
-      // TODO: fix this
-      ignore("should throw NoSuchElementException when a required runtime context is missing") {
+      it("should throw NoSuchElementException when a required runtime context is missing") {
         val formatDef = contextualScaletta.universe.methodUniverse.symbolTable
           .getStaticFunction(QualifiedName.full(PackagePath.root, Name("formatWithContext")))
           .get
