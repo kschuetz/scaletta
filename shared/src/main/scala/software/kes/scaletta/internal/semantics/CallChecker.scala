@@ -518,6 +518,142 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
     }
   }
 
+  private def inferPass1GroupSubs(group: Pos[LinkedPhase.ArgumentGroup[Pos]],
+                                  candidateFormalGroups: Vector[(Vector[FormalParameter], Option[VariadicParameter])],
+                                  currentSubs: Map[Type.Variable, ProperType[TypeId]],
+                                  scope: UnifiedScope,
+                                  state: TypeCheckerState): Map[Type.Variable, ProperType[TypeId]] = {
+    if (candidateFormalGroups.isEmpty) currentSubs
+    else {
+      val fixedSubs = group.value.arguments.zipWithIndex.foldLeft(currentSubs) { case (subsAcc, (arg, argIdx)) =>
+        val formalTypesAtIdx = candidateFormalGroups.foldLeft(Vector.empty[Type[TypeId]]) { (tAcc, fg) =>
+          fg._1.lift(argIdx).fold(tAcc)(param => tAcc :+ param.typ)
+        }
+        if (formalTypesAtIdx.nonEmpty && formalTypesAtIdx.forall(_ == formalTypesAtIdx.head)) {
+          arg.value.value.value match {
+            case LinkedPhase.Lambda(_, _) =>
+              subsAcc
+            case _ =>
+              val (attrVal, _) = checkExpr(arg.value.value, scope, state, None)
+              val specializedFormal = TypeUnification.instantiate(formalTypesAtIdx.head, subsAcc)
+              TypeUnification.unify(specializedFormal, attrVal.properType, subsAcc, Some(typeUniverse.hierarchy)).getOrElse(subsAcc)
+          }
+        } else {
+          subsAcc
+        }
+      }
+
+      val varTypes = candidateFormalGroups.foldLeft(Vector.empty[Type[TypeId]]) { (tAcc, fg) =>
+        fg._2.fold(tAcc)(v => tAcc :+ v.typ)
+      }
+
+      if (varTypes.nonEmpty && varTypes.forall(_ == varTypes.head)) {
+        val minFixed = candidateFormalGroups.map(_._1.size).min
+        val varArgTypes = group.value.arguments.zipWithIndex.foldLeft(Vector.empty[ProperType[TypeId]]) { case (accTypes, (arg, argIdx)) =>
+          if (argIdx >= minFixed) {
+            arg.value.value.value match {
+              case LinkedPhase.Lambda(_, _) =>
+                accTypes
+              case _ =>
+                val (attrVal, _) = checkExpr(arg.value.value, scope, state, None)
+                accTypes :+ attrVal.properType
+            }
+          } else {
+            accTypes
+          }
+        }
+        val splatElemType = group.value.splat.flatMap { splat =>
+          val (attrVal, _) = checkExpr(splat.value.value, scope, state, None)
+          extractCollectionElementType(attrVal.properType)
+        }
+        val allVarTypes = splatElemType.fold(varArgTypes)(elem => varArgTypes :+ elem)
+        if (allVarTypes.nonEmpty) {
+          val varLub = typeUniverse.hierarchy.lub(allVarTypes)
+          val specializedFormal = TypeUnification.instantiate(varTypes.head, fixedSubs)
+          TypeUnification.unify(specializedFormal, varLub, fixedSubs, Some(typeUniverse.hierarchy)).getOrElse(fixedSubs)
+        } else {
+          fixedSubs
+        }
+      } else {
+        fixedSubs
+      }
+    }
+  }
+
+  private def checkCandidateArgument(arg: Pos[LinkedPhase.Argument[Pos]],
+                                     argIdx: Int,
+                                     groupIdx: Int,
+                                     applicableCandidates: Vector[NativeFunctionDefinition],
+                                     isMethod: Boolean,
+                                     callName: Option[String],
+                                     callPos: Option[(CharIndex, CharIndex)],
+                                     currentSubs: Map[Type.Variable, ProperType[TypeId]],
+                                     scope: UnifiedScope,
+                                     state: TypeCheckerState): (Attributed[TypedPhase.Argument[Attributed]], ProperType[TypeId], Map[Type.Variable, ProperType[TypeId]], TypeCheckerState, Boolean) = {
+    val candidateFormalTypes = applicableCandidates.foldLeft(Vector.empty[ProperType[TypeId]]) { (cAcc, c) =>
+      formalParamType(c, groupIdx, argIdx, isMethod).fold(cAcc) { formalType =>
+        cAcc :+ TypeUnification.instantiate(formalType, currentSubs)
+      }
+    }
+    val expectedResult = computeCandidateExpectedType(candidateFormalTypes, arg.value.value)
+    val (expectedType, isConflict) = expectedResult match {
+      case CandidateExpectedTypeResult.Expected(t) => (Some(t), false)
+      case CandidateExpectedTypeResult.None => (None, false)
+      case CandidateExpectedTypeResult.DivergentConflict => (None, true)
+    }
+
+    val (attrVal, nextSt) = if (isConflict) {
+      val (rawAttr, _) = checkExpr(arg.value.value, scope, TypeCheckerState.empty, None)
+      val err = SemanticError.AmbiguousCall(callName.getOrElse(""), applicableCandidates.size)
+      val (errBegin, errEnd) = callPos.getOrElse((arg.begin, arg.end))
+      (rawAttr, state.addError(Pos(err, errBegin, errEnd)))
+    } else {
+      checkArgumentWithExpected(arg.value.value, expectedType, scope, state)
+    }
+
+    val nextSubs = candidateFormalTypes.headOption match {
+      case Some(formalType) =>
+        TypeUnification.unify(formalType, attrVal.properType, currentSubs, Some(typeUniverse.hierarchy)).getOrElse(currentSubs)
+      case None =>
+        currentSubs
+    }
+    val attrArg = attrArgument(attrVal, arg.value.name, arg.begin, arg.end)
+    (attrArg, attrVal.properType, nextSubs, nextSt, isConflict)
+  }
+
+  private def checkCandidateSplat(splatOpt: Option[Pos[LinkedPhase.Argument[Pos]]],
+                                  splatIdx: Int,
+                                  groupIdx: Int,
+                                  applicableCandidates: Vector[NativeFunctionDefinition],
+                                  isMethod: Boolean,
+                                  currentSubs: Map[Type.Variable, ProperType[TypeId]],
+                                  scope: UnifiedScope,
+                                  state: TypeCheckerState): (Option[Attributed[TypedPhase.Argument[Attributed]]], Option[ProperType[TypeId]], Map[Type.Variable, ProperType[TypeId]], TypeCheckerState) = {
+    splatOpt match {
+      case Some(splat) =>
+        val (attrSplatArg, elemTypeOpt, nextSt) = checkSplatArgument(splat, scope, state)
+        val nextSubs = elemTypeOpt match {
+          case Some(elemType) =>
+            val candidateFormalTypes = applicableCandidates.foldLeft(Vector.empty[ProperType[TypeId]]) { (cAcc, c) =>
+              formalParamType(c, groupIdx, splatIdx, isMethod).fold(cAcc) { formalType =>
+                cAcc :+ TypeUnification.instantiate(formalType, currentSubs)
+              }
+            }
+            candidateFormalTypes.headOption match {
+              case Some(formalType) =>
+                TypeUnification.unify(formalType, elemType, currentSubs, Some(typeUniverse.hierarchy)).getOrElse(currentSubs)
+              case None =>
+                currentSubs
+            }
+          case None =>
+            currentSubs
+        }
+        (Some(attrSplatArg), elemTypeOpt, nextSubs, nextSt)
+      case None =>
+        (None, None, currentSubs, state)
+    }
+  }
+
   private def checkArgumentGroupsWithCandidates(groups: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
                                                 candidates: Vector[NativeFunctionDefinition],
                                                 isMethod: Boolean,
@@ -535,6 +671,12 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                st: TypeCheckerState,
                                hadConflict: Boolean)
 
+    final case class ArgGroupAcc(attrArgs: Vector[Attributed[TypedPhase.Argument[Attributed]]],
+                                 argTypes: Vector[ProperType[TypeId]],
+                                 subs: Map[Type.Variable, ProperType[TypeId]],
+                                 st: TypeCheckerState,
+                                 hadConflict: Boolean)
+
     val initial = GroupsAcc(Vector.empty, Vector.empty, initialSubs, state, hadConflict = false)
 
     val res = groups.zipWithIndex.foldLeft(initial) { case (acc, (group, groupIdx)) =>
@@ -542,127 +684,19 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
         formalParamGroup(c, groupIdx, isMethod).fold(cAcc)(cAcc :+ _)
       }
 
-      val pass1Subs = if (candidateFormalGroups.nonEmpty) {
-        val fixedSubs = group.value.arguments.zipWithIndex.foldLeft(acc.subs) { case (currentSubs, (arg, argIdx)) =>
-          val formalTypesAtIdx = candidateFormalGroups.foldLeft(Vector.empty[Type[TypeId]]) { (tAcc, fg) =>
-            fg._1.lift(argIdx).fold(tAcc)(param => tAcc :+ param.typ)
-          }
-          if (formalTypesAtIdx.nonEmpty && formalTypesAtIdx.forall(_ == formalTypesAtIdx.head)) {
-            arg.value.value.value match {
-              case LinkedPhase.Lambda(_, _) =>
-                currentSubs
-              case _ =>
-                val (attrVal, _) = checkExpr(arg.value.value, scope, acc.st, None)
-                val specializedFormal = TypeUnification.instantiate(formalTypesAtIdx.head, currentSubs)
-                TypeUnification.unify(specializedFormal, attrVal.properType, currentSubs, Some(typeUniverse.hierarchy)).getOrElse(currentSubs)
-            }
-          } else {
-            currentSubs
-          }
-        }
-
-        val varTypes = candidateFormalGroups.foldLeft(Vector.empty[Type[TypeId]]) { (tAcc, fg) =>
-          fg._2.fold(tAcc)(v => tAcc :+ v.typ)
-        }
-
-        if (varTypes.nonEmpty && varTypes.forall(_ == varTypes.head)) {
-          val minFixed = candidateFormalGroups.map(_._1.size).min
-          val varArgTypes = group.value.arguments.zipWithIndex.foldLeft(Vector.empty[ProperType[TypeId]]) { case (accTypes, (arg, argIdx)) =>
-            if (argIdx >= minFixed) {
-              arg.value.value.value match {
-                case LinkedPhase.Lambda(_, _) =>
-                  accTypes
-                case _ =>
-                  val (attrVal, _) = checkExpr(arg.value.value, scope, acc.st, None)
-                  accTypes :+ attrVal.properType
-              }
-            } else {
-              accTypes
-            }
-          }
-          val splatElemType = group.value.splat.flatMap { splat =>
-            val (attrVal, _) = checkExpr(splat.value.value, scope, acc.st, None)
-            extractCollectionElementType(attrVal.properType)
-          }
-          val allVarTypes = splatElemType.fold(varArgTypes)(elem => varArgTypes :+ elem)
-          if (allVarTypes.nonEmpty) {
-            val varLub = typeUniverse.hierarchy.lub(allVarTypes)
-            val specializedFormal = TypeUnification.instantiate(varTypes.head, fixedSubs)
-            TypeUnification.unify(specializedFormal, varLub, fixedSubs, Some(typeUniverse.hierarchy)).getOrElse(fixedSubs)
-          } else {
-            fixedSubs
-          }
-        } else {
-          fixedSubs
-        }
-      } else {
-        acc.subs
-      }
-
-      final case class ArgGroupAcc(attrArgs: Vector[Attributed[TypedPhase.Argument[Attributed]]],
-                                   argTypes: Vector[ProperType[TypeId]],
-                                   subs: Map[Type.Variable, ProperType[TypeId]],
-                                   st: TypeCheckerState,
-                                   hadConflict: Boolean)
-
+      val pass1Subs = inferPass1GroupSubs(group, candidateFormalGroups, acc.subs, scope, acc.st)
       val groupInit = ArgGroupAcc(Vector.empty, Vector.empty, pass1Subs, acc.st, hadConflict = false)
 
       val groupRes = group.value.arguments.zipWithIndex.foldLeft(groupInit) { case (gAcc, (arg, argIdx)) =>
-        val candidateFormalTypes = applicableCandidates.foldLeft(Vector.empty[ProperType[TypeId]]) { (cAcc, c) =>
-          formalParamType(c, groupIdx, argIdx, isMethod).fold(cAcc) { formalType =>
-            cAcc :+ TypeUnification.instantiate(formalType, gAcc.subs)
-          }
-        }
-        val expectedResult = computeCandidateExpectedType(candidateFormalTypes, arg.value.value)
-        val (expectedType, isConflict) = expectedResult match {
-          case CandidateExpectedTypeResult.Expected(t) => (Some(t), false)
-          case CandidateExpectedTypeResult.None => (None, false)
-          case CandidateExpectedTypeResult.DivergentConflict => (None, true)
-        }
-
-        val (attrVal, nextSt) = if (isConflict) {
-          val (rawAttr, _) = checkExpr(arg.value.value, scope, TypeCheckerState.empty, None)
-          val err = SemanticError.AmbiguousCall(callName.getOrElse(""), applicableCandidates.size)
-          val (errBegin, errEnd) = callPos.getOrElse((arg.begin, arg.end))
-          (rawAttr, gAcc.st.addError(Pos(err, errBegin, errEnd)))
-        } else {
-          checkArgumentWithExpected(arg.value.value, expectedType, scope, gAcc.st)
-        }
-
-        val nextSubs = candidateFormalTypes.headOption match {
-          case Some(formalType) =>
-            TypeUnification.unify(formalType, attrVal.properType, gAcc.subs, Some(typeUniverse.hierarchy)).getOrElse(gAcc.subs)
-          case None =>
-            gAcc.subs
-        }
-        val attrArg = attrArgument(attrVal, arg.value.name, arg.begin, arg.end)
-        ArgGroupAcc(gAcc.attrArgs :+ attrArg, gAcc.argTypes :+ attrVal.properType, nextSubs, nextSt, gAcc.hadConflict || isConflict)
+        val (attrArg, argType, nextSubs, nextSt, isConflict) = checkCandidateArgument(
+          arg, argIdx, groupIdx, applicableCandidates, isMethod, callName, callPos, gAcc.subs, scope, gAcc.st
+        )
+        ArgGroupAcc(gAcc.attrArgs :+ attrArg, gAcc.argTypes :+ argType, nextSubs, nextSt, gAcc.hadConflict || isConflict)
       }
 
-      val (attrSplat, splatElemType, finalSubs, finalSt) = group.value.splat match {
-        case Some(splat) =>
-          val splatIdx = group.value.arguments.size
-          val (attrSplatArg, elemTypeOpt, nextSt) = checkSplatArgument(splat, scope, groupRes.st)
-          val nextSubs = elemTypeOpt match {
-            case Some(elemType) =>
-              val candidateFormalTypes = applicableCandidates.foldLeft(Vector.empty[ProperType[TypeId]]) { (cAcc, c) =>
-                formalParamType(c, groupIdx, splatIdx, isMethod).fold(cAcc) { formalType =>
-                  cAcc :+ TypeUnification.instantiate(formalType, groupRes.subs)
-                }
-              }
-              candidateFormalTypes.headOption match {
-                case Some(formalType) =>
-                  TypeUnification.unify(formalType, elemType, groupRes.subs, Some(typeUniverse.hierarchy)).getOrElse(groupRes.subs)
-                case None =>
-                  groupRes.subs
-              }
-            case None =>
-              groupRes.subs
-          }
-          (Some(attrSplatArg), elemTypeOpt, nextSubs, nextSt)
-        case None =>
-          (None, None, groupRes.subs, groupRes.st)
-      }
+      val (attrSplat, splatElemType, finalSubs, finalSt) = checkCandidateSplat(
+        group.value.splat, group.value.arguments.size, groupIdx, applicableCandidates, isMethod, groupRes.subs, scope, groupRes.st
+      )
 
       val allGroupTypes = splatElemType.fold(groupRes.argTypes)(elem => groupRes.argTypes :+ elem)
       val attrGroup = Attributed[TypedPhase.ArgumentGroup[Attributed]](TypedPhase.ArgumentGroup(groupRes.attrArgs, attrSplat), group.begin, group.end, CoreTypes.UnitT)
