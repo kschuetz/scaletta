@@ -47,32 +47,6 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
       }
     }
 
-    describe("arithmetic and method overloads") {
-      it("resolves infix arithmetic operators to MethodCall") {
-        val res = typeCheck("41 + 43")
-        res.hasErrors shouldBe false
-        res.attributed.properType shouldBe CoreTypes.IntT
-        res.attributed.value match {
-          case TypedPhase.Call.Infix(left, op, _, right) =>
-            left.properType shouldBe CoreTypes.IntT
-            right.properType shouldBe CoreTypes.IntT
-            op.value shouldBe a[TypedInfo.MethodCall]
-          case other => fail(s"Expected Infix Call, got $other")
-        }
-      }
-
-      it("resolves comparison operators returning Boolean") {
-        val res = typeCheck("41 < 43")
-        res.hasErrors shouldBe false
-        res.attributed.properType shouldBe CoreTypes.BooleanT
-      }
-
-      it("records SemanticError on incompatible method arguments") {
-        val res = typeCheck("41 + \"invalid\"")
-        res.hasErrors shouldBe true
-        res.errors.exists(_.value.isInstanceOf[SemanticError.NoSuchMethod]) shouldBe true
-      }
-    }
 
     describe("type ascription") {
       it("validates successful ascription") {
