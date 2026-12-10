@@ -5,16 +5,10 @@ import org.scalatest.matchers.should.Matchers
 import software.kes.scaletta.api._
 import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.ast._
-import software.kes.scaletta.internal.desugar.Desugarer
 import software.kes.scaletta.internal.interpolators._
-import software.kes.scaletta.internal.parser.Parser
-import software.kes.scaletta.internal.reader.SourceReader
-import software.kes.scaletta.internal.reporting.{LineMap, LineMapBuilder, Pos}
 import software.kes.scaletta.internal.runtime.CoreTypes
-import software.kes.scaletta.internal.scanner.{IdentifierPolicy, Scanner}
 
 final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestFixture {
-  private val scaletta: ScalettaFacade = Scaletta.create().asInstanceOf[ScalettaFacade]
 
   describe("TypeChecker") {
     describe("literals and references") {
@@ -84,7 +78,7 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
       it("computes least upper bound for diverse branch types") {
         val res = typeCheck("if (true) 41 else \"scaletta\"")
         res.hasErrors shouldBe false
-        val lub = scaletta.universe.typeUniverse.hierarchy.leastUpperBound(CoreTypes.IntT, CoreTypes.StringT)
+        val lub = defaultScaletta.universe.typeUniverse.hierarchy.leastUpperBound(CoreTypes.IntT, CoreTypes.StringT)
         res.attributed.properType shouldBe lub
       }
 
@@ -175,14 +169,7 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
           .build
           .asInstanceOf[ScalettaFacade]
 
-        val reader = SourceReader.create("customCount\"items: ${43}\"".iterator, LineMapBuilder.create(LineMap.create()))
-        val scanner = Scanner.create(reader, IdentifierPolicy.Default)
-        val parsed = Parser.create().parse(scanner).value.getOrElse(fail("Failed to parse"))
-        val desugared = Desugarer.create().desugar(parsed.value)
-        val linker = Linker.create(customScaletta.universe, ImportScope.default)
-        val linked = linker.link(desugared)
-        val typeChecker = TypeChecker.create(customScaletta.universe)
-        val res = typeChecker.typeCheck(Pos(linked, parsed.begin, parsed.end))
+        val res = typeCheck("customCount\"items: ${43}\"", customScaletta.universe)
 
         res.hasErrors shouldBe false
         res.attributed.properType shouldBe CoreTypes.IntT
@@ -906,25 +893,5 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
         } shouldBe true
       }
     }
-  }
-
-  private def typeCheck(source: String): TypeCheckingResult = {
-    val reader = SourceReader.create(source.iterator, LineMapBuilder.create(LineMap.create()))
-    val scanner = Scanner.create(reader, IdentifierPolicy.Default)
-    val parsed = Parser.create().parse(scanner).value.getOrElse(fail(s"Failed to parse: $source"))
-    val desugared = Desugarer.create().desugar(parsed.value)
-    val linker = Linker.create(scaletta.universe, ImportScope.default)
-    val linked = linker.link(desugared)
-    val typeChecker = TypeChecker.create(scaletta.universe)
-    typeChecker.typeCheck(Pos(linked, parsed.begin, parsed.end))
-  }
-
-  private def typeCheckDesugared(source: String): TypeCheckingResult = {
-    val reader = SourceReader.create(source.iterator, LineMapBuilder.create(LineMap.create()))
-    val scanner = Scanner.create(reader, IdentifierPolicy.Default)
-    val parsed = Parser.create().parse(scanner).value.getOrElse(fail(s"Failed to parse: $source"))
-    val desugared = Desugarer.create().desugar(parsed.value)
-    val typeChecker = TypeChecker.create(scaletta.universe)
-    typeChecker.typeCheckDesugared(Pos(desugared, parsed.begin, parsed.end))
   }
 }

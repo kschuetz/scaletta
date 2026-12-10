@@ -3,7 +3,6 @@ package software.kes.scaletta.internal.semantics
 import org.scalatest.Assertions.fail
 import org.scalatest.matchers.should.Matchers._
 import software.kes.scaletta.api._
-import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.ast._
 import software.kes.scaletta.internal.desugar.Desugarer
 import software.kes.scaletta.internal.parser.Parser
@@ -11,6 +10,7 @@ import software.kes.scaletta.internal.reader.SourceReader
 import software.kes.scaletta.internal.reporting.{LineMap, LineMapBuilder, Pos}
 import software.kes.scaletta.internal.runtime.CoreTypes
 import software.kes.scaletta.internal.scanner.{IdentifierPolicy, Scanner}
+import software.kes.scaletta.internal.{ScalettaFacade, Universe}
 
 object HofFixture {
   def create(): HofFixture = {
@@ -355,16 +355,37 @@ final case class HofFixture(scaletta: ScalettaFacade,
                             mapT: Type.Constructor[TypeId])
 
 object SemanticsTestFixture {
+  lazy val defaultScaletta: ScalettaFacade = Scaletta.create().asInstanceOf[ScalettaFacade]
   lazy val defaultHofFixture: HofFixture = HofFixture.default
 
-  def typeCheckHof(source: String, fixture: HofFixture = defaultHofFixture): TypeCheckingResult = {
+  def parse(source: String): Pos[ParsedPhase.Expression[Pos]] = {
     val reader = SourceReader.create(source.iterator, LineMapBuilder.create(LineMap.create()))
     val scanner = Scanner.create(reader, IdentifierPolicy.Default)
-    val parsed = Parser.create().parse(scanner).value.getOrElse(fail(s"Failed to parse: $source"))
-    val desugared = Desugarer.create().desugar(parsed.value)
-    val typeChecker = TypeChecker.create(fixture.scaletta.universe)
-    typeChecker.typeCheckDesugared(Pos(desugared, parsed.begin, parsed.end))
+    Parser.create().parse(scanner).value.getOrElse(fail(s"Failed to parse: $source"))
   }
+
+  def parseAndDesugar(source: String): Pos[DesugaredPhase.Expression[Pos]] = {
+    val parsed = parse(source)
+    val desugared = Desugarer.create().desugar(parsed.value)
+    Pos(desugared, parsed.begin, parsed.end)
+  }
+
+  def typeCheck(source: String, universe: Universe = defaultScaletta.universe): TypeCheckingResult = {
+    val desugared = parseAndDesugar(source)
+    val linker = Linker.create(universe, ImportScope.default)
+    val linked = linker.link(desugared.value)
+    val typeChecker = TypeChecker.create(universe)
+    typeChecker.typeCheck(Pos(linked, desugared.begin, desugared.end))
+  }
+
+  def typeCheckDesugared(source: String, universe: Universe = defaultScaletta.universe): TypeCheckingResult = {
+    val desugared = parseAndDesugar(source)
+    val typeChecker = TypeChecker.create(universe)
+    typeChecker.typeCheckDesugared(desugared)
+  }
+
+  def typeCheckHof(source: String, fixture: HofFixture = defaultHofFixture): TypeCheckingResult =
+    typeCheckDesugared(source, fixture.scaletta.universe)
 
   def assertNoTypeVariables(expr: Attributed[TypedPhase.Expression[Attributed]]): Unit = {
     assertGroundTree(expr)
@@ -546,7 +567,26 @@ object SemanticsTestFixture {
 }
 
 trait SemanticsTestFixture {
+  val defaultScaletta: ScalettaFacade = SemanticsTestFixture.defaultScaletta
   val hofFixture: HofFixture = SemanticsTestFixture.defaultHofFixture
+
+  def parse(source: String): Pos[ParsedPhase.Expression[Pos]] =
+    SemanticsTestFixture.parse(source)
+
+  def parseAndDesugar(source: String): Pos[DesugaredPhase.Expression[Pos]] =
+    SemanticsTestFixture.parseAndDesugar(source)
+
+  def typeCheck(source: String): TypeCheckingResult =
+    SemanticsTestFixture.typeCheck(source, defaultScaletta.universe)
+
+  def typeCheck(source: String, universe: Universe): TypeCheckingResult =
+    SemanticsTestFixture.typeCheck(source, universe)
+
+  def typeCheckDesugared(source: String): TypeCheckingResult =
+    SemanticsTestFixture.typeCheckDesugared(source, defaultScaletta.universe)
+
+  def typeCheckDesugared(source: String, universe: Universe): TypeCheckingResult =
+    SemanticsTestFixture.typeCheckDesugared(source, universe)
 
   def typeCheckHof(source: String): TypeCheckingResult =
     SemanticsTestFixture.typeCheckHof(source, hofFixture)
