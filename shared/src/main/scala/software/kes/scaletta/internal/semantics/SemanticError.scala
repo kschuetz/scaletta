@@ -50,6 +50,10 @@ object SemanticError {
   final case class MissingArgument(paramName: String,
                                    targetName: String) extends SemanticError
 
+  final case class TooManyArguments(targetName: String,
+                                    expectedCount: Int,
+                                    actualCount: Int) extends SemanticError
+
   // Pattern and declaration constraints
   final case class RefutableValPattern(description: String) extends SemanticError
 

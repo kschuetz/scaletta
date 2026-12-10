@@ -73,6 +73,8 @@ object SemanticDiagnostics {
       s"Duplicate argument for parameter '$paramName'"
     case SemanticError.MissingArgument(paramName, targetName) =>
       s"Missing required argument for parameter '$paramName' of '$targetName'"
+    case SemanticError.TooManyArguments(targetName, expectedCount, actualCount) =>
+      s"Too many arguments for '$targetName': expected $expectedCount, but got $actualCount"
     case SemanticError.RefutableValPattern(description) =>
       s"Pattern in val definition must be irrefutable: $description"
     case SemanticError.InexhaustiveMatch(description) =>

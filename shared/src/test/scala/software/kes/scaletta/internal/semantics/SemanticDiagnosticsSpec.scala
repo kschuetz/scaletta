@@ -176,6 +176,15 @@ final class SemanticDiagnosticsSpec extends AnyFunSpec with Matchers {
         diagnostics.head.message shouldBe "Missing required argument for parameter 'host' of 'connect'"
       }
 
+      it("should format TooManyArguments error") {
+        val error = SemanticError.TooManyArguments(targetName = "configure", expectedCount = 3, actualCount = 5)
+        val expr = LinkedPhase.Reference[Pos](createPosIdent(error))
+        val diagnostics = SemanticDiagnostics.collect(expr, lineMap)
+
+        diagnostics should have size 1
+        diagnostics.head.message shouldBe "Too many arguments for 'configure': expected 3, but got 5"
+      }
+
       it("should format RefutableValPattern error") {
         val error = SemanticError.RefutableValPattern("Some(x) may fail for None")
         val expr = LinkedPhase.Reference[Pos](createPosIdent(error))
@@ -453,6 +462,8 @@ final class SemanticDiagnosticsSpec extends AnyFunSpec with Matchers {
           "Expression of type TypeId(1) cannot be called as a function"
         SemanticDiagnostics.formatSemanticError(SemanticError.NoSuchInterpolator("customInterp")) shouldBe
           "Unknown interpolator 'customInterp'"
+        SemanticDiagnostics.formatSemanticError(SemanticError.TooManyArguments("configure", 3, 5)) shouldBe
+          "Too many arguments for 'configure': expected 3, but got 5"
         SemanticDiagnostics.formatSemanticError(SemanticError.RefutableValPattern("pattern desc")) shouldBe
           "Pattern in val definition must be irrefutable: pattern desc"
         SemanticDiagnostics.formatSemanticError(SemanticError.InexhaustiveMatch("missing 41")) shouldBe
