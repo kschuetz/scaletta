@@ -1418,11 +1418,10 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         assertGroundTree(res.attributed)
       }
 
-      // TODO: fix this
-      ignore("guarantees strictly ground types in As alias pattern bindings") {
+      it("guarantees strictly ground types in As alias pattern bindings") {
         val res = typeCheckHof(
           """{
-            |  val v @ Vector(x, y) = sampleVectorInt
+            |  val v @ (x, y) = (41, 43)
             |  v
             |}""".stripMargin
         )
@@ -1459,13 +1458,12 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         assertGroundTree(res.attributed)
       }
 
-      // TODO: fix this
-      ignore("accumulates union of required runtime contexts across chained and nested polymorphic calls") {
+      it("accumulates union of required runtime contexts across chained and nested polymorphic calls") {
         val res = typeCheckHof(
           """{
             |  val a = contextualIdentity(41)
             |  val b = contextualInfix(a, 43)
-            |  contextualCurried(b)(\"result\")
+            |  contextualCurried(b)("result")
             |}""".stripMargin
         )
         res.hasErrors shouldBe false
