@@ -48,21 +48,11 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
         checkInfixCandidates(candidates, nameStr, isMethod = false, leftAttr, operation, typeArgs, attrTypeArgs, right, begin, end, scope, sTypeArgs, expectedType)
 
       case LinkedInfo.Error(err) =>
-        val (rightAttr, s2) = checkExpr(right, scope, s1, None)
-        val s4 = s2.addError(Pos(err, operation.begin, operation.end))
-        val typedInfo = TypedInfo.Error(err)
-        val attrOp = attrIdent(typedInfo, operation.begin, operation.end, CoreTypes.NothingT)
-        val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Infix(leftAttr, attrOp, attrTypeArgs, rightAttr), begin, end, CoreTypes.NothingT)
-        (attr, s4)
+        buildErrorCallInfix(leftAttr, operation, attrTypeArgs, right, begin, end, err, scope, s1)
 
       case other =>
-        val (rightAttr, s2) = checkExpr(right, scope, s1, None)
         val err = SemanticError.UnknownIdentifier(other.toString)
-        val s4 = s2.addError(Pos(err, operation.begin, operation.end))
-        val typedInfo = TypedInfo.Error(err)
-        val attrOp = attrIdent(typedInfo, operation.begin, operation.end, CoreTypes.NothingT)
-        val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Infix(leftAttr, attrOp, attrTypeArgs, rightAttr), begin, end, CoreTypes.NothingT)
-        (attr, s4)
+        buildErrorCallInfix(leftAttr, operation, attrTypeArgs, right, begin, end, err, scope, s1)
     }
   }
 
@@ -128,34 +118,49 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                 val attrTarget = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Reference(attrId), target.begin, target.end, tpe)
                 checkFunctionValueCall(attrTarget, tpe, args, attrTypeArgs, begin, end, scope, s1, name)
               case None =>
-                val (attrArgs, _, s2) = checkArgumentGroups(args, scope, s1)
                 val err = SemanticError.UnknownIdentifier(name)
-                val s3 = s2.addError(Pos(err, id.begin, id.end))
-                val typedInfo = TypedInfo.Error(err)
-                val attrId = attrIdent(typedInfo, id.begin, id.end, CoreTypes.NothingT)
-                val attrTarget = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Reference(attrId), target.begin, target.end, CoreTypes.NothingT)
-                val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs), begin, end, CoreTypes.NothingT)
-                (attr, s3)
+                buildErrorCallStandard(
+                  (info, tpe) => Attributed(TypedPhase.Reference(attrIdent(info, id.begin, id.end, tpe)), target.begin, target.end, tpe),
+                  attrTypeArgs,
+                  args,
+                  begin,
+                  end,
+                  err,
+                  id.begin,
+                  id.end,
+                  scope,
+                  s1
+                )
             }
 
           case LinkedInfo.Error(err) =>
-            val (attrArgs, _, s2) = checkArgumentGroups(args, scope, s1)
-            val s3 = s2.addError(Pos(err, id.begin, id.end))
-            val typedInfo = TypedInfo.Error(err)
-            val attrId = attrIdent(typedInfo, id.begin, id.end, CoreTypes.NothingT)
-            val attrTarget = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Reference(attrId), target.begin, target.end, CoreTypes.NothingT)
-            val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs), begin, end, CoreTypes.NothingT)
-            (attr, s3)
+            buildErrorCallStandard(
+              (info, tpe) => Attributed(TypedPhase.Reference(attrIdent(info, id.begin, id.end, tpe)), target.begin, target.end, tpe),
+              attrTypeArgs,
+              args,
+              begin,
+              end,
+              err,
+              id.begin,
+              id.end,
+              scope,
+              s1
+            )
 
           case other =>
-            val (attrArgs, _, s2) = checkArgumentGroups(args, scope, s1)
             val err = SemanticError.UnknownIdentifier(other.toString)
-            val s3 = s2.addError(Pos(err, id.begin, id.end))
-            val typedInfo = TypedInfo.Error(err)
-            val attrId = attrIdent(typedInfo, id.begin, id.end, CoreTypes.NothingT)
-            val attrTarget = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Reference(attrId), target.begin, target.end, CoreTypes.NothingT)
-            val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs), begin, end, CoreTypes.NothingT)
-            (attr, s3)
+            buildErrorCallStandard(
+              (info, tpe) => Attributed(TypedPhase.Reference(attrIdent(info, id.begin, id.end, tpe)), target.begin, target.end, tpe),
+              attrTypeArgs,
+              args,
+              begin,
+              end,
+              err,
+              id.begin,
+              id.end,
+              scope,
+              s1
+            )
         }
 
       case LinkedPhase.Select(qualifier, nameIdent) =>
@@ -209,15 +214,18 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                 expectedType
               )
             } else {
-              val (attrArgs, argTypes, sArgs) = checkArgumentGroups(args, scope, sQual)
-              val flatArgTypes = argTypes.flatten
-              val err = SemanticError.NoSuchMethod(qualType, nameStr, flatArgTypes)
-              val sFinal = sArgs.addError(Pos(err, begin, end))
-              val typedInfo = TypedInfo.Error(err)
-              val attrName = attrIdent(typedInfo, nameIdent.begin, nameIdent.end, CoreTypes.NothingT)
-              val attrTarget = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), target.begin, target.end, CoreTypes.NothingT)
-              val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs), begin, end, CoreTypes.NothingT)
-              (attr, sFinal)
+              buildErrorCallStandardWithArgTypes(
+                (info, tpe) => Attributed(TypedPhase.Select(qualAttr, attrIdent(info, nameIdent.begin, nameIdent.end, tpe)), target.begin, target.end, tpe),
+                attrTypeArgs,
+                args,
+                begin,
+                end,
+                argTypes => SemanticError.NoSuchMethod(qualType, nameStr, argTypes.flatten),
+                begin,
+                end,
+                scope,
+                sQual
+              )
             }
 
           case LinkedInfo.StaticFunctionCandidates(nameStr, _, candidates) =>
@@ -241,23 +249,33 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
             )
 
           case LinkedInfo.Error(err) =>
-            val (attrArgs, _, sArgs) = checkArgumentGroups(args, scope, sQual)
-            val sFinal = sArgs.addError(Pos(err, nameIdent.begin, nameIdent.end))
-            val typedInfo = TypedInfo.Error(err)
-            val attrName = attrIdent(typedInfo, nameIdent.begin, nameIdent.end, CoreTypes.NothingT)
-            val attrTarget = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), target.begin, target.end, CoreTypes.NothingT)
-            val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs), begin, end, CoreTypes.NothingT)
-            (attr, sFinal)
+            buildErrorCallStandard(
+              (info, tpe) => Attributed(TypedPhase.Select(qualAttr, attrIdent(info, nameIdent.begin, nameIdent.end, tpe)), target.begin, target.end, tpe),
+              attrTypeArgs,
+              args,
+              begin,
+              end,
+              err,
+              nameIdent.begin,
+              nameIdent.end,
+              scope,
+              sQual
+            )
 
           case other =>
-            val (attrArgs, _, sArgs) = checkArgumentGroups(args, scope, sQual)
             val err = SemanticError.UnknownIdentifier(other.toString)
-            val sFinal = sArgs.addError(Pos(err, nameIdent.begin, nameIdent.end))
-            val typedInfo = TypedInfo.Error(err)
-            val attrName = attrIdent(typedInfo, nameIdent.begin, nameIdent.end, CoreTypes.NothingT)
-            val attrTarget = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), target.begin, target.end, CoreTypes.NothingT)
-            val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs), begin, end, CoreTypes.NothingT)
-            (attr, sFinal)
+            buildErrorCallStandard(
+              (info, tpe) => Attributed(TypedPhase.Select(qualAttr, attrIdent(info, nameIdent.begin, nameIdent.end, tpe)), target.begin, target.end, tpe),
+              attrTypeArgs,
+              args,
+              begin,
+              end,
+              err,
+              nameIdent.begin,
+              nameIdent.end,
+              scope,
+              sQual
+            )
         }
 
       case other =>
@@ -265,6 +283,76 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
         val targetType = attrTarget.properType
         checkFunctionValueCall(attrTarget, targetType, args, attrTypeArgs, begin, end, scope, sTarget, "<function>")
     }
+  }
+
+  private def buildErrorCallInfix(leftAttr: Attributed[TypedPhase.Expression[Attributed]],
+                                  operation: Pos[LinkedPhase.Ident],
+                                  attrTypeArgs: Vector[Attributed[TypedPhase.TypeArgument[Attributed]]],
+                                  right: Pos[LinkedPhase.Expression[Pos]],
+                                  begin: CharIndex,
+                                  end: CharIndex,
+                                  err: SemanticError,
+                                  scope: UnifiedScope,
+                                  state: TypeCheckerState): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
+    val (rightAttr, sRight) = checkExpr(right, scope, state, None)
+    val sFinal = sRight.addError(Pos(err, operation.begin, operation.end))
+    val typedInfo = TypedInfo.Error(err)
+    val attrOp = attrIdent(typedInfo, operation.begin, operation.end, CoreTypes.NothingT)
+    val attr = Attributed[TypedPhase.Expression[Attributed]](
+      TypedPhase.Call.Infix(leftAttr, attrOp, attrTypeArgs, rightAttr),
+      begin,
+      end,
+      CoreTypes.NothingT
+    )
+    (attr, sFinal)
+  }
+
+  private def buildErrorCallStandard(targetBuilder: (TypedInfo, ProperType[TypeId]) => Attributed[TypedPhase.Expression[Attributed]],
+                                     attrTypeArgs: Vector[Attributed[TypedPhase.TypeArgument[Attributed]]],
+                                     args: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
+                                     begin: CharIndex,
+                                     end: CharIndex,
+                                     err: SemanticError,
+                                     errBegin: CharIndex,
+                                     errEnd: CharIndex,
+                                     scope: UnifiedScope,
+                                     state: TypeCheckerState): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
+    buildErrorCallStandardWithArgTypes(
+      targetBuilder,
+      attrTypeArgs,
+      args,
+      begin,
+      end,
+      _ => err,
+      errBegin,
+      errEnd,
+      scope,
+      state
+    )
+  }
+
+  private def buildErrorCallStandardWithArgTypes(targetBuilder: (TypedInfo, ProperType[TypeId]) => Attributed[TypedPhase.Expression[Attributed]],
+                                                 attrTypeArgs: Vector[Attributed[TypedPhase.TypeArgument[Attributed]]],
+                                                 args: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
+                                                 begin: CharIndex,
+                                                 end: CharIndex,
+                                                 errBuilder: Vector[Vector[ProperType[TypeId]]] => SemanticError,
+                                                 errBegin: CharIndex,
+                                                 errEnd: CharIndex,
+                                                 scope: UnifiedScope,
+                                                 state: TypeCheckerState): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
+    val (attrArgs, argTypes, sArgs) = checkArgumentGroups(args, scope, state)
+    val err = errBuilder(argTypes)
+    val sFinal = sArgs.addError(Pos(err, errBegin, errEnd))
+    val typedInfo = TypedInfo.Error(err)
+    val attrTarget = targetBuilder(typedInfo, CoreTypes.NothingT)
+    val attr = Attributed[TypedPhase.Expression[Attributed]](
+      TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs),
+      begin,
+      end,
+      CoreTypes.NothingT
+    )
+    (attr, sFinal)
   }
 
   private val seqConstructor: Option[Type.Constructor[TypeId]] =
@@ -378,6 +466,10 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
         false
     }
 
+  private def conflictOrNone(argExpr: Pos[LinkedPhase.Expression[Pos]]): CandidateExpectedTypeResult =
+    if (isUnascribedLambda(argExpr)) CandidateExpectedTypeResult.DivergentConflict
+    else CandidateExpectedTypeResult.None
+
   private def computeCandidateExpectedType(candidateFormalTypes: Vector[ProperType[TypeId]],
                                            argExpr: Pos[LinkedPhase.Expression[Pos]]): CandidateExpectedTypeResult = {
     if (candidateFormalTypes.isEmpty) {
@@ -409,18 +501,10 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
               val expectedFunctionType = Type.Function(commonParams, expectedResult)
               CandidateExpectedTypeResult.Expected(expectedFunctionType)
             } else {
-              if (isUnascribedLambda(argExpr)) {
-                CandidateExpectedTypeResult.DivergentConflict
-              } else {
-                CandidateExpectedTypeResult.None
-              }
+              conflictOrNone(argExpr)
             }
           } else {
-            if (isUnascribedLambda(argExpr)) {
-              CandidateExpectedTypeResult.DivergentConflict
-            } else {
-              CandidateExpectedTypeResult.None
-            }
+            conflictOrNone(argExpr)
           }
 
         case None =>
@@ -428,11 +512,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
           if (allIdentical) {
             CandidateExpectedTypeResult.Expected(candidateFormalTypes.head)
           } else {
-            if (isUnascribedLambda(argExpr)) {
-              CandidateExpectedTypeResult.DivergentConflict
-            } else {
-              CandidateExpectedTypeResult.None
-            }
+            conflictOrNone(argExpr)
           }
       }
     }
