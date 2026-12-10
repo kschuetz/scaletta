@@ -553,40 +553,6 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
     }
     val initialSubs: Map[Type.Variable, ProperType[TypeId]] = explicitSubs ++ receiverSubs
 
-    def getFormalParamType(candidate: NativeFunctionDefinition,
-                           groupIdx: Int,
-                           argIdx: Int): Option[Type[TypeId]] = {
-      if (isMethod) {
-        if (groupIdx == 0) {
-          candidate.paramGroups.headOption.flatMap { g =>
-            val methodArgs = g.params.drop(1)
-            methodArgs.lift(argIdx).map(_.typ).orElse(g.variadic.map(_.typ))
-          }
-        } else {
-          candidate.paramGroups.lift(groupIdx).flatMap { g =>
-            g.params.lift(argIdx).map(_.typ).orElse(g.variadic.map(_.typ))
-          }
-        }
-      } else {
-        candidate.paramGroups.lift(groupIdx).flatMap { g =>
-          g.params.lift(argIdx).map(_.typ).orElse(g.variadic.map(_.typ))
-        }
-      }
-    }
-
-    def getFormalGroup(candidate: NativeFunctionDefinition,
-                       groupIdx: Int): Option[(Vector[FormalParameter], Option[VariadicParameter])] = {
-      if (isMethod) {
-        if (groupIdx == 0) {
-          candidate.paramGroups.headOption.map(g => (g.params.drop(1), g.variadic))
-        } else {
-          candidate.paramGroups.lift(groupIdx).map(g => (g.params, g.variadic))
-        }
-      } else {
-        candidate.paramGroups.lift(groupIdx).map(g => (g.params, g.variadic))
-      }
-    }
-
     final case class GroupsAcc(attrGroups: Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]],
                                groupTypes: Vector[Vector[ProperType[TypeId]]],
                                subs: Map[Type.Variable, ProperType[TypeId]],
@@ -597,7 +563,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
 
     val res = groups.zipWithIndex.foldLeft(initial) { case (acc, (group, groupIdx)) =>
       val candidateFormalGroups = applicableCandidates.foldLeft(Vector.empty[(Vector[FormalParameter], Option[VariadicParameter])]) { (cAcc, c) =>
-        getFormalGroup(c, groupIdx).fold(cAcc)(cAcc :+ _)
+        formalParamGroup(c, groupIdx, isMethod).fold(cAcc)(cAcc :+ _)
       }
 
       val pass1Subs = if (candidateFormalGroups.nonEmpty) {
@@ -667,7 +633,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
 
       val groupRes = group.value.arguments.zipWithIndex.foldLeft(groupInit) { case (gAcc, (arg, argIdx)) =>
         val candidateFormalTypes = applicableCandidates.foldLeft(Vector.empty[ProperType[TypeId]]) { (cAcc, c) =>
-          getFormalParamType(c, groupIdx, argIdx).fold(cAcc) { formalType =>
+          formalParamType(c, groupIdx, argIdx, isMethod).fold(cAcc) { formalType =>
             cAcc :+ TypeUnification.instantiate(formalType, gAcc.subs)
           }
         }
@@ -700,26 +666,24 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
       val (attrSplat, splatElemType, finalSubs, finalSt) = group.value.splat match {
         case Some(splat) =>
           val splatIdx = group.value.arguments.size
-          val (attrVal, nextSt) = checkExpr(splat.value.value, scope, groupRes.st, None)
-          val attrSplatArg = attrArgument(attrVal, splat.value.name, splat.begin, splat.end)
-          extractCollectionElementType(attrVal.properType) match {
+          val (attrSplatArg, elemTypeOpt, nextSt) = checkSplatArgument(splat, scope, groupRes.st)
+          val nextSubs = elemTypeOpt match {
             case Some(elemType) =>
               val candidateFormalTypes = applicableCandidates.foldLeft(Vector.empty[ProperType[TypeId]]) { (cAcc, c) =>
-                getFormalParamType(c, groupIdx, splatIdx).fold(cAcc) { formalType =>
+                formalParamType(c, groupIdx, splatIdx, isMethod).fold(cAcc) { formalType =>
                   cAcc :+ TypeUnification.instantiate(formalType, groupRes.subs)
                 }
               }
-              val nextSubs = candidateFormalTypes.headOption match {
+              candidateFormalTypes.headOption match {
                 case Some(formalType) =>
                   TypeUnification.unify(formalType, elemType, groupRes.subs, Some(typeUniverse.hierarchy)).getOrElse(groupRes.subs)
                 case None =>
                   groupRes.subs
               }
-              (Some(attrSplatArg), Some(elemType), nextSubs, nextSt)
             case None =>
-              val errSt = nextSt.addError(Pos(SemanticError.SplatNonCollection(attrVal.properType), splat.begin, splat.end))
-              (Some(attrSplatArg), Some(CoreTypes.NothingT), groupRes.subs, errSt)
+              groupRes.subs
           }
+          (Some(attrSplatArg), elemTypeOpt, nextSubs, nextSt)
         case None =>
           (None, None, groupRes.subs, groupRes.st)
       }
@@ -830,25 +794,32 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
       (attrCall, s1)
   }
 
+  private def formalParamGroup(candidate: NativeFunctionDefinition,
+                               groupIdx: Int,
+                               isMethod: Boolean): Option[(Vector[FormalParameter], Option[VariadicParameter])] =
+    candidate.paramGroups.lift(groupIdx).map { g =>
+      if (isMethod && groupIdx == 0) (g.params.drop(1), g.variadic)
+      else (g.params, g.variadic)
+    }
+
+  private def formalParamType(candidate: NativeFunctionDefinition,
+                              groupIdx: Int,
+                              argIdx: Int,
+                              isMethod: Boolean): Option[Type[TypeId]] =
+    formalParamGroup(candidate, groupIdx, isMethod).flatMap { case (params, variadic) =>
+      params.lift(argIdx).map(_.typ).orElse(variadic.map(_.typ))
+    }
+
   private def candidateMatchesSplat(candidate: NativeFunctionDefinition,
                                     args: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
-                                    isMethod: Boolean): Boolean = {
+                                    isMethod: Boolean): Boolean =
     args.zipWithIndex.forall { case (g, groupIdx) =>
       if (g.value.splat.isDefined) {
-        if (isMethod) {
-          if (groupIdx == 0) {
-            candidate.paramGroups.headOption.exists(_.variadic.isDefined)
-          } else {
-            candidate.paramGroups.lift(groupIdx).exists(_.variadic.isDefined)
-          }
-        } else {
-          candidate.paramGroups.lift(groupIdx).exists(_.variadic.isDefined)
-        }
+        formalParamGroup(candidate, groupIdx, isMethod).exists(_._2.isDefined)
       } else {
         true
       }
     }
-  }
 
   private def checkInfixCandidates(candidates: Vector[NativeFunctionDefinition],
                                    nameStr: String,
@@ -893,8 +864,8 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
         }
       }
       val candidateFormalTypes = applicableCandidates.foldLeft(Vector.empty[ProperType[TypeId]]) { (acc, c) =>
-        c.paramGroups.headOption.flatMap(_.params.lift(1)).fold(acc) { formalParam =>
-          acc :+ TypeUnification.instantiate(formalParam.typ, initialSubs)
+        formalParamType(c, 0, if (isMethod) 0 else 1, isMethod).fold(acc) { formalType =>
+          acc :+ TypeUnification.instantiate(formalType, initialSubs)
         }
       }
       computeCandidateExpectedType(candidateFormalTypes, right) match {
