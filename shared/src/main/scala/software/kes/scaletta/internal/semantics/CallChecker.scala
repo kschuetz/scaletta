@@ -881,7 +881,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
     val (effectiveCandidates, explicitSubs, sCandidates) = prepareTypeArgsAndSubs(candidates, typeArgs, attrTypeArgs, isMethod, begin, end, state)
     if (effectiveCandidates.isEmpty && typeArgs.nonEmpty) {
       val (rightAttr, s2) = checkExpr(right, scope, sCandidates, None)
-      val expectedCount = candidates.headOption.map(c => TypeUnification.extractTypeParameters(c, isMethod).size).getOrElse(0)
+      val expectedCount = candidates.headOption.fold(0)(c => TypeUnification.extractTypeParameters(c, isMethod).size)
       val typedInfo = TypedInfo.Error(SemanticError.TypeArgumentArityMismatch(expectedCount, typeArgs.size))
       val attrOp = attrIdent(typedInfo, operation.begin, operation.end, CoreTypes.NothingT)
       val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Infix(leftAttr, attrOp, attrTypeArgs, rightAttr), begin, end, CoreTypes.NothingT)
@@ -946,18 +946,13 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                       scope: UnifiedScope,
                                       state: TypeCheckerState,
                                       expectedType: Option[ProperType[TypeId]]): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
-    val (effectiveCandidates, explicitSubs, sCandidates) = prepareTypeArgsAndSubs(candidates, typeArgs, attrTypeArgs, receiverType.isDefined, begin, end, state)
-    val (candidatePool, _) = filterCandidatesAndInferReceiverSubs(
-      effectiveCandidates,
-      receiverType,
-      isMethod = receiverType.isDefined,
-      explicitSubs
-    )
-    val splatCandidates = candidatePool.filter(c => candidateMatchesSplat(c, args, isMethod = receiverType.isDefined))
+    val (effectiveCandidates, explicitSubs, sCandidates) = prepareTypeArgsAndSubs(candidates, typeArgs, attrTypeArgs, isMethod, begin, end, state)
+    val (candidatePool, _) = filterCandidatesAndInferReceiverSubs(effectiveCandidates, receiverType, isMethod, explicitSubs)
+    val splatCandidates = candidatePool.filter(c => candidateMatchesSplat(c, args, isMethod))
     val (attrArgs, argTypes, sArgs, hadConflict) = checkArgumentGroupsWithCandidates(
       args,
       splatCandidates,
-      isMethod = receiverType.isDefined,
+      isMethod,
       receiverType,
       scope,
       sCandidates,
@@ -972,7 +967,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
       val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs), begin, end, CoreTypes.NothingT)
       (attr, sArgs)
     } else if (effectiveCandidates.isEmpty && typeArgs.nonEmpty) {
-      val expectedCount = candidates.headOption.map(c => TypeUnification.extractTypeParameters(c, isMethod = receiverType.isDefined).size).getOrElse(0)
+      val expectedCount = candidates.headOption.fold(0)(c => TypeUnification.extractTypeParameters(c, isMethod).size)
       val typedInfo = TypedInfo.Error(SemanticError.TypeArgumentArityMismatch(expectedCount, typeArgs.size))
       val attrTarget = buildTarget(typedInfo, CoreTypes.NothingT)
       val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs), begin, end, CoreTypes.NothingT)
