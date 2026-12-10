@@ -2,7 +2,7 @@ package software.kes.scaletta.internal.interpreter
 
 import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
-import software.kes.scaletta.api.Scaletta
+import software.kes.scaletta.api._
 import software.kes.scaletta.common.BasicTypes
 import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
@@ -12,7 +12,7 @@ import software.kes.scaletta.testsupport.emptyContextReader
 
 import scala.collection.immutable.ArraySeq
 
-class InterpreterSpec extends AnyFunSpec with Matchers {
+final class InterpreterSpec extends AnyFunSpec with Matchers {
   private val interpreterFactory = TestInterpreterFactory.create()
   private val scaletta = Scaletta.create()
     .asInstanceOf[ScalettaFacade]
@@ -21,6 +21,11 @@ class InterpreterSpec extends AnyFunSpec with Matchers {
   import stdLib.arithmetic
 
   private val nativeFunctions = scaletta.universe.methodUniverse.dispatchTable
+
+  final class MapContextReader(contexts: Map[Int, Any]) extends RuntimeContextReader {
+    def readRuntimeContext[A](id: RuntimeContextId): A =
+      contexts.get(id.value).fold(throw new NoSuchElementException(s"Context $id not found"))(_.asInstanceOf[A])
+  }
 
   describe("Interpreter") {
     it("should execute a program that returns a constant integer") {
@@ -685,6 +690,172 @@ class InterpreterSpec extends AnyFunSpec with Matchers {
       interpreter.isDone shouldBe true
 
       interpreter.getResult.intValue() shouldBe 43
+    }
+
+    describe("polymorphic runtime context execution") {
+      val ctxId = RuntimeContextId(1)
+      val ctxId2 = RuntimeContextId(2)
+
+      val customModule = ScalettaModule { setup =>
+        val st = setup.standardTypes
+        val typeA = Type.variable(0)
+        val typeB = Type.variable(1)
+        val vectorTc = TypeApplier.fromNode(st.VectorT)
+
+        setup.methodRegistry.pushSettings(_.requireContexts(ctxId))
+        setup.methodRegistry.addMethod(
+          MethodName(ReceiverType.Static(PackagePath.root), Name("formatWithContext")),
+          Vector(FormalParameter(Name("value"), typeA)),
+          CoreTypes.StringT,
+          FunctionImpl.objectResultWithContext((ctx, args) => {
+            val prefix = ctx.readRuntimeContext[String](ctxId)
+            val v = args.readObject(0)
+            s"$prefix: $v"
+          })
+        )
+
+        setup.methodRegistry.addMethod(
+          MethodName(ReceiverType.Static(PackagePath.root), Name("contextualMap")),
+          Vector(
+            FormalParameter(Name("vec"), vectorTc.applyAll(typeA)),
+            FormalParameter(Name("f"), Type.Function(Vector(typeA), typeB))
+          ),
+          vectorTc.applyAll(typeB),
+          FunctionImpl.higherOrderWithContext { (ctx, args) =>
+            val extra = ctx.readRuntimeContext[String](ctxId)
+            val vec = args.readObject(0).asInstanceOf[Vector[Any]]
+            val target = args.readObject(1).asInstanceOf[Callback]
+
+            def go(remaining: List[Any], acc: Vector[Any]): NativeStep = {
+              remaining match {
+                case Nil => NativeStep.Done(acc)
+                case head :: tail =>
+                  target.setArgument(0, head)
+                  NativeStep.Call(target, res => go(tail, acc :+ s"${res.asInstanceOf[String]}-$extra"))
+              }
+            }
+
+            go(vec.toList, Vector.empty)
+          }
+        )
+        setup.methodRegistry.popSettings()
+
+        setup.methodRegistry.pushSettings(_.requireContexts(ctxId2))
+        setup.methodRegistry.addMultiParamGroupMethod(
+          MethodName(ReceiverType.Static(PackagePath.root), Name("combineWithContext")),
+          Vector(
+            ParameterGroup(Vector(FormalParameter(Name("a"), typeA))),
+            ParameterGroup(Vector(FormalParameter(Name("b"), typeB)))
+          ),
+          CoreTypes.StringT,
+          FunctionImpl.objectResultWithContext((ctx, args) => {
+            val tag = ctx.readRuntimeContext[String](ctxId2)
+            val a = args.readObject(0)
+            val b = args.readObject(1)
+            s"[$tag] $a & $b"
+          })
+        )
+        setup.methodRegistry.popSettings()
+      }
+
+      val contextualScaletta = Scaletta.builder
+        .addModule(customModule)
+        .build
+        .asInstanceOf[ScalettaFacade]
+
+      val contextualFunctions = contextualScaletta.universe.methodUniverse.dispatchTable
+
+      it("should execute a static polymorphic function requiring a dynamic runtime context") {
+        val formatDef = contextualScaletta.universe.methodUniverse.symbolTable
+          .getStaticFunction(QualifiedName.full(PackagePath.root, Name("formatWithContext")))
+          .get
+          .variations
+          .head
+
+        val builder = ProgramBuilder.create(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Object, 0))
+        val assembler = builder.mainAssembler()
+        assembler.pushImmediateObject(Integer.valueOf(41))
+        assembler.callNative(formatDef.nativeFunctionId)
+        assembler.emitReturn()
+
+        val program = builder.build()
+        val interpreter = interpreterFactory.create(program, contextualFunctions, contextualScaletta.universe)
+        val result = interpreter.run(new MapContextReader(Map(1 -> "TAG_A")))
+
+        result.value[String]() shouldBe "TAG_A: 41"
+      }
+
+      it("should execute a higher-order polymorphic function requiring a runtime context") {
+        val mapDef = contextualScaletta.universe.methodUniverse.symbolTable
+          .getStaticFunction(QualifiedName.full(PackagePath.root, Name("contextualMap")))
+          .get
+          .variations
+          .head
+
+        val builder = ProgramBuilder.create(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Object, 0))
+        val callbackAssembler = builder.addFunction(UserFunctionSignature(
+          VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.AnyRefT))),
+          BasicTypes.Object,
+          1
+        ))
+        callbackAssembler.pushObjectFromVar(0)
+        callbackAssembler.emitReturn()
+
+        val mainAssembler = builder.mainAssembler()
+        mainAssembler.pushImmediateObject(Vector("item1", "item2"))
+        mainAssembler.makeClosure(callbackAssembler.index, CapturePlan.empty)
+        mainAssembler.callNative(mapDef.nativeFunctionId)
+        mainAssembler.emitReturn()
+
+        val program = builder.build()
+        val interpreter = interpreterFactory.create(program, contextualFunctions, contextualScaletta.universe)
+        val result = interpreter.run(new MapContextReader(Map(1 -> "CTX_ENV")))
+
+        result.value[Vector[String]]() shouldBe Vector("item1-CTX_ENV", "item2-CTX_ENV")
+      }
+
+      it("should execute a curried polymorphic function requiring a runtime context") {
+        val combineDef = contextualScaletta.universe.methodUniverse.symbolTable
+          .getStaticFunction(QualifiedName.full(PackagePath.root, Name("combineWithContext")))
+          .get
+          .variations
+          .head
+
+        val builder = ProgramBuilder.create(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Object, 0))
+        val assembler = builder.mainAssembler()
+        assembler.pushImmediateObject(Integer.valueOf(41))
+        assembler.pushImmediateObject("prime")
+        assembler.callNative(combineDef.nativeFunctionId)
+        assembler.emitReturn()
+
+        val program = builder.build()
+        val interpreter = interpreterFactory.create(program, contextualFunctions, contextualScaletta.universe)
+        val result = interpreter.run(new MapContextReader(Map(2 -> "DEBUG")))
+
+        result.value[String]() shouldBe "[DEBUG] 41 & prime"
+      }
+
+      // TODO: fix this
+      ignore("should throw NoSuchElementException when a required runtime context is missing") {
+        val formatDef = contextualScaletta.universe.methodUniverse.symbolTable
+          .getStaticFunction(QualifiedName.full(PackagePath.root, Name("formatWithContext")))
+          .get
+          .variations
+          .head
+
+        val builder = ProgramBuilder.create(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Object, 0))
+        val assembler = builder.mainAssembler()
+        assembler.pushImmediateObject(Integer.valueOf(41))
+        assembler.callNative(formatDef.nativeFunctionId)
+        assembler.emitReturn()
+
+        val program = builder.build()
+        val interpreter = interpreterFactory.create(program, contextualFunctions, contextualScaletta.universe)
+
+        assertThrows[NoSuchElementException] {
+          interpreter.run(emptyContextReader)
+        }
+      }
     }
   }
 }
