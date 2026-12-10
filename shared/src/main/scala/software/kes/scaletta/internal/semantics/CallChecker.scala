@@ -806,6 +806,30 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
       }
     }
 
+  private def resolveAndAttributeCandidateCall(candidates: Vector[NativeFunctionDefinition],
+                                               nameStr: String,
+                                               isMethod: Boolean,
+                                               receiverType: Option[ProperType[TypeId]],
+                                               argTypes: Vector[Vector[ProperType[TypeId]]],
+                                               explicitSubs: Map[Type.Variable, ProperType[TypeId]],
+                                               expectedType: Option[ProperType[TypeId]],
+                                               buildCall: (TypedInfo, ProperType[TypeId]) => Attributed[TypedPhase.Expression[Attributed]],
+                                               hadConflict: Boolean,
+                                               candidatePoolSize: Int,
+                                               callBegin: CharIndex,
+                                               callEnd: CharIndex,
+                                               state: TypeCheckerState): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) =
+    if (hadConflict) {
+      val err = SemanticError.AmbiguousCall(nameStr, candidatePoolSize)
+      val typedInfo = TypedInfo.Error(err)
+      val attrCall = buildCall(typedInfo, CoreTypes.NothingT)
+      val sErr = state.addError(Pos(err, callBegin, callEnd))
+      (attrCall, sErr)
+    } else {
+      val resolution = resolveCallOverload(candidates, isMethod, receiverType, argTypes, explicitSubs, expectedType, nameStr)
+      attributeResolvedCall(resolution, isMethod, buildCall, callBegin, callEnd, state)
+    }
+
   private def checkInfixCandidates(candidates: Vector[NativeFunctionDefinition],
                                    nameStr: String,
                                    isMethod: Boolean,
@@ -829,49 +853,50 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
         (attr, s2)
 
       case TypeArgsResult.Success(effectiveCandidates, explicitSubs, sCandidates) =>
+        val receiverType = if (isMethod) Some(leftType) else None
         val (applicableCandidates, initialSubs) = filterCandidatesAndInferReceiverSubs(
           effectiveCandidates,
-          if (isMethod) Some(leftType) else None,
+          receiverType,
           isMethod,
           explicitSubs
         )
-        val candidateFormalTypes = applicableCandidates.foldLeft(Vector.empty[ProperType[TypeId]]) { (acc, c) =>
-          formalParamType(c, 0, if (isMethod) 0 else 1, isMethod).fold(acc) { formalType =>
-            acc :+ TypeUnification.instantiate(formalType, initialSubs)
+        val paramIdx = if (isMethod) 0 else 1
+        val candidateFormalTypes = candidateFormalParamTypes(applicableCandidates, 0, paramIdx, isMethod, initialSubs)
+        val expectedResult = computeCandidateExpectedType(candidateFormalTypes, right)
+        val isConflict = expectedResult match {
+          case CandidateExpectedTypeResult.DivergentConflict => true
+          case _ => false
+        }
+        val (rightAttr, s2) = if (isConflict) {
+          checkExpr(right, scope, sCandidates, None)
+        } else {
+          val expectedRightType = expectedResult match {
+            case CandidateExpectedTypeResult.Expected(expT) => Some(expT)
+            case _ => None
           }
+          checkArgumentWithExpected(right, expectedRightType, scope, sCandidates)
         }
-        computeCandidateExpectedType(candidateFormalTypes, right) match {
-          case CandidateExpectedTypeResult.DivergentConflict =>
-            val (rightAttr, _) = checkExpr(right, scope, TypeCheckerState.empty, None)
-            val err = SemanticError.AmbiguousCall(nameStr, applicableCandidates.size)
-            val s4 = sCandidates.addError(Pos(err, begin, end))
-            val typedInfo = TypedInfo.Error(err)
-            val attrOp = attrIdent(typedInfo, operation.begin, operation.end, CoreTypes.NothingT)
-            val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Infix(leftAttr, attrOp, attrTypeArgs, rightAttr), begin, end, CoreTypes.NothingT)
-            (attr, s4)
+        val rightType = rightAttr.properType
+        val argTypes = if (isMethod) Vector(Vector(rightType)) else Vector(Vector(leftType, rightType))
 
-          case otherResult =>
-            val expectedRightType = otherResult match {
-              case CandidateExpectedTypeResult.Expected(expT) => Some(expT)
-              case _ => None
-            }
-            val (rightAttr, s2) = checkArgumentWithExpected(right, expectedRightType, scope, sCandidates)
-            val rightType = rightAttr.properType
-            val argTypes = if (isMethod) Vector(Vector(rightType)) else Vector(Vector(leftType, rightType))
-            val receiverType = if (isMethod) Some(leftType) else None
-            val resolution = resolveCallOverload(applicableCandidates, isMethod, receiverType, argTypes, explicitSubs, expectedType, nameStr)
-            attributeResolvedCall(
-              resolution,
-              isMethod,
-              (typedInfo, retType) => {
-                val attrOp = attrIdent(typedInfo, operation.begin, operation.end, retType)
-                Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Infix(leftAttr, attrOp, attrTypeArgs, rightAttr), begin, end, retType)
-              },
-              begin,
-              end,
-              s2
-            )
-        }
+        resolveAndAttributeCandidateCall(
+          applicableCandidates,
+          nameStr,
+          isMethod,
+          receiverType,
+          argTypes,
+          explicitSubs,
+          expectedType,
+          (typedInfo, retType) => {
+            val attrOp = attrIdent(typedInfo, operation.begin, operation.end, retType)
+            Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Infix(leftAttr, attrOp, attrTypeArgs, rightAttr), begin, end, retType)
+          },
+          isConflict,
+          applicableCandidates.size,
+          begin,
+          end,
+          s2
+        )
     }
   }
 
@@ -910,26 +935,24 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
           Some(nameStr),
           Some((begin, end))
         )
-        if (hadConflict) {
-          val err = SemanticError.AmbiguousCall(nameStr, candidatePool.size)
-          val typedInfo = TypedInfo.Error(err)
-          val attrTarget = buildTarget(typedInfo, CoreTypes.NothingT)
-          val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs), begin, end, CoreTypes.NothingT)
-          (attr, sArgs)
-        } else {
-          val resolution = resolveCallOverload(splatCandidates, isMethod, receiverType, argTypes, explicitSubs, expectedType, nameStr)
-          attributeResolvedCall(
-            resolution,
-            isMethod,
-            (typedInfo, retType) => {
-              val attrTarget = buildTarget(typedInfo, retType)
-              Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs), begin, end, retType)
-            },
-            begin,
-            end,
-            sArgs
-          )
-        }
+        resolveAndAttributeCandidateCall(
+          splatCandidates,
+          nameStr,
+          isMethod,
+          receiverType,
+          argTypes,
+          explicitSubs,
+          expectedType,
+          (typedInfo, retType) => {
+            val attrTarget = buildTarget(typedInfo, retType)
+            Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs), begin, end, retType)
+          },
+          hadConflict,
+          candidatePool.size,
+          begin,
+          end,
+          sArgs
+        )
     }
 
   private def checkFunctionValueCall(attrTarget: Attributed[TypedPhase.Expression[Attributed]],
