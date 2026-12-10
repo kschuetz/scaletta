@@ -1272,6 +1272,92 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         res.errors.exists(_.value.isInstanceOf[SemanticError.NoSuchFunction]) shouldBe true
       }
     }
+
+    describe("higher-order overload disambiguation") {
+      describe("compatible higher-order overloads") {
+        it("infers lambda parameter type and resolves to Int => String overload") {
+          val res = typeCheckHof("hoMatching(x => x.toString)")
+          res.hasErrors shouldBe false
+          res.attributed.properType shouldBe CoreTypes.StringT
+          assertNoTypeVariables(res.attributed)
+        }
+
+        it("infers lambda parameter type and resolves to Int => Int overload") {
+          val res = typeCheckHof("hoMatching(x => x + 1)")
+          res.hasErrors shouldBe false
+          res.attributed.properType shouldBe CoreTypes.IntT
+          assertNoTypeVariables(res.attributed)
+        }
+
+        it("resolves instance method call with matching higher-order overloads") {
+          val res1 = typeCheckHof("41.hoMethodMatching(x => x.toString)")
+          res1.hasErrors shouldBe false
+          res1.attributed.properType shouldBe CoreTypes.StringT
+          assertNoTypeVariables(res1.attributed)
+
+          val res2 = typeCheckHof("41.hoMethodMatching(x => x + 1)")
+          res2.hasErrors shouldBe false
+          res2.attributed.properType shouldBe CoreTypes.IntT
+          assertNoTypeVariables(res2.attributed)
+        }
+      }
+
+      describe("conflicting higher-order overloads") {
+        it("reports AmbiguousCall when unascribed lambda is passed to divergent parameter overloads") {
+          val res = typeCheckHof("hoDivergent(x => x.toString)")
+          res.hasErrors shouldBe true
+          res.errors.exists { err =>
+            err.value match {
+              case SemanticError.AmbiguousCall("hoDivergent", 2) => true
+              case _ => false
+            }
+          } shouldBe true
+        }
+
+        it("reports AmbiguousCall when unascribed lambda with body operations is passed to divergent parameter overloads") {
+          val res = typeCheckHof("hoDivergent(x => x + 1)")
+          res.hasErrors shouldBe true
+          res.errors.exists { err =>
+            err.value match {
+              case SemanticError.AmbiguousCall("hoDivergent", 2) => true
+              case _ => false
+            }
+          } shouldBe true
+        }
+
+        it("reports AmbiguousCall on method call when unascribed lambda is passed to divergent parameter overloads") {
+          val res = typeCheckHof("41.hoMethodDivergent(x => x.toString)")
+          res.hasErrors shouldBe true
+          res.errors.exists { err =>
+            err.value match {
+              case SemanticError.AmbiguousCall("hoMethodDivergent", 2) => true
+              case _ => false
+            }
+          } shouldBe true
+        }
+
+        it("successfully disambiguates when explicit parameter type ascription matches Double") {
+          val res = typeCheckHof("hoDivergent((x: Double) => x.toString)")
+          res.hasErrors shouldBe false
+          res.attributed.properType shouldBe CoreTypes.DoubleT
+          assertNoTypeVariables(res.attributed)
+        }
+
+        it("successfully disambiguates when explicit parameter type ascription matches Int") {
+          val res = typeCheckHof("hoDivergent((x: Int) => x.toString)")
+          res.hasErrors shouldBe false
+          res.attributed.properType shouldBe CoreTypes.StringT
+          assertNoTypeVariables(res.attributed)
+        }
+
+        it("successfully disambiguates method call when explicit parameter type ascription is provided") {
+          val res = typeCheckHof("41.hoMethodDivergent((x: Double) => x.toString)")
+          res.hasErrors shouldBe false
+          res.attributed.properType shouldBe CoreTypes.DoubleT
+          assertNoTypeVariables(res.attributed)
+        }
+      }
+    }
   }
 
   private case class HofFixture(scaletta: ScalettaFacade,
@@ -1352,6 +1438,13 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         Vector.empty,
         CoreTypes.StringT,
         FunctionImpl.objectResult(args => args.readInt(0).toString)
+      )
+
+      setup.methodRegistry.addMethod(
+        MethodName(ReceiverType.instance(CoreTypes.DoubleT), Name("toString")),
+        Vector.empty,
+        CoreTypes.StringT,
+        FunctionImpl.objectResult(args => args.readDouble(0).toString)
       )
 
       setup.methodRegistry.addMethod(
@@ -1476,6 +1569,62 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         Vector(FormalParameter(Name("x"), CoreTypes.IntT)),
         CoreTypes.IntT,
         FunctionImpl.intResult(args => args.readInt(0))
+      )
+
+      val hoMatchingOverloads = setup.methodRegistry.overloadRegistryFor(
+        MethodName(ReceiverType.Static(PackagePath.root), Name("hoMatching"))
+      )
+      hoMatchingOverloads.addOverload(
+        Vector(FormalParameter(Name("f"), Type.Function(Vector(CoreTypes.IntT), CoreTypes.StringT))),
+        CoreTypes.StringT,
+        FunctionImpl.objectResult(_ => "stringResult")
+      )
+      hoMatchingOverloads.addOverload(
+        Vector(FormalParameter(Name("f"), Type.Function(Vector(CoreTypes.IntT), CoreTypes.IntT))),
+        CoreTypes.IntT,
+        FunctionImpl.intResult(_ => 41)
+      )
+
+      val hoDivergentOverloads = setup.methodRegistry.overloadRegistryFor(
+        MethodName(ReceiverType.Static(PackagePath.root), Name("hoDivergent"))
+      )
+      hoDivergentOverloads.addOverload(
+        Vector(FormalParameter(Name("f"), Type.Function(Vector(CoreTypes.IntT), CoreTypes.StringT))),
+        CoreTypes.StringT,
+        FunctionImpl.objectResult(_ => "intString")
+      )
+      hoDivergentOverloads.addOverload(
+        Vector(FormalParameter(Name("f"), Type.Function(Vector(CoreTypes.DoubleT), CoreTypes.StringT))),
+        CoreTypes.DoubleT,
+        FunctionImpl.doubleResult(_ => 43.0)
+      )
+
+      val hoMethodMatchingOverloads = setup.methodRegistry.overloadRegistryFor(
+        MethodName(ReceiverType.instance(CoreTypes.IntT), Name("hoMethodMatching"))
+      )
+      hoMethodMatchingOverloads.addOverload(
+        Vector(FormalParameter(Name("f"), Type.Function(Vector(CoreTypes.IntT), CoreTypes.StringT))),
+        CoreTypes.StringT,
+        FunctionImpl.objectResult(_ => "stringResult")
+      )
+      hoMethodMatchingOverloads.addOverload(
+        Vector(FormalParameter(Name("f"), Type.Function(Vector(CoreTypes.IntT), CoreTypes.IntT))),
+        CoreTypes.IntT,
+        FunctionImpl.intResult(_ => 41)
+      )
+
+      val hoMethodDivergentOverloads = setup.methodRegistry.overloadRegistryFor(
+        MethodName(ReceiverType.instance(CoreTypes.IntT), Name("hoMethodDivergent"))
+      )
+      hoMethodDivergentOverloads.addOverload(
+        Vector(FormalParameter(Name("f"), Type.Function(Vector(CoreTypes.IntT), CoreTypes.StringT))),
+        CoreTypes.StringT,
+        FunctionImpl.objectResult(_ => "intString")
+      )
+      hoMethodDivergentOverloads.addOverload(
+        Vector(FormalParameter(Name("f"), Type.Function(Vector(CoreTypes.DoubleT), CoreTypes.StringT))),
+        CoreTypes.DoubleT,
+        FunctionImpl.doubleResult(_ => 43.0)
       )
     }
 
