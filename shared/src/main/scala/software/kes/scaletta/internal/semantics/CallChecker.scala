@@ -590,11 +590,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                      currentSubs: Map[Type.Variable, ProperType[TypeId]],
                                      scope: UnifiedScope,
                                      state: TypeCheckerState): (Attributed[TypedPhase.Argument[Attributed]], ProperType[TypeId], Map[Type.Variable, ProperType[TypeId]], TypeCheckerState, Boolean) = {
-    val candidateFormalTypes = applicableCandidates.foldLeft(Vector.empty[ProperType[TypeId]]) { (cAcc, c) =>
-      formalParamType(c, groupIdx, argIdx, isMethod).fold(cAcc) { formalType =>
-        cAcc :+ TypeUnification.instantiate(formalType, currentSubs)
-      }
-    }
+    val candidateFormalTypes = candidateFormalParamTypes(applicableCandidates, groupIdx, argIdx, isMethod, currentSubs)
     val expectedResult = computeCandidateExpectedType(candidateFormalTypes, arg.value.value)
     val (expectedType, isConflict) = expectedResult match {
       case CandidateExpectedTypeResult.Expected(t) => (Some(t), false)
@@ -611,12 +607,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
       checkArgumentWithExpected(arg.value.value, expectedType, scope, state)
     }
 
-    val nextSubs = candidateFormalTypes.headOption match {
-      case Some(formalType) =>
-        TypeUnification.unify(formalType, attrVal.properType, currentSubs, Some(typeUniverse.hierarchy)).getOrElse(currentSubs)
-      case None =>
-        currentSubs
-    }
+    val nextSubs = unifyLeadingFormal(candidateFormalTypes, attrVal.properType, currentSubs)
     val attrArg = attrArgument(attrVal, arg.value.name, arg.begin, arg.end)
     (attrArg, attrVal.properType, nextSubs, nextSt, isConflict)
   }
@@ -634,17 +625,8 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
         val (attrSplatArg, elemTypeOpt, nextSt) = checkSplatArgument(splat, scope, state)
         val nextSubs = elemTypeOpt match {
           case Some(elemType) =>
-            val candidateFormalTypes = applicableCandidates.foldLeft(Vector.empty[ProperType[TypeId]]) { (cAcc, c) =>
-              formalParamType(c, groupIdx, splatIdx, isMethod).fold(cAcc) { formalType =>
-                cAcc :+ TypeUnification.instantiate(formalType, currentSubs)
-              }
-            }
-            candidateFormalTypes.headOption match {
-              case Some(formalType) =>
-                TypeUnification.unify(formalType, elemType, currentSubs, Some(typeUniverse.hierarchy)).getOrElse(currentSubs)
-              case None =>
-                currentSubs
-            }
+            val candidateFormalTypes = candidateFormalParamTypes(applicableCandidates, groupIdx, splatIdx, isMethod, currentSubs)
+            unifyLeadingFormal(candidateFormalTypes, elemType, currentSubs)
           case None =>
             currentSubs
         }
@@ -751,35 +733,23 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
   private def filterCandidatesAndInferReceiverSubs(candidates: Vector[NativeFunctionDefinition],
                                                    receiverType: Option[ProperType[TypeId]],
                                                    isMethod: Boolean,
-                                                   explicitSubs: Map[Type.Variable, ProperType[TypeId]]): (Vector[NativeFunctionDefinition], Map[Type.Variable, ProperType[TypeId]]) = {
-    val applicable = receiverType match {
+                                                   explicitSubs: Map[Type.Variable, ProperType[TypeId]]): (Vector[NativeFunctionDefinition], Map[Type.Variable, ProperType[TypeId]]) =
+    receiverType match {
       case Some(recv) if isMethod =>
-        val filtered = candidates.filter { c =>
-          c.paramGroups.headOption.flatMap(_.params.headOption).exists { thisParam =>
-            TypeUnification.unify(thisParam.typ, recv, explicitSubs, Some(typeUniverse.hierarchy)).isDefined
-          }
+        val (matchingCandidates, subs) = candidates.foldLeft((Vector.empty[NativeFunctionDefinition], explicitSubs)) {
+          case ((cAcc, subsAcc), c) =>
+            c.paramGroups.headOption.flatMap(_.params.headOption).flatMap { thisParam =>
+              TypeUnification.unify(thisParam.typ, recv, subsAcc, Some(typeUniverse.hierarchy))
+            } match {
+              case Some(newSubs) => (cAcc :+ c, newSubs)
+              case None => (cAcc, subsAcc)
+            }
         }
-        if (filtered.nonEmpty) filtered else candidates
+        val applicable = if (matchingCandidates.nonEmpty) matchingCandidates else candidates
+        (applicable, subs)
       case _ =>
-        candidates
+        (candidates, explicitSubs)
     }
-
-    val combinedSubs = receiverType match {
-      case Some(recv) if isMethod =>
-        applicable.foldLeft(explicitSubs) { (subsAcc, c) =>
-          c.paramGroups.headOption.flatMap(_.params.headOption) match {
-            case Some(thisParam) =>
-              TypeUnification.unify(thisParam.typ, recv, subsAcc, Some(typeUniverse.hierarchy)).getOrElse(subsAcc)
-            case None =>
-              subsAcc
-          }
-        }
-      case _ =>
-        explicitSubs
-    }
-
-    (applicable, combinedSubs)
-  }
 
   private def resolveCallOverload(candidates: Vector[NativeFunctionDefinition],
                                   isMethod: Boolean,
@@ -851,6 +821,27 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                               isMethod: Boolean): Option[Type[TypeId]] =
     formalParamGroup(candidate, groupIdx, isMethod).flatMap { case (params, variadic) =>
       params.lift(argIdx).map(_.typ).orElse(variadic.map(_.typ))
+    }
+
+  private def candidateFormalParamTypes(candidates: Vector[NativeFunctionDefinition],
+                                        groupIdx: Int,
+                                        paramIdx: Int,
+                                        isMethod: Boolean,
+                                        subs: Map[Type.Variable, ProperType[TypeId]]): Vector[ProperType[TypeId]] =
+    candidates.foldLeft(Vector.empty[ProperType[TypeId]]) { (acc, c) =>
+      formalParamType(c, groupIdx, paramIdx, isMethod).fold(acc) { formalType =>
+        acc :+ TypeUnification.instantiate(formalType, subs)
+      }
+    }
+
+  private def unifyLeadingFormal(candidateFormalTypes: Vector[ProperType[TypeId]],
+                                 actualType: ProperType[TypeId],
+                                 currentSubs: Map[Type.Variable, ProperType[TypeId]]): Map[Type.Variable, ProperType[TypeId]] =
+    candidateFormalTypes.headOption match {
+      case Some(formalType) =>
+        TypeUnification.unify(formalType, actualType, currentSubs, Some(typeUniverse.hierarchy)).getOrElse(currentSubs)
+      case None =>
+        currentSubs
     }
 
   private def candidateMatchesSplat(candidate: NativeFunctionDefinition,
