@@ -2,10 +2,18 @@ package software.kes.scaletta.internal.semantics
 
 import software.kes.scaletta.api._
 import software.kes.scaletta.internal.ast._
+import software.kes.scaletta.internal.parser.ParseError
 import software.kes.scaletta.internal.reporting.{CharIndex, Pos}
 import software.kes.scaletta.internal.runtime.CoreTypes
+import software.kes.scaletta.internal.semantics.BlockChecker.BlockAcc
 import software.kes.scaletta.internal.semantics.SemanticHelpers._
 import software.kes.scaletta.internal.types.TypeUniverse
+
+private[semantics] object BlockChecker {
+  private final case class BlockAcc(currentScope: UnifiedScope,
+                                    attrDecls: Vector[Attributed[TypedPhase.Declaration[Attributed]]],
+                                    st: TypeCheckerState)
+}
 
 final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
                                             linker: Linker,
@@ -32,73 +40,22 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
       )
     )
 
-    case class BlockAcc(currentScope: UnifiedScope,
-                        attrDecls: Vector[Attributed[TypedPhase.Declaration[Attributed]]],
-                        st: TypeCheckerState)
-
     val initialAcc = BlockAcc(blockScope, Vector.empty, state)
 
     val blockRes = declarations.foldLeft(initialAcc) { (acc, decl) =>
       decl.value match {
         case DesugaredPhase.Declaration.Val(pattern, rhs) =>
-          val varNames = extractPatternVarNames(pattern)
-          val selfDisallowedScope = acc.currentScope.modifyCurrentFrame(f =>
-            f.copy(
-              futureInBlock = f.futureInBlock -- varNames,
-              disallowedSelfRefs = f.disallowedSelfRefs ++ varNames
-            )
-          )
-          val expectedRhsType = extractDesugaredPatternType(pattern, selfDisallowedScope)
-          val linkedRhs = linker.linkPosExpression(rhs, selfDisallowedScope)
-          val (rhsAttr, s1) = checkExpr(linkedRhs, selfDisallowedScope, acc.st, expectedRhsType)
-          val rhsType = rhsAttr.properType
-
-          val (newBindings, bindingMap) = allocatePatternBindings(varNames, acc.currentScope, LocalBindingKind.Val, Some(rhsType))
-          val linkedPattern = linker.linkPattern(pattern, 0, bindingMap, selfDisallowedScope)
-
-          val (attrDecl, typedBindings, s2) = checkValDeclarationCore(isLazy = false, linkedPattern, rhsAttr, decl.begin, decl.end, s1)
-
-          val nextScope = acc.currentScope.modifyCurrentFrame { f =>
-            val updated = f.addBindings(typedBindings)
-            updated.copy(futureInBlock = updated.futureInBlock -- varNames)
-          }
-          BlockAcc(nextScope, acc.attrDecls :+ attrDecl, s2)
+          checkInterleavedValOrLazyVal(pattern, rhs, isLazy = false, decl, acc)
 
         case DesugaredPhase.Declaration.LazyVal(pattern, rhs) =>
-          val varNames = extractPatternVarNames(pattern)
-          val selfDisallowedScope = acc.currentScope.modifyCurrentFrame(f =>
-            f.copy(
-              futureInBlock = f.futureInBlock -- varNames,
-              disallowedSelfRefs = f.disallowedSelfRefs ++ varNames
-            )
-          )
-          val expectedRhsType = extractDesugaredPatternType(pattern, selfDisallowedScope)
-          val linkedRhs = linker.linkPosExpression(rhs, selfDisallowedScope)
-          val (rhsAttr, s1) = checkExpr(linkedRhs, selfDisallowedScope, acc.st, expectedRhsType)
-          val rhsType = rhsAttr.properType
-
-          val (newBindings, bindingMap) = allocatePatternBindings(varNames, acc.currentScope, LocalBindingKind.LazyVal, Some(rhsType))
-          val linkedPattern = linker.linkPattern(pattern, 0, bindingMap, selfDisallowedScope)
-
-          val (attrDecl, typedBindings, s2) = checkValDeclarationCore(isLazy = true, linkedPattern, rhsAttr, decl.begin, decl.end, s1)
-
-          val nextScope = acc.currentScope.modifyCurrentFrame { f =>
-            val updated = f.addBindings(typedBindings)
-            updated.copy(futureInBlock = updated.futureInBlock -- varNames)
-          }
-          BlockAcc(nextScope, acc.attrDecls :+ attrDecl, s2)
+          checkInterleavedValOrLazyVal(pattern, rhs, isLazy = true, decl, acc)
 
         case DesugaredPhase.Declaration.Def(name, paramGroups, returnType, body) =>
           val defName = name.value.name
           val isDuplicate = acc.currentScope.lookup(defName).exists(_._1 == 0)
           val defSlot = acc.currentScope.frames.headOption.fold(0)(_.slotCount)
 
-          val selfDisallowedScope = acc.currentScope.modifyCurrentFrame(f =>
-            f.copy(
-              futureInBlock = f.futureInBlock - defName,
-              disallowedSelfRefs = f.disallowedSelfRefs + defName
-            )
-          )
+          val selfDisallowedScope = disallowSelfRefs(acc.currentScope, Set(defName))
           val (paramBindings, linkedParamGroups) = linker.linkFormalParamGroups(paramGroups, selfDisallowedScope)
           val defBodyScope = selfDisallowedScope.pushFrame(
             ScopeFrame(
@@ -138,14 +95,7 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
           BlockAcc(nextScope, acc.attrDecls :+ attrDecl, s1)
 
         case DesugaredPhase.Declaration.Error(err) =>
-          val attrDecl: Attributed[TypedPhase.Declaration[Attributed]] =
-            Attributed[TypedPhase.Declaration[Attributed]](
-              TypedPhase.Declaration.Error(err),
-              decl.begin,
-              decl.end,
-              CoreTypes.UnitT
-            )
-          BlockAcc(acc.currentScope, acc.attrDecls :+ attrDecl, acc.st)
+          BlockAcc(acc.currentScope, acc.attrDecls :+ attrErrorDecl(err, decl.begin, decl.end), acc.st)
       }
     }
 
@@ -167,25 +117,14 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
                  scope: UnifiedScope,
                  state: TypeCheckerState,
                  expectedType: Option[ProperType[TypeId]] = None): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
-    case class BlockAcc(currentScope: UnifiedScope,
-                        attrDecls: Vector[Attributed[TypedPhase.Declaration[Attributed]]],
-                        st: TypeCheckerState)
     val blockInit = BlockAcc(scope.pushFrame(ScopeFrame.empty), Vector.empty, state)
     val blockRes = declarations.foldLeft(blockInit) { (acc, decl) =>
       decl.value match {
         case LinkedPhase.Declaration.Val(pattern, rhs) =>
-          val expectedRhsType = extractPatternType(pattern)
-          val (rhsAttr, s1) = checkExpr(rhs, acc.currentScope, acc.st, expectedRhsType)
-          val (attrDecl, newBindings, s2) = checkValDeclarationCore(isLazy = false, pattern, rhsAttr, decl.begin, decl.end, s1)
-          val nextScope = acc.currentScope.modifyCurrentFrame(f => f.addBindings(newBindings))
-          BlockAcc(nextScope, acc.attrDecls :+ attrDecl, s2)
+          checkLinkedValOrLazyVal(pattern, rhs, isLazy = false, decl, acc)
 
         case LinkedPhase.Declaration.LazyVal(pattern, rhs) =>
-          val expectedRhsType = extractPatternType(pattern)
-          val (rhsAttr, s1) = checkExpr(rhs, acc.currentScope, acc.st, expectedRhsType)
-          val (attrDecl, newBindings, s2) = checkValDeclarationCore(isLazy = true, pattern, rhsAttr, decl.begin, decl.end, s1)
-          val nextScope = acc.currentScope.modifyCurrentFrame(f => f.addBindings(newBindings))
-          BlockAcc(nextScope, acc.attrDecls :+ attrDecl, s2)
+          checkLinkedValOrLazyVal(pattern, rhs, isLazy = true, decl, acc)
 
         case LinkedPhase.Declaration.Def(name, paramGroups, returnType, body) =>
           val (defSlot, defName, s0) = name.value match {
@@ -214,14 +153,63 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
           BlockAcc(nextScope, acc.attrDecls :+ attrDecl, s1)
 
         case LinkedPhase.Declaration.Error(err) =>
-          val attrDecl: Attributed[TypedPhase.Declaration[Attributed]] = Attributed[TypedPhase.Declaration[Attributed]](TypedPhase.Declaration.Error(err), decl.begin, decl.end, CoreTypes.UnitT)
-          BlockAcc(acc.currentScope, acc.attrDecls :+ attrDecl, acc.st)
+          BlockAcc(acc.currentScope, acc.attrDecls :+ attrErrorDecl(err, decl.begin, decl.end), acc.st)
       }
     }
     val (resultAttr, sFinal) = checkExpr(result, blockRes.currentScope, blockRes.st, expectedType)
     val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Block(blockRes.attrDecls, resultAttr), begin, end, resultAttr.properType)
     (attr, sFinal)
   }
+
+  private def checkInterleavedValOrLazyVal(pattern: Pos[DesugaredPhase.Pattern[Pos]],
+                                           rhs: Pos[DesugaredPhase.Expression[Pos]],
+                                           isLazy: Boolean,
+                                           decl: Pos[DesugaredPhase.Declaration[Pos]],
+                                           acc: BlockAcc): BlockAcc = {
+    val varNames = extractPatternVarNames(pattern)
+    val selfDisallowedScope = disallowSelfRefs(acc.currentScope, varNames.toSet)
+    val expectedRhsType = extractDesugaredPatternType(pattern, selfDisallowedScope)
+    val linkedRhs = linker.linkPosExpression(rhs, selfDisallowedScope)
+    val (rhsAttr, s1) = checkExpr(linkedRhs, selfDisallowedScope, acc.st, expectedRhsType)
+    val rhsType = rhsAttr.properType
+
+    val kind = if (isLazy) LocalBindingKind.LazyVal else LocalBindingKind.Val
+    val (newBindings, bindingMap) = allocatePatternBindings(varNames, acc.currentScope, kind, Some(rhsType))
+    val linkedPattern = linker.linkPattern(pattern, 0, bindingMap, selfDisallowedScope)
+
+    val (attrDecl, typedBindings, s2) = checkValDeclarationCore(isLazy, linkedPattern, rhsAttr, decl.begin, decl.end, s1)
+
+    val nextScope = acc.currentScope.modifyCurrentFrame { f =>
+      val updated = f.addBindings(typedBindings)
+      updated.copy(futureInBlock = updated.futureInBlock -- varNames)
+    }
+    BlockAcc(nextScope, acc.attrDecls :+ attrDecl, s2)
+  }
+
+  private def checkLinkedValOrLazyVal(pattern: Pos[LinkedPhase.Pattern[Pos]],
+                                      rhs: Pos[LinkedPhase.Expression[Pos]],
+                                      isLazy: Boolean,
+                                      decl: Pos[LinkedPhase.Declaration[Pos]],
+                                      acc: BlockAcc): BlockAcc = {
+    val expectedRhsType = extractPatternType(pattern)
+    val (rhsAttr, s1) = checkExpr(rhs, acc.currentScope, acc.st, expectedRhsType)
+    val (attrDecl, newBindings, s2) = checkValDeclarationCore(isLazy, pattern, rhsAttr, decl.begin, decl.end, s1)
+    val nextScope = acc.currentScope.modifyCurrentFrame(f => f.addBindings(newBindings))
+    BlockAcc(nextScope, acc.attrDecls :+ attrDecl, s2)
+  }
+
+  private def disallowSelfRefs(scope: UnifiedScope, names: Set[String]): UnifiedScope =
+    scope.modifyCurrentFrame(f =>
+      f.copy(
+        futureInBlock = f.futureInBlock -- names,
+        disallowedSelfRefs = f.disallowedSelfRefs ++ names
+      )
+    )
+
+  private def attrErrorDecl(err: ParseError,
+                            begin: CharIndex,
+                            end: CharIndex): Attributed[TypedPhase.Declaration[Attributed]] =
+    Attributed[TypedPhase.Declaration[Attributed]](TypedPhase.Declaration.Error(err), begin, end, CoreTypes.UnitT)
 
   private def allocatePatternBindings(varNames: Vector[String],
                                       scope: UnifiedScope,
