@@ -527,31 +527,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                                 explicitSubs: Map[Type.Variable, ProperType[TypeId]] = Map.empty,
                                                 callName: Option[String] = None,
                                                 callPos: Option[(CharIndex, CharIndex)] = None): (Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]], Vector[Vector[ProperType[TypeId]]], TypeCheckerState, Boolean) = {
-    val applicableCandidates = receiverType match {
-      case Some(recv) if isMethod =>
-        val filtered = candidates.filter { c =>
-          c.paramGroups.headOption.flatMap(_.params.headOption).exists { thisParam =>
-            TypeUnification.unify(thisParam.typ, recv, explicitSubs, Some(typeUniverse.hierarchy)).isDefined
-          }
-        }
-        if (filtered.nonEmpty) filtered else candidates
-      case _ =>
-        candidates
-    }
-    val receiverSubs: Map[Type.Variable, ProperType[TypeId]] = receiverType match {
-      case Some(recv) if isMethod =>
-        applicableCandidates.foldLeft(Map.empty[Type.Variable, ProperType[TypeId]]) { (subsAcc, c) =>
-          c.paramGroups.headOption.flatMap(_.params.headOption) match {
-            case Some(thisParam) =>
-              TypeUnification.unify(thisParam.typ, recv, subsAcc, Some(typeUniverse.hierarchy)).getOrElse(subsAcc)
-            case None =>
-              subsAcc
-          }
-        }
-      case _ =>
-        Map.empty
-    }
-    val initialSubs: Map[Type.Variable, ProperType[TypeId]] = explicitSubs ++ receiverSubs
+    val (applicableCandidates, initialSubs) = filterCandidatesAndInferReceiverSubs(candidates, receiverType, isMethod, explicitSubs)
 
     final case class GroupsAcc(attrGroups: Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]],
                                groupTypes: Vector[Vector[ProperType[TypeId]]],
@@ -738,6 +714,39 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
     }
   }
 
+  private def filterCandidatesAndInferReceiverSubs(candidates: Vector[NativeFunctionDefinition],
+                                                   receiverType: Option[ProperType[TypeId]],
+                                                   isMethod: Boolean,
+                                                   explicitSubs: Map[Type.Variable, ProperType[TypeId]]): (Vector[NativeFunctionDefinition], Map[Type.Variable, ProperType[TypeId]]) = {
+    val applicable = receiverType match {
+      case Some(recv) if isMethod =>
+        val filtered = candidates.filter { c =>
+          c.paramGroups.headOption.flatMap(_.params.headOption).exists { thisParam =>
+            TypeUnification.unify(thisParam.typ, recv, explicitSubs, Some(typeUniverse.hierarchy)).isDefined
+          }
+        }
+        if (filtered.nonEmpty) filtered else candidates
+      case _ =>
+        candidates
+    }
+
+    val combinedSubs = receiverType match {
+      case Some(recv) if isMethod =>
+        applicable.foldLeft(explicitSubs) { (subsAcc, c) =>
+          c.paramGroups.headOption.flatMap(_.params.headOption) match {
+            case Some(thisParam) =>
+              TypeUnification.unify(thisParam.typ, recv, subsAcc, Some(typeUniverse.hierarchy)).getOrElse(subsAcc)
+            case None =>
+              subsAcc
+          }
+        }
+      case _ =>
+        explicitSubs
+    }
+
+    (applicable, combinedSubs)
+  }
+
   private def resolveCallOverload(candidates: Vector[NativeFunctionDefinition],
                                   isMethod: Boolean,
                                   receiverType: Option[ProperType[TypeId]],
@@ -844,25 +853,12 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
       val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Infix(leftAttr, attrOp, attrTypeArgs, rightAttr), begin, end, CoreTypes.NothingT)
       (attr, s2)
     } else {
-      val applicableCandidates = if (isMethod) {
-        val filtered = effectiveCandidates.filter { c =>
-          c.paramGroups.headOption.flatMap(_.params.headOption).exists { thisParam =>
-            TypeUnification.unify(thisParam.typ, leftType, explicitSubs, Some(typeUniverse.hierarchy)).isDefined
-          }
-        }
-        if (filtered.nonEmpty) filtered else effectiveCandidates
-      } else {
-        effectiveCandidates
-      }
-
-      val initialSubs = applicableCandidates.foldLeft(explicitSubs) { (subsAcc, c) =>
-        c.paramGroups.headOption.flatMap(_.params.headOption) match {
-          case Some(p0) =>
-            TypeUnification.unify(p0.typ, leftType, subsAcc, Some(typeUniverse.hierarchy)).getOrElse(subsAcc)
-          case None =>
-            subsAcc
-        }
-      }
+      val (applicableCandidates, initialSubs) = filterCandidatesAndInferReceiverSubs(
+        effectiveCandidates,
+        if (isMethod) Some(leftType) else None,
+        isMethod,
+        explicitSubs
+      )
       val candidateFormalTypes = applicableCandidates.foldLeft(Vector.empty[ProperType[TypeId]]) { (acc, c) =>
         formalParamType(c, 0, if (isMethod) 0 else 1, isMethod).fold(acc) { formalType =>
           acc :+ TypeUnification.instantiate(formalType, initialSubs)
@@ -917,17 +913,12 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                       state: TypeCheckerState,
                                       expectedType: Option[ProperType[TypeId]]): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
     val (effectiveCandidates, explicitSubs, sCandidates) = prepareTypeArgsAndSubs(candidates, typeArgs, attrTypeArgs, receiverType.isDefined, begin, end, state)
-    val candidatePool = receiverType match {
-      case Some(recv) =>
-        val filtered = effectiveCandidates.filter { c =>
-          c.paramGroups.headOption.flatMap(_.params.headOption).exists { thisParam =>
-            TypeUnification.unify(thisParam.typ, recv, explicitSubs, Some(typeUniverse.hierarchy)).isDefined
-          }
-        }
-        if (filtered.nonEmpty) filtered else effectiveCandidates
-      case None =>
-        effectiveCandidates
-    }
+    val (candidatePool, _) = filterCandidatesAndInferReceiverSubs(
+      effectiveCandidates,
+      receiverType,
+      isMethod = receiverType.isDefined,
+      explicitSubs
+    )
     val splatCandidates = candidatePool.filter(c => candidateMatchesSplat(c, args, isMethod = receiverType.isDefined))
     val (attrArgs, argTypes, sArgs, hadConflict) = checkArgumentGroupsWithCandidates(
       args,
