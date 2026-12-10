@@ -272,6 +272,37 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
     (attrDecl, newBindings, s2)
   }
 
+  private def checkFormalParameter(param: Pos[LinkedPhase.FormalParameter[Pos]],
+                                   defaultSlot: Int,
+                                   scope: UnifiedScope,
+                                   state: TypeCheckerState): (Attributed[TypedPhase.FormalParameter[Attributed]], UnifiedScopeBinding, ProperType[TypeId], TypeCheckerState) = {
+    val p = param.value
+    val (slot, pName) = p.name.value match {
+      case LinkedInfo.Local(_, s, n, _) => (s, n)
+      case _ => (defaultSlot, "")
+    }
+    val (pType, attrTyp, st1) = checkTypeIdent(p.typ, state)
+    val (attrDefault, st2) = p.default match {
+      case Some(d) =>
+        val (dAttr, dSt) = checkExpr(d, scope, st1, None)
+        val isSub = typeUniverse.hierarchy.isSubtype(dAttr.properType, pType)
+        val dSt2 = if (isSub) dSt else dSt.addError(Pos(SemanticError.TypeMismatch(pType, dAttr.properType), d.begin, d.end))
+        (Some(dAttr), dSt2)
+      case None =>
+        (None, st1)
+    }
+    val typedInfo = TypedInfo.Local(0, slot, pName, LocalBindingKind.Parameter, pType)
+    val attrName = attrIdent(typedInfo, p.name.begin, p.name.end, pType)
+    val attrParam = Attributed[TypedPhase.FormalParameter[Attributed]](
+      TypedPhase.FormalParameter(attrName, attrTyp, attrDefault, p.callByName),
+      param.begin,
+      param.end,
+      pType
+    )
+    val binding = UnifiedScopeBinding(pName, slot, LocalBindingKind.Parameter, Some(pType))
+    (attrParam, binding, pType, st2)
+  }
+
   private def checkFormalParamGroups(groups: Vector[Pos[LinkedPhase.FormalParameterGroup[Pos]]],
                                      scope: UnifiedScope,
                                      state: TypeCheckerState): (Vector[Attributed[TypedPhase.FormalParameterGroup[Attributed]]], Vector[UnifiedScopeBinding], Vector[ProperType[TypeId]], TypeCheckerState) = {
@@ -287,44 +318,26 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
                           st: TypeCheckerState)
       val pInit = ParamAcc(Vector.empty, Vector.empty, Vector.empty, acc.st)
       val pRes = group.value.parameters.foldLeft(pInit) { (pAcc, p) =>
-        val (slot, pName) = p.value.name.value match {
-          case LinkedInfo.Local(_, s, n, _) => (s, n)
-          case _ => (acc.bindings.size + pAcc.bindings.size, "")
-        }
-        val (pType, attrTyp, st1) = checkTypeIdent(p.value.typ, pAcc.st)
-        val (attrDefault, st2) = p.value.default match {
-          case Some(d) =>
-            val (dAttr, dSt) = checkExpr(d, scope, st1, None)
-            val isSub = typeUniverse.hierarchy.isSubtype(dAttr.properType, pType)
-            val dSt2 = if (isSub) dSt else dSt.addError(Pos(SemanticError.TypeMismatch(pType, dAttr.properType), d.begin, d.end))
-            (Some(dAttr), dSt2)
-          case None =>
-            (None, st1)
-        }
-        val typedInfo = TypedInfo.Local(0, slot, pName, LocalBindingKind.Parameter, pType)
-        val attrName = attrIdent(typedInfo, p.value.name.begin, p.value.name.end, pType)
-        val attrParam = Attributed[TypedPhase.FormalParameter[Attributed]](TypedPhase.FormalParameter(attrName, attrTyp, attrDefault, p.value.callByName), p.begin, p.end, pType)
-        val binding = UnifiedScopeBinding(pName, slot, LocalBindingKind.Parameter, Some(pType))
+        val defaultSlot = acc.bindings.size + pAcc.bindings.size
+        val (attrParam, binding, pType, st2) = checkFormalParameter(p, defaultSlot, scope, pAcc.st)
         ParamAcc(pAcc.attrParams :+ attrParam, pAcc.bindings :+ binding, pAcc.types :+ pType, st2)
       }
 
       val (attrVariadic, vBinding, vType, st3) = group.value.variadic match {
         case Some(v) =>
-          val (vSlot, vName) = v.value.name.value match {
-            case LinkedInfo.Local(_, s, n, _) => (s, n)
-            case _ => (acc.bindings.size + pRes.bindings.size, "")
-          }
-          val (vType, attrTyp, stVar) = checkTypeIdent(v.value.typ, pRes.st)
-          val typedInfo = TypedInfo.Local(0, vSlot, vName, LocalBindingKind.Parameter, vType)
-          val attrName = attrIdent(typedInfo, v.value.name.begin, v.value.name.end, vType)
-          val attrVar = Attributed[TypedPhase.FormalParameter[Attributed]](TypedPhase.FormalParameter(attrName, attrTyp, None, v.value.callByName), v.begin, v.end, vType)
-          val binding = UnifiedScopeBinding(vName, vSlot, LocalBindingKind.Parameter, Some(vType))
-          (Some(attrVar), Some(binding), Some(vType), stVar)
+          val defaultSlot = acc.bindings.size + pRes.bindings.size
+          val (attrParam, binding, pType, stVar) = checkFormalParameter(v, defaultSlot, scope, pRes.st)
+          (Some(attrParam), Some(binding), Some(pType), stVar)
         case None =>
           (None, None, None, pRes.st)
       }
 
-      val attrGroup = Attributed[TypedPhase.FormalParameterGroup[Attributed]](TypedPhase.FormalParameterGroup(pRes.attrParams, attrVariadic), group.begin, group.end, CoreTypes.UnitT)
+      val attrGroup = Attributed[TypedPhase.FormalParameterGroup[Attributed]](
+        TypedPhase.FormalParameterGroup(pRes.attrParams, attrVariadic),
+        group.begin,
+        group.end,
+        CoreTypes.UnitT
+      )
       val allBindings = acc.bindings ++ pRes.bindings ++ vBinding.toVector
       val allTypes = acc.types ++ pRes.types ++ vType.toVector
       GroupAcc(acc.attrGroups :+ attrGroup, allBindings, allTypes, st3)
