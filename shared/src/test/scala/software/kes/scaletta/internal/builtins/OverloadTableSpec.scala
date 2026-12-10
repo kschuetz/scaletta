@@ -102,6 +102,74 @@ class OverloadTableSpec extends AnyFunSpec with Matchers {
       val emptyTable = OverloadTable(List(fnEmpty))
       emptyTable.findCandidates(universe, SignatureQuery.empty) should contain(fnEmpty)
     }
+
+    describe("default parameter values") {
+      it("should find candidate when trailing parameter with default is omitted") {
+        val fnWithDefault = NativeFunctionDefinition(
+          paramGroups = ParameterGroup.single(
+            FormalParameter(Name("a"), intT),
+            FormalParameter(Name("b"), stringT, default = Some("hello"))
+          ),
+          returnType = intT,
+          pure = true,
+          nativeFunctionId = NativeFunctionId(151)
+        )
+        val table = OverloadTable(List(fnWithDefault))
+        val query = SignatureQuery.of(intT)
+        table.findCandidates(universe, query) should contain(fnWithDefault)
+      }
+
+      it("should find candidate when multiple trailing parameters with defaults are omitted") {
+        val fnMultiDefaults = NativeFunctionDefinition(
+          paramGroups = ParameterGroup.single(
+            FormalParameter(Name("a"), intT),
+            FormalParameter(Name("b"), stringT, default = Some("hello")),
+            FormalParameter(Name("c"), numberT, default = Some(41))
+          ),
+          returnType = intT,
+          pure = true,
+          nativeFunctionId = NativeFunctionId(157)
+        )
+        val table = OverloadTable(List(fnMultiDefaults))
+        val query = SignatureQuery.of(intT)
+        table.findCandidates(universe, query) should contain(fnMultiDefaults)
+      }
+
+      it("should reject candidate when omitted parameter lacks a default value") {
+        val fnRequired = NativeFunctionDefinition(
+          paramGroups = ParameterGroup.single(
+            FormalParameter(Name("a"), intT),
+            FormalParameter(Name("b"), stringT)
+          ),
+          returnType = intT,
+          pure = true,
+          nativeFunctionId = NativeFunctionId(163)
+        )
+        val table = OverloadTable(List(fnRequired))
+        val query = SignatureQuery.of(intT)
+        table.findCandidates(universe, query) shouldBe empty
+      }
+
+      it("should match variadic candidate when fixed parameters have defaults and fewer arguments are provided") {
+        val fnVarDefault = NativeFunctionDefinition(
+          paramGroups = Vector(
+            ParameterGroup.variadic(
+              Vector(
+                FormalParameter(Name("a"), intT),
+                FormalParameter(Name("b"), stringT, default = Some("opt"))
+              ),
+              VariadicParameter(Name("rest"), numberT)
+            )
+          ),
+          returnType = anyT,
+          pure = true,
+          nativeFunctionId = NativeFunctionId(167)
+        )
+        val table = OverloadTable(List(fnVarDefault))
+        val query = SignatureQuery.of(intT)
+        table.findCandidates(universe, query) should contain(fnVarDefault)
+      }
+    }
   }
 
   describe("OverloadTable.resolveBestMatch") {
@@ -293,6 +361,23 @@ class OverloadTableSpec extends AnyFunSpec with Matchers {
       val table = OverloadTable(List(fnLong, fnDouble))
       val query = SignatureQuery.of(CoreTypes.IntT)
       table.resolveBestMatch(universe, query) shouldBe Right(fnLong)
+    }
+
+    it("should find conversion candidate when trailing parameter with default is omitted") {
+      import software.kes.scaletta.internal.runtime.CoreTypes
+      val fnConversionWithDefault = NativeFunctionDefinition(
+        paramGroups = ParameterGroup.single(
+          FormalParameter(Name("a"), CoreTypes.DoubleT),
+          FormalParameter(Name("b"), stringT, default = Some("default"))
+        ),
+        returnType = stringT,
+        pure = true,
+        nativeFunctionId = NativeFunctionId(173)
+      )
+      val table = OverloadTable(List(fnConversionWithDefault))
+      val query = SignatureQuery.of(CoreTypes.IntT)
+      table.findCandidatesWithConversions(universe, query) should contain(fnConversionWithDefault)
+      table.resolveBestMatch(universe, query) shouldBe Right(fnConversionWithDefault)
     }
   }
 

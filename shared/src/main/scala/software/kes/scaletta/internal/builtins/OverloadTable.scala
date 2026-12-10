@@ -81,8 +81,11 @@ object OverloadTable {
       }
     }
     if (exactMatches.nonEmpty) {
-      val bests = exactMatches.foldLeft(Vector.empty[MatchedCandidate]) { (acc, m1) =>
-        val isDominated = exactMatches.exists(m2 => m1.original != m2.original && isMoreSpecific(typeUniverse, m2.original, m1.original))
+      val minDefaults = exactMatches.map(m => countDefaults(m.original, argTypes)).min
+      val bestByDefaultCount = exactMatches.filter(m => countDefaults(m.original, argTypes) == minDefaults)
+
+      val bests = bestByDefaultCount.foldLeft(Vector.empty[MatchedCandidate]) { (acc, m1) =>
+        val isDominated = bestByDefaultCount.exists(m2 => m1.original != m2.original && isMoreSpecific(typeUniverse, m2.original, m1.original))
         if (!isDominated) acc :+ m1 else acc
       }
       val distinctBests = bests.foldLeft(Vector.empty[MatchedCandidate]) { (acc, m) =>
@@ -119,8 +122,11 @@ object OverloadTable {
         val bestByCost = withCosts.foldLeft(Vector.empty[MatchedCandidate]) { (acc, pair) =>
           if (pair._2 == minCost) acc :+ pair._1 else acc
         }
-        val bests = bestByCost.foldLeft(Vector.empty[MatchedCandidate]) { (acc, m1) =>
-          val isDominated = bestByCost.exists(m2 => m1.original != m2.original && isMoreSpecific(typeUniverse, m2.original, m1.original))
+        val minDefaults = bestByCost.map(m => countDefaults(m.original, argTypes)).min
+        val bestByDefaultCount = bestByCost.filter(m => countDefaults(m.original, argTypes) == minDefaults)
+
+        val bests = bestByDefaultCount.foldLeft(Vector.empty[MatchedCandidate]) { (acc, m1) =>
+          val isDominated = bestByDefaultCount.exists(m2 => m1.original != m2.original && isMoreSpecific(typeUniverse, m2.original, m1.original))
           if (!isDominated) acc :+ m1 else acc
         }
         val distinctBests = bests.foldLeft(Vector.empty[MatchedCandidate]) { (acc, m) =>
@@ -164,6 +170,36 @@ object OverloadTable {
     definition.paramGroups.size == 1 && definition.paramGroups.head.params.isEmpty && definition.paramGroups.head.variadic.isEmpty
   }
 
+  private def countDefaults(definition: NativeFunctionDefinition,
+                            argTypes: Vector[Vector[ProperType[TypeId]]]): Int = {
+    if (argTypes.isEmpty && isSingleEmptyParamGroup(definition)) {
+      0
+    } else {
+      definition.paramGroups.zip(argTypes).foldLeft(0) { case (acc, (formalGroup, argGroup)) =>
+        if (argGroup.size < formalGroup.params.size) {
+          acc + (formalGroup.params.size - argGroup.size)
+        } else {
+          acc
+        }
+      }
+    }
+  }
+
+  private def countQueryDefaults(definition: NativeFunctionDefinition,
+                                 query: SignatureQuery): Int = {
+    if (query.groups.isEmpty && isSingleEmptyParamGroup(definition)) {
+      0
+    } else {
+      definition.paramGroups.zip(query.groups).foldLeft(0) { case (acc, (formalGroup, queryGroup)) =>
+        if (queryGroup.parameters.size < formalGroup.params.size) {
+          acc + (formalGroup.params.size - queryGroup.parameters.size)
+        } else {
+          acc
+        }
+      }
+    }
+  }
+
   private def isApplicablePolymorphic(typeUniverse: TypeUniverse,
                                       definition: NativeFunctionDefinition,
                                       argTypes: Vector[Vector[ProperType[TypeId]]],
@@ -190,8 +226,15 @@ object OverloadTable {
     } else {
       val aritiesMatch = singleEmptyMatch || definition.paramGroups.zip(argTypes).forall { case (formalGroup, argGroup) =>
         formalGroup.variadic match {
-          case Some(_) => argGroup.size >= formalGroup.params.size
-          case None => argGroup.size == formalGroup.params.size
+          case Some(_) =>
+            if (argGroup.size >= formalGroup.params.size) {
+              true
+            } else {
+              formalGroup.params.drop(argGroup.size).forall(_.default.isDefined)
+            }
+          case None =>
+            argGroup.size <= formalGroup.params.size &&
+              formalGroup.params.drop(argGroup.size).forall(_.default.isDefined)
         }
       }
 
@@ -290,7 +333,7 @@ object OverloadTable {
             } else {
               definition.paramGroups.zip(argTypes).zipWithIndex.foldLeft(Set.empty[Int]) {
                 case (acc, ((formalGroup, argGroup), gIdx)) =>
-                  if (formalGroup.variadic.isDefined && argGroup.size == formalGroup.params.size) {
+                  if (formalGroup.variadic.isDefined && argGroup.size <= formalGroup.params.size) {
                     acc + gIdx
                   } else {
                     acc
@@ -369,17 +412,26 @@ object OverloadTable {
       definition.paramGroups.zip(argTypes).forall { case (formalGroup, argGroup) =>
         formalGroup.variadic match {
           case Some(v) =>
-            argGroup.size >= formalGroup.params.size && {
+            if (argGroup.size >= formalGroup.params.size) {
               val (fixedArgs, varArgs) = argGroup.splitAt(formalGroup.params.size)
               formalGroup.params.zip(fixedArgs).forall { case (param, arg) =>
                 typeUniverse.hierarchy.isSubtype(arg, param.typ)
               } && varArgs.forall(arg => typeUniverse.hierarchy.isSubtype(arg, v.typ))
+            } else {
+              val (suppliedParams, omittedParams) = formalGroup.params.splitAt(argGroup.size)
+              omittedParams.forall(_.default.isDefined) &&
+                suppliedParams.zip(argGroup).forall { case (param, arg) =>
+                  typeUniverse.hierarchy.isSubtype(arg, param.typ)
+                }
             }
           case None =>
-            formalGroup.params.size == argGroup.size &&
-              formalGroup.params.zip(argGroup).forall { case (param, arg) =>
-                typeUniverse.hierarchy.isSubtype(arg, param.typ)
-              }
+            argGroup.size <= formalGroup.params.size && {
+              val (suppliedParams, omittedParams) = formalGroup.params.splitAt(argGroup.size)
+              omittedParams.forall(_.default.isDefined) &&
+                suppliedParams.zip(argGroup).forall { case (param, arg) =>
+                  typeUniverse.hierarchy.isSubtype(arg, param.typ)
+                }
+            }
         }
       }
     }
@@ -396,7 +448,7 @@ object OverloadTable {
       definition.paramGroups.zip(argTypes).forall { case (formalGroup, argGroup) =>
         formalGroup.variadic match {
           case Some(v) =>
-            argGroup.size >= formalGroup.params.size && {
+            if (argGroup.size >= formalGroup.params.size) {
               val (fixedArgs, varArgs) = argGroup.splitAt(formalGroup.params.size)
               formalGroup.params.zip(fixedArgs).forall { case (param, arg) =>
                 typeUniverse.hierarchy.isSubtype(arg, param.typ) ||
@@ -405,13 +457,23 @@ object OverloadTable {
                 typeUniverse.hierarchy.isSubtype(arg, v.typ) ||
                   TypeConversionGraph.conversionRelation(arg, v.typ) != TypeConversion.None
               }
+            } else {
+              val (suppliedParams, omittedParams) = formalGroup.params.splitAt(argGroup.size)
+              omittedParams.forall(_.default.isDefined) &&
+                suppliedParams.zip(argGroup).forall { case (param, arg) =>
+                  typeUniverse.hierarchy.isSubtype(arg, param.typ) ||
+                    TypeConversionGraph.conversionRelation(arg, param.typ) != TypeConversion.None
+                }
             }
           case None =>
-            formalGroup.params.size == argGroup.size &&
-              formalGroup.params.zip(argGroup).forall { case (param, arg) =>
-                typeUniverse.hierarchy.isSubtype(arg, param.typ) ||
-                  TypeConversionGraph.conversionRelation(arg, param.typ) != TypeConversion.None
-              }
+            argGroup.size <= formalGroup.params.size && {
+              val (suppliedParams, omittedParams) = formalGroup.params.splitAt(argGroup.size)
+              omittedParams.forall(_.default.isDefined) &&
+                suppliedParams.zip(argGroup).forall { case (param, arg) =>
+                  typeUniverse.hierarchy.isSubtype(arg, param.typ) ||
+                    TypeConversionGraph.conversionRelation(arg, param.typ) != TypeConversion.None
+                }
+            }
         }
       }
     }
@@ -423,26 +485,39 @@ object OverloadTable {
     definition.paramGroups.zip(argTypes).foldLeft(0) { case (acc, (formalGroup, argGroup)) =>
       formalGroup.variadic match {
         case Some(v) =>
-          val (fixedArgs, varArgs) = argGroup.splitAt(formalGroup.params.size)
-          val fixedCost = formalGroup.params.zip(fixedArgs).foldLeft(0) { case (acc2, (param, arg)) =>
-            val cost = if (typeUniverse.hierarchy.isSubtype(arg, param.typ)) {
-              0
-            } else {
-              TypeConversionGraph.conversionRelation(arg, param.typ).cost
+          if (argGroup.size >= formalGroup.params.size) {
+            val (fixedArgs, varArgs) = argGroup.splitAt(formalGroup.params.size)
+            val fixedCost = formalGroup.params.zip(fixedArgs).foldLeft(0) { case (acc2, (param, arg)) =>
+              val cost = if (typeUniverse.hierarchy.isSubtype(arg, param.typ)) {
+                0
+              } else {
+                TypeConversionGraph.conversionRelation(arg, param.typ).cost
+              }
+              acc2 + cost
             }
-            acc2 + cost
-          }
-          val varCost = varArgs.foldLeft(0) { case (acc2, arg) =>
-            val cost = if (typeUniverse.hierarchy.isSubtype(arg, v.typ)) {
-              0
-            } else {
-              TypeConversionGraph.conversionRelation(arg, v.typ).cost
+            val varCost = varArgs.foldLeft(0) { case (acc2, arg) =>
+              val cost = if (typeUniverse.hierarchy.isSubtype(arg, v.typ)) {
+                0
+              } else {
+                TypeConversionGraph.conversionRelation(arg, v.typ).cost
+              }
+              acc2 + cost
             }
-            acc2 + cost
+            acc + fixedCost + varCost
+          } else {
+            val suppliedParams = formalGroup.params.take(argGroup.size)
+            acc + suppliedParams.zip(argGroup).foldLeft(0) { case (acc2, (param, arg)) =>
+              val cost = if (typeUniverse.hierarchy.isSubtype(arg, param.typ)) {
+                0
+              } else {
+                TypeConversionGraph.conversionRelation(arg, param.typ).cost
+              }
+              acc2 + cost
+            }
           }
-          acc + fixedCost + varCost
         case None =>
-          val groupCost = formalGroup.params.zip(argGroup).foldLeft(0) { case (acc2, (param, arg)) =>
+          val suppliedParams = formalGroup.params.take(argGroup.size)
+          val groupCost = suppliedParams.zip(argGroup).foldLeft(0) { case (acc2, (param, arg)) =>
             val cost = if (typeUniverse.hierarchy.isSubtype(arg, param.typ)) {
               0
             } else {
@@ -531,7 +606,7 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
           variation.paramGroups.zip(query.groups).forall { case (formalGroup, queryGroup) =>
             formalGroup.variadic match {
               case Some(v) =>
-                queryGroup.parameters.size >= formalGroup.params.size && {
+                if (queryGroup.parameters.size >= formalGroup.params.size) {
                   val (fixedQuery, variadicQuery) = queryGroup.parameters.splitAt(formalGroup.params.size)
                   formalGroup.params.zip(fixedQuery).forall {
                     case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
@@ -545,15 +620,27 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
                       case SignatureQueryParameter.Unknown =>
                         true
                     }
+                } else {
+                  val (suppliedFormal, omittedFormal) = formalGroup.params.splitAt(queryGroup.parameters.size)
+                  omittedFormal.forall(_.default.isDefined) &&
+                    suppliedFormal.zip(queryGroup.parameters).forall {
+                      case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
+                        isParamCompatible(typeUniverse, queryType, formalParam.typ)
+                      case (_, SignatureQueryParameter.Unknown) =>
+                        true
+                    }
                 }
               case None =>
-                formalGroup.params.size == queryGroup.parameters.size &&
-                  formalGroup.params.zip(queryGroup.parameters).forall {
-                    case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
-                      isParamCompatible(typeUniverse, queryType, formalParam.typ)
-                    case (_, SignatureQueryParameter.Unknown) =>
-                      true
-                  }
+                queryGroup.parameters.size <= formalGroup.params.size && {
+                  val (suppliedFormal, omittedFormal) = formalGroup.params.splitAt(queryGroup.parameters.size)
+                  omittedFormal.forall(_.default.isDefined) &&
+                    suppliedFormal.zip(queryGroup.parameters).forall {
+                      case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
+                        isParamCompatible(typeUniverse, queryType, formalParam.typ)
+                      case (_, SignatureQueryParameter.Unknown) =>
+                        true
+                    }
+                }
             }
           }
       }
@@ -565,7 +652,9 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
                        query: SignatureQuery): Either[ResolutionError, NativeFunctionDefinition] = {
     val candidates = findCandidates(typeUniverse, query)
     if (candidates.nonEmpty) {
-      OverloadTable.resolveBestMatch(typeUniverse, candidates)
+      val minDefaults = candidates.map(c => OverloadTable.countQueryDefaults(c, query)).min
+      val bestByDefaults = candidates.filter(c => OverloadTable.countQueryDefaults(c, query) == minDefaults)
+      OverloadTable.resolveBestMatch(typeUniverse, bestByDefaults)
     } else {
       val conversionCandidates = findCandidatesWithConversions(typeUniverse, query)
       if (conversionCandidates.isEmpty) {
@@ -578,7 +667,9 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
         val bestByCost = withCosts.foldLeft(Vector.empty[NativeFunctionDefinition]) { (acc, pair) =>
           if (pair._2 == minCost) acc :+ pair._1 else acc
         }
-        OverloadTable.resolveBestMatch(typeUniverse, bestByCost)
+        val minDefaults = bestByCost.map(c => OverloadTable.countQueryDefaults(c, query)).min
+        val bestByDefaults = bestByCost.filter(c => OverloadTable.countQueryDefaults(c, query) == minDefaults)
+        OverloadTable.resolveBestMatch(typeUniverse, bestByDefaults)
       }
     }
   }
@@ -602,7 +693,7 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
           variation.paramGroups.zip(query.groups).forall { case (formalGroup, queryGroup) =>
             formalGroup.variadic match {
               case Some(v) =>
-                queryGroup.parameters.size >= formalGroup.params.size && {
+                if (queryGroup.parameters.size >= formalGroup.params.size) {
                   val (fixedQuery, variadicQuery) = queryGroup.parameters.splitAt(formalGroup.params.size)
                   formalGroup.params.zip(fixedQuery).forall {
                     case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
@@ -616,15 +707,27 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
                       case SignatureQueryParameter.Unknown =>
                         true
                     }
+                } else {
+                  val (suppliedFormal, omittedFormal) = formalGroup.params.splitAt(queryGroup.parameters.size)
+                  omittedFormal.forall(_.default.isDefined) &&
+                    suppliedFormal.zip(queryGroup.parameters).forall {
+                      case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
+                        isParamCompatibleWithConversions(typeUniverse, queryType, formalParam.typ)
+                      case (_, SignatureQueryParameter.Unknown) =>
+                        true
+                    }
                 }
               case None =>
-                formalGroup.params.size == queryGroup.parameters.size &&
-                  formalGroup.params.zip(queryGroup.parameters).forall {
-                    case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
-                      isParamCompatibleWithConversions(typeUniverse, queryType, formalParam.typ)
-                    case (_, SignatureQueryParameter.Unknown) =>
-                      true
-                  }
+                queryGroup.parameters.size <= formalGroup.params.size && {
+                  val (suppliedFormal, omittedFormal) = formalGroup.params.splitAt(queryGroup.parameters.size)
+                  omittedFormal.forall(_.default.isDefined) &&
+                    suppliedFormal.zip(queryGroup.parameters).forall {
+                      case (formalParam, SignatureQueryParameter.OfType(queryType)) =>
+                        isParamCompatibleWithConversions(typeUniverse, queryType, formalParam.typ)
+                      case (_, SignatureQueryParameter.Unknown) =>
+                        true
+                    }
+                }
             }
           }
       }
@@ -638,32 +741,48 @@ final case class OverloadTable(variations: List[NativeFunctionDefinition]) {
     variation.paramGroups.zip(query.groups).foldLeft(0) { case (acc, (formalGroup, queryGroup)) =>
       formalGroup.variadic match {
         case Some(v) =>
-          val (fixedQuery, variadicQuery) = queryGroup.parameters.splitAt(formalGroup.params.size)
-          val fixedCost = formalGroup.params.zip(fixedQuery).foldLeft(0) {
-            case (acc2, (formalParam, SignatureQueryParameter.OfType(queryType))) =>
-              val cost = if (isParamCompatible(typeUniverse, queryType, formalParam.typ)) {
-                0
-              } else {
-                TypeConversionGraph.conversionRelation(queryType, formalParam.typ).cost
-              }
-              acc2 + cost
-            case (acc2, (_, SignatureQueryParameter.Unknown)) =>
-              acc2
+          if (queryGroup.parameters.size >= formalGroup.params.size) {
+            val (fixedQuery, variadicQuery) = queryGroup.parameters.splitAt(formalGroup.params.size)
+            val fixedCost = formalGroup.params.zip(fixedQuery).foldLeft(0) {
+              case (acc2, (formalParam, SignatureQueryParameter.OfType(queryType))) =>
+                val cost = if (isParamCompatible(typeUniverse, queryType, formalParam.typ)) {
+                  0
+                } else {
+                  TypeConversionGraph.conversionRelation(queryType, formalParam.typ).cost
+                }
+                acc2 + cost
+              case (acc2, (_, SignatureQueryParameter.Unknown)) =>
+                acc2
+            }
+            val variadicCost = variadicQuery.foldLeft(0) {
+              case (acc2, SignatureQueryParameter.OfType(queryType)) =>
+                val cost = if (isParamCompatible(typeUniverse, queryType, v.typ)) {
+                  0
+                } else {
+                  TypeConversionGraph.conversionRelation(queryType, v.typ).cost
+                }
+                acc2 + cost
+              case (acc2, SignatureQueryParameter.Unknown) =>
+                acc2
+            }
+            acc + fixedCost + variadicCost
+          } else {
+            val suppliedFormal = formalGroup.params.take(queryGroup.parameters.size)
+            acc + suppliedFormal.zip(queryGroup.parameters).foldLeft(0) {
+              case (acc2, (formalParam, SignatureQueryParameter.OfType(queryType))) =>
+                val cost = if (isParamCompatible(typeUniverse, queryType, formalParam.typ)) {
+                  0
+                } else {
+                  TypeConversionGraph.conversionRelation(queryType, formalParam.typ).cost
+                }
+                acc2 + cost
+              case (acc2, (_, SignatureQueryParameter.Unknown)) =>
+                acc2
+            }
           }
-          val variadicCost = variadicQuery.foldLeft(0) {
-            case (acc2, SignatureQueryParameter.OfType(queryType)) =>
-              val cost = if (isParamCompatible(typeUniverse, queryType, v.typ)) {
-                0
-              } else {
-                TypeConversionGraph.conversionRelation(queryType, v.typ).cost
-              }
-              acc2 + cost
-            case (acc2, SignatureQueryParameter.Unknown) =>
-              acc2
-          }
-          acc + fixedCost + variadicCost
         case None =>
-          acc + formalGroup.params.zip(queryGroup.parameters).foldLeft(0) {
+          val suppliedFormal = formalGroup.params.take(queryGroup.parameters.size)
+          acc + suppliedFormal.zip(queryGroup.parameters).foldLeft(0) {
             case (acc2, (formalParam, SignatureQueryParameter.OfType(queryType))) =>
               val cost = if (isParamCompatible(typeUniverse, queryType, formalParam.typ)) {
                 0

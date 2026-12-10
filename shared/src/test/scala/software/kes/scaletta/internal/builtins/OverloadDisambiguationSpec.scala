@@ -249,6 +249,127 @@ final class OverloadDisambiguationSpec extends AnyFunSpec with Matchers {
       }
     }
 
+    describe("Default parameter disambiguation") {
+      it("should prefer exact-arity candidate over candidate requiring default parameter") {
+        val fnExact = NativeFunctionDefinition(
+          paramGroups = ParameterGroup.single(FormalParameter(Name("x"), intT)),
+          returnType = stringT,
+          pure = true,
+          nativeFunctionId = NativeFunctionId(131)
+        )
+        val fnDefaulted = NativeFunctionDefinition(
+          paramGroups = ParameterGroup.single(
+            FormalParameter(Name("x"), intT),
+            FormalParameter(Name("y"), stringT, default = Some("default"))
+          ),
+          returnType = intT,
+          pure = true,
+          nativeFunctionId = NativeFunctionId(137)
+        )
+
+        val candidates = Vector(fnExact, fnDefaulted)
+        val result = OverloadResolver.resolveFunctionCall(universe, candidates, Vector(Vector(intT)))
+
+        result shouldBe Right(fnExact)
+      }
+
+      it("should resolve single candidate with defaulted parameter") {
+        val fnFormat = NativeFunctionDefinition(
+          paramGroups = ParameterGroup.single(
+            FormalParameter(Name("x"), intT),
+            FormalParameter(Name("y"), stringT, default = Some("default"))
+          ),
+          returnType = stringT,
+          pure = true,
+          nativeFunctionId = NativeFunctionId(139)
+        )
+
+        val candidates = Vector(fnFormat)
+        val result = OverloadResolver.resolveFunctionCall(universe, candidates, Vector(Vector(intT)))
+
+        result shouldBe Right(fnFormat)
+      }
+
+      it("should disambiguate by subtyping specificity when candidates require equal defaults") {
+        val fnBase = NativeFunctionDefinition(
+          paramGroups = ParameterGroup.single(
+            FormalParameter(Name("x"), baseT),
+            FormalParameter(Name("y"), stringT, default = Some("default"))
+          ),
+          returnType = intT,
+          pure = true,
+          nativeFunctionId = NativeFunctionId(149)
+        )
+        val fnDerived = NativeFunctionDefinition(
+          paramGroups = ParameterGroup.single(
+            FormalParameter(Name("x"), derivedT),
+            FormalParameter(Name("y"), stringT, default = Some("default"))
+          ),
+          returnType = stringT,
+          pure = true,
+          nativeFunctionId = NativeFunctionId(151)
+        )
+
+        val candidates = Vector(fnBase, fnDerived)
+        val result = OverloadResolver.resolveFunctionCall(universe, candidates, Vector(Vector(derivedT)))
+
+        result shouldBe Right(fnDerived)
+      }
+
+      it("should report Ambiguous when candidates have equal defaults and neither is more specific") {
+        val fn1 = NativeFunctionDefinition(
+          paramGroups = ParameterGroup.single(
+            FormalParameter(Name("x"), intT),
+            FormalParameter(Name("y"), stringT, default = Some("a"))
+          ),
+          returnType = intT,
+          pure = true,
+          nativeFunctionId = NativeFunctionId(157)
+        )
+        val fn2 = NativeFunctionDefinition(
+          paramGroups = ParameterGroup.single(
+            FormalParameter(Name("x"), intT),
+            FormalParameter(Name("z"), CoreTypes.BooleanT, default = Some(true))
+          ),
+          returnType = intT,
+          pure = true,
+          nativeFunctionId = NativeFunctionId(163)
+        )
+
+        val candidates = Vector(fn1, fn2)
+        val result = OverloadResolver.resolveFunctionCall(universe, candidates, Vector(Vector(intT)))
+
+        result shouldBe Left(ResolutionError.Ambiguous)
+      }
+
+      it("should prefer candidate requiring fewer default parameter substitutions") {
+        val fnOneDefault = NativeFunctionDefinition(
+          paramGroups = ParameterGroup.single(
+            FormalParameter(Name("x"), intT),
+            FormalParameter(Name("y"), stringT, default = Some("a"))
+          ),
+          returnType = intT,
+          pure = true,
+          nativeFunctionId = NativeFunctionId(167)
+        )
+        val fnTwoDefaults = NativeFunctionDefinition(
+          paramGroups = ParameterGroup.single(
+            FormalParameter(Name("x"), intT),
+            FormalParameter(Name("y"), stringT, default = Some("a")),
+            FormalParameter(Name("z"), numberT, default = Some(43))
+          ),
+          returnType = stringT,
+          pure = true,
+          nativeFunctionId = NativeFunctionId(173)
+        )
+
+        val candidates = Vector(fnTwoDefaults, fnOneDefault)
+        val result = OverloadResolver.resolveFunctionCall(universe, candidates, Vector(Vector(intT)))
+
+        result shouldBe Right(fnOneDefault)
+      }
+    }
+
     describe("Conversion costs") {
       it("should select lowest-cost conversion candidate") {
         val fnLong = NativeFunctionDefinition(
