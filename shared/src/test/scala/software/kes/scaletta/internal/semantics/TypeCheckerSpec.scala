@@ -1149,8 +1149,7 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
     }
 
     describe("polymorphic variadics and splat unification") {
-      // TODO: fix this
-      ignore("infers least upper bound with numeric widening for heterogeneous arguments") {
+      it("infers least upper bound with numeric widening for heterogeneous arguments") {
         val res = typeCheckHof("variadicVector(41, 2.5, 43)")
         res.hasErrors shouldBe false
         val expectedVecDouble = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.DoubleT)

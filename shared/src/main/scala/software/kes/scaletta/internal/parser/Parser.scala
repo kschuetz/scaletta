@@ -139,6 +139,10 @@ final class Parser private() {
     private def nud(token: Pos[Token]): ExprResult[Pos] = {
       token.value match {
         case Token.IntLiteral(v) => ParseResult.create(token.as(Literal.int(v)))
+        case Token.LongLiteral(v) => ParseResult.create(token.as(Literal.long(v)))
+        case Token.FloatLiteral(v) => ParseResult.create(token.as(Literal.float(v)))
+        case Token.DoubleLiteral(v) => ParseResult.create(token.as(Literal.double(v)))
+        case Token.CharLiteral(v) => ParseResult.create(token.as(Literal.char(v)))
         case Token.StringLiteral(v) => ParseResult.create(token.as(Literal.string(v)))
         case Token.True => ParseResult.create(token.as(Literal.true_()))
         case Token.False => ParseResult.create(token.as(Literal.false_()))

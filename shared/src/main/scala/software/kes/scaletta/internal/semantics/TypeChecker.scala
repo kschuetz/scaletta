@@ -1952,6 +1952,25 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
       }
     }
 
+    def getFormalGroup(candidate: NativeFunctionDefinition,
+                       groupIdx: Int): Option[(Vector[FormalParameter], Option[VariadicParameter])] = {
+      if (isMethod) {
+        if (groupIdx == 0) {
+          candidate.paramGroups.headOption.map(g => (g.params.drop(1), g.variadic))
+        } else {
+          candidate.paramGroups.lift(groupIdx).map(g => (g.params, g.variadic))
+        }
+      } else {
+        candidate.paramGroups.lift(groupIdx).map(g => (g.params, g.variadic))
+      }
+    }
+
+    def findFormalGroup(groupIdx: Int): Option[(Vector[FormalParameter], Option[VariadicParameter])] = {
+      candidates.foldLeft(Option.empty[(Vector[FormalParameter], Option[VariadicParameter])]) { (found, c) =>
+        found.orElse(getFormalGroup(c, groupIdx))
+      }
+    }
+
     case class GroupsAcc(attrGroups: Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]],
                          groupTypes: Vector[Vector[ProperType[TypeId]]],
                          subs: Map[Type.Variable, ProperType[TypeId]],
@@ -1960,39 +1979,73 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
     val initial = GroupsAcc(Vector.empty, Vector.empty, initialSubs, state)
 
     val res = groups.zipWithIndex.foldLeft(initial) { case (acc, (group, groupIdx)) =>
-      val pass1Subs = group.value.arguments.zipWithIndex.foldLeft(acc.subs) { case (currentSubs, (arg, argIdx)) =>
-        arg.value.value.value match {
-          case LinkedPhase.Lambda(_, _) =>
-            currentSubs
-          case _ =>
-            val (attrVal, _) = checkPosExpression(arg.value.value, scope, acc.st)
-            findFormalParamType(groupIdx, argIdx) match {
-              case Some(formalType) =>
-                val specializedFormal = TypeUnification.instantiate(formalType, currentSubs)
-                TypeUnification.unify(specializedFormal, attrVal.properType, currentSubs, Some(typeUniverse.hierarchy)).getOrElse(currentSubs)
-              case None =>
-                currentSubs
+      val pass1Subs = findFormalGroup(groupIdx) match {
+        case Some((params, variadicOpt)) =>
+          val fixedSubs = group.value.arguments.zipWithIndex.foldLeft(acc.subs) { case (currentSubs, (arg, argIdx)) =>
+            if (argIdx < params.size) {
+              arg.value.value.value match {
+                case LinkedPhase.Lambda(_, _) =>
+                  currentSubs
+                case _ =>
+                  val (attrVal, _) = checkPosExpression(arg.value.value, scope, acc.st)
+                  val formalType = params(argIdx).typ
+                  val specializedFormal = TypeUnification.instantiate(formalType, currentSubs)
+                  TypeUnification.unify(specializedFormal, attrVal.properType, currentSubs, Some(typeUniverse.hierarchy)).getOrElse(currentSubs)
+              }
+            } else {
+              currentSubs
             }
-        }
-      }
-      val pass1SubsWithSplat = group.value.splat match {
-        case Some(splat) =>
-          val (attrVal, _) = checkPosExpression(splat.value.value, scope, acc.st)
-          extractCollectionElementType(attrVal.properType) match {
-            case Some(elemType) =>
-              val splatIdx = group.value.arguments.size
-              findFormalParamType(groupIdx, splatIdx) match {
-                case Some(formalType) =>
-                  val specializedFormal = TypeUnification.instantiate(formalType, pass1Subs)
-                  TypeUnification.unify(specializedFormal, elemType, pass1Subs, Some(typeUniverse.hierarchy)).getOrElse(pass1Subs)
-                case None =>
-                  pass1Subs
+          }
+          variadicOpt match {
+            case Some(v) =>
+              val varArgTypes = group.value.arguments.zipWithIndex.foldLeft(Vector.empty[ProperType[TypeId]]) { case (accTypes, (arg, argIdx)) =>
+                if (argIdx >= params.size) {
+                  arg.value.value.value match {
+                    case LinkedPhase.Lambda(_, _) =>
+                      accTypes
+                    case _ =>
+                      val (attrVal, _) = checkPosExpression(arg.value.value, scope, acc.st)
+                      accTypes :+ attrVal.properType
+                  }
+                } else {
+                  accTypes
+                }
+              }
+              val splatElemType = group.value.splat.flatMap { splat =>
+                val (attrVal, _) = checkPosExpression(splat.value.value, scope, acc.st)
+                extractCollectionElementType(attrVal.properType)
+              }
+              val allVarTypes = splatElemType.fold(varArgTypes)(elem => varArgTypes :+ elem)
+              if (allVarTypes.nonEmpty) {
+                val varLub = typeUniverse.hierarchy.lub(allVarTypes)
+                val specializedFormal = TypeUnification.instantiate(v.typ, fixedSubs)
+                TypeUnification.unify(specializedFormal, varLub, fixedSubs, Some(typeUniverse.hierarchy)).getOrElse(fixedSubs)
+              } else {
+                fixedSubs
               }
             case None =>
-              pass1Subs
+              group.value.splat match {
+                case Some(splat) =>
+                  val (attrVal, _) = checkPosExpression(splat.value.value, scope, acc.st)
+                  extractCollectionElementType(attrVal.properType) match {
+                    case Some(elemType) =>
+                      val splatIdx = group.value.arguments.size
+                      findFormalParamType(groupIdx, splatIdx) match {
+                        case Some(formalType) =>
+                          val specializedFormal = TypeUnification.instantiate(formalType, fixedSubs)
+                          TypeUnification.unify(specializedFormal, elemType, fixedSubs, Some(typeUniverse.hierarchy)).getOrElse(fixedSubs)
+                        case None =>
+                          fixedSubs
+                      }
+                    case None =>
+                      fixedSubs
+                  }
+                case None =>
+                  fixedSubs
+              }
           }
         case None =>
-          pass1Subs
+          acc.subs
       }
 
       case class ArgGroupAcc(attrArgs: Vector[Attributed[TypedPhase.Argument[Attributed]]],
@@ -2000,7 +2053,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
                              subs: Map[Type.Variable, ProperType[TypeId]],
                              st: State)
 
-      val groupInit = ArgGroupAcc(Vector.empty, Vector.empty, pass1SubsWithSplat, acc.st)
+      val groupInit = ArgGroupAcc(Vector.empty, Vector.empty, pass1Subs, acc.st)
 
       val groupRes = group.value.arguments.zipWithIndex.foldLeft(groupInit) { case (gAcc, (arg, argIdx)) =>
         val expectedType = findFormalParamType(groupIdx, argIdx).map { formalType =>
