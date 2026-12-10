@@ -223,42 +223,6 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
     (attr, sFinal)
   }
 
-  private def extractPatternVarNames(pattern: Pos[DesugaredPhase.Pattern[Pos]]): Vector[String] =
-    pattern.value match {
-      case DesugaredPhase.Pattern.Identifier(name) =>
-        Vector(name.value.name)
-      case DesugaredPhase.Pattern.Wildcard() =>
-        Vector.empty
-      case DesugaredPhase.Pattern.Literal(_) =>
-        Vector.empty
-      case DesugaredPhase.Pattern.As(name, inner) =>
-        name.value.name +: extractPatternVarNames(inner)
-      case DesugaredPhase.Pattern.Typed(inner, _) =>
-        extractPatternVarNames(inner)
-      case DesugaredPhase.Pattern.Tuple(elements) =>
-        elements.foldLeft(Vector.empty[String]) { (acc, elem) =>
-          acc ++ extractPatternVarNames(elem)
-        }
-      case DesugaredPhase.Pattern.Product(_, args) =>
-        args.foldLeft(Vector.empty[String]) { (acc, arg) =>
-          acc ++ extractPatternVarNames(arg)
-        }
-      case DesugaredPhase.Pattern.Error(_) =>
-        Vector.empty
-    }
-
-  private def declaredNamesIn(decl: Pos[DesugaredPhase.Declaration[Pos]]): Set[String] =
-    decl.value match {
-      case DesugaredPhase.Declaration.Val(pattern, _) =>
-        extractPatternVarNames(pattern).toSet
-      case DesugaredPhase.Declaration.LazyVal(pattern, _) =>
-        extractPatternVarNames(pattern).toSet
-      case DesugaredPhase.Declaration.Def(name, _, _, _) =>
-        Set(name.value.name)
-      case DesugaredPhase.Declaration.Error(_) =>
-        Set.empty
-    }
-
   private def allocatePatternBindings(varNames: Vector[String],
                                       scope: UnifiedScope,
                                       kind: LocalBindingKind,

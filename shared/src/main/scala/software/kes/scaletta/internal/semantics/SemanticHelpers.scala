@@ -76,4 +76,46 @@ private[semantics] object SemanticHelpers {
         Attributed(TypedPhase.Literal.UnitLiteral(), expr.begin, expr.end, CoreTypes.UnitT)
     }
   }
+
+  /**
+   * Recursively extracts all identifier binding names introduced by a desugared pattern.
+   */
+  def extractPatternVarNames(pattern: Pos[DesugaredPhase.Pattern[Pos]]): Vector[String] =
+    pattern.value match {
+      case DesugaredPhase.Pattern.Identifier(name) =>
+        Vector(name.value.name)
+      case DesugaredPhase.Pattern.Wildcard() =>
+        Vector.empty
+      case DesugaredPhase.Pattern.Literal(_) =>
+        Vector.empty
+      case DesugaredPhase.Pattern.As(name, inner) =>
+        name.value.name +: extractPatternVarNames(inner)
+      case DesugaredPhase.Pattern.Typed(inner, _) =>
+        extractPatternVarNames(inner)
+      case DesugaredPhase.Pattern.Tuple(elements) =>
+        elements.foldLeft(Vector.empty[String]) { (acc, el) =>
+          acc ++ extractPatternVarNames(el)
+        }
+      case DesugaredPhase.Pattern.Product(_, args) =>
+        args.foldLeft(Vector.empty[String]) { (acc, arg) =>
+          acc ++ extractPatternVarNames(arg)
+        }
+      case DesugaredPhase.Pattern.Error(_) =>
+        Vector.empty
+    }
+
+  /**
+   * Gathers all top-level identifier names declared within a desugared declaration.
+   */
+  def declaredNamesIn(decl: Pos[DesugaredPhase.Declaration[Pos]]): Set[String] =
+    decl.value match {
+      case DesugaredPhase.Declaration.Val(pattern, _) =>
+        extractPatternVarNames(pattern).toSet
+      case DesugaredPhase.Declaration.LazyVal(pattern, _) =>
+        extractPatternVarNames(pattern).toSet
+      case DesugaredPhase.Declaration.Def(name, _, _, _) =>
+        Set(name.value.name)
+      case DesugaredPhase.Declaration.Error(_) =>
+        Set.empty
+    }
 }
