@@ -1374,8 +1374,7 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         assertGroundTree(res.attributed)
       }
 
-      // TODO: fix this
-      ignore("guarantees strictly ground types across Map lookup and fallback expressions") {
+      it("guarantees strictly ground types across Map lookup and fallback expressions") {
         val res = typeCheckHof("sampleMap.get(\"key\").getOrElse(41)")
         res.hasErrors shouldBe false
         res.attributed.properType shouldBe CoreTypes.IntT
@@ -1571,13 +1570,6 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         Vector(FormalParameter(Name("default"), typeA)),
         typeA,
         FunctionImpl.objectResult(args => args.readObject(0).asInstanceOf[Option[Any]].getOrElse(args.readObject(1)).asInstanceOf[AnyRef])
-      )
-
-      setup.methodRegistry.addMethod(
-        MethodName(ReceiverType.instance(mapTc.applyAll(typeK, typeV)), Name("get")),
-        Vector(FormalParameter(Name("key"), typeK)),
-        optionTc.applyAll(typeV),
-        FunctionImpl.objectResult(args => args.readObject(0).asInstanceOf[Map[Any, Any]].get(args.readObject(1)))
       )
 
       setup.methodRegistry.addMethod(
