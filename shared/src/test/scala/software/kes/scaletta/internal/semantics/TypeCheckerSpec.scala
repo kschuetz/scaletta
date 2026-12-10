@@ -1406,8 +1406,7 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers {
         assertGroundTree(res.attributed)
       }
 
-      // TODO: fix this
-      ignore("guarantees strictly ground types in match expressions with typed patterns and ascriptions") {
+      it("guarantees strictly ground types in match expressions with typed patterns and ascriptions") {
         val res = typeCheckHof(
           """(Some(41): Option[Int]) match {
             |  case Some(n: Int) => n

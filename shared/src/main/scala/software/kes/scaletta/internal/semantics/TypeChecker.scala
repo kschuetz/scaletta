@@ -1749,18 +1749,26 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
         (attrPat, res.bindings, res.st)
 
       case LinkedPhase.Pattern.Product(typeId, args) =>
-        val (prodType, attrTypeId, s1) = typeId.value match {
-          case Right(tpe) => (tpe, attrTypeIdent(Right(tpe), typeId.begin, typeId.end, tpe), state)
-          case Left(err) =>
-            val sErr = state.addError(Pos(SemanticError.TypeResolution(err), typeId.begin, typeId.end))
-            (fallbackType, attrTypeIdent(Left(err), typeId.begin, typeId.end, CoreTypes.NothingT), sErr)
+        val resolvedProduct = patternChecker.productType(typeId.value, fallbackType)
+        val (prodType, attrTypeId, s1) = resolvedProduct match {
+          case Some(pType) =>
+            (pType, attrTypeIdent(Right(pType), typeId.begin, typeId.end, pType), state)
+          case None =>
+            typeId.value match {
+              case Right(tpe) => (tpe, attrTypeIdent(Right(tpe), typeId.begin, typeId.end, tpe), state)
+              case Left(err) =>
+                val sErr = state.addError(Pos(SemanticError.TypeResolution(err), typeId.begin, typeId.end))
+                (fallbackType, attrTypeIdent(Left(err), typeId.begin, typeId.end, CoreTypes.NothingT), sErr)
+            }
         }
+        val expectedFieldTypes = patternChecker.productFieldTypes(prodType).getOrElse(Vector.fill(args.size)(CoreTypes.AnyT))
         case class PatProdAcc(attrArgs: Vector[Attributed[TypedPhase.Pattern[Attributed]]],
                               bindings: Vector[UnifiedScopeBinding],
                               st: State)
         val prodInit = PatProdAcc(Vector.empty, Vector.empty, s1)
-        val prodRes = args.foldLeft(prodInit) { (acc, arg) =>
-          val (attrArg, argBindings, nextSt) = checkPatternNode(arg, bindingsMap, CoreTypes.AnyT, acc.st)
+        val prodRes = args.zipWithIndex.foldLeft(prodInit) { case (acc, (arg, idx)) =>
+          val expectedArgType = expectedFieldTypes.lift(idx).getOrElse(CoreTypes.AnyT)
+          val (attrArg, argBindings, nextSt) = checkPatternNode(arg, bindingsMap, expectedArgType, acc.st)
           PatProdAcc(acc.attrArgs :+ attrArg, acc.bindings ++ argBindings, nextSt)
         }
         val attrPat = Attributed[TypedPhase.Pattern[Attributed]](TypedPhase.Pattern.Product(attrTypeId, prodRes.attrArgs), pattern.begin, pattern.end, prodType)

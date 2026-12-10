@@ -4,7 +4,7 @@ import software.kes.scaletta.api.{PatternTypeInfo, ProperType, Type, TypeId}
 import software.kes.scaletta.internal.ast.{LinkedInfo, LinkedPhase, TermSymbolId}
 import software.kes.scaletta.internal.reporting.Pos
 import software.kes.scaletta.internal.runtime.CoreTypes
-import software.kes.scaletta.internal.types.TypeUniverse
+import software.kes.scaletta.internal.types.{TypeResolutionError, TypeUniverse}
 
 final class PatternChecker private[scaletta](typeUniverse: TypeUniverse) {
   private val hierarchy = typeUniverse.hierarchy
@@ -225,7 +225,11 @@ final class PatternChecker private[scaletta](typeUniverse: TypeUniverse) {
     }
   }
 
-  private def productFieldTypes(productType: ProperType[TypeId]): Option[Vector[ProperType[TypeId]]] =
+  private[semantics] def productType(typeId: Either[TypeResolutionError, ProperType[TypeId]],
+                                     targetType: ProperType[TypeId]): Option[ProperType[TypeId]] =
+    typeResolver.productType(typeId, targetType)
+
+  private[semantics] def productFieldTypes(productType: ProperType[TypeId]): Option[Vector[ProperType[TypeId]]] =
     patternTypeInfo(productType) match {
       case Some(PatternTypeInfo.Product(fields)) =>
         val arguments = typeArguments(productType)
