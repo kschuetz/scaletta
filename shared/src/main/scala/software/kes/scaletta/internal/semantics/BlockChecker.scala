@@ -379,7 +379,35 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
       }
     }
     val attrName = attrIdent(typedInfo, name.begin, name.end, fnType)
-    val defBinding = UnifiedScopeBinding(defName, defSlot, LocalBindingKind.Def, Some(fnType))
+    val callParamGroups = attrParamGroups.map { attrGroup =>
+      val formals = attrGroup.value.parameters.map { p =>
+        val formalName = p.value.name.value match {
+          case TypedInfo.Local(_, _, n, _, _) => n
+          case _ => ""
+        }
+        CallFormal(
+          formalName,
+          p.properType,
+          p.value.callByName,
+          p.value.default
+        )
+      }
+      val variadicFormal = attrGroup.value.variadic.map { v =>
+        val formalName = v.value.name.value match {
+          case TypedInfo.Local(_, _, n, _, _) => n
+          case _ => ""
+        }
+        CallFormal(
+          formalName,
+          v.properType,
+          v.value.callByName,
+          v.value.default
+        )
+      }
+      CallParamGroup(formals, variadicFormal)
+    }
+    val callSig = CallSignature(callParamGroups)
+    val defBinding = UnifiedScopeBinding(defName, defSlot, LocalBindingKind.Def, Some(fnType), Some(callSig))
     val attrDecl = Attributed[TypedPhase.Declaration[Attributed]](
       TypedPhase.Declaration.Def(attrName, attrParamGroups, attrRetType, bodyAttr),
       declBegin,

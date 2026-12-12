@@ -553,5 +553,255 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
         assertGroundTree(res.attributed)
       }
     }
+
+    describe("named arguments and default parameter values") {
+      describe("success cases") {
+        it("aligns mixed positional and named arguments in declaration order") {
+          val res = typeCheck("{ def greet(prefix: String, name: String): String = prefix; greet(\"Hello\", name = \"World\") }")
+          res.hasErrors shouldBe false
+          res.errors shouldBe empty
+          res.attributed.properType shouldBe CoreTypes.StringT
+          val emittedArgs = res.attributed.value match {
+            case TypedPhase.Block(_, result) =>
+              result.value match {
+                case TypedPhase.Call.Standard(_, _, args) => args.head.value.arguments
+                case other => fail(s"Expected Call.Standard, got $other")
+              }
+            case other => fail(s"Expected Block, got $other")
+          }
+          emittedArgs.size shouldBe 2
+          emittedArgs(0).value.name shouldBe None
+          emittedArgs(0).value.value.value shouldBe TypedPhase.Literal.StringLiteral("Hello")
+          emittedArgs(1).value.name match {
+            case Some(n) => n.value match {
+              case TypedInfo.FieldAccess("name", CoreTypes.StringT) => ()
+              case other => fail(s"Expected FieldAccess(name), got $other")
+            }
+            case None => fail("Expected named argument name")
+          }
+          emittedArgs(1).value.value.value shouldBe TypedPhase.Literal.StringLiteral("World")
+        }
+
+        it("reorders named arguments to formal declaration order while retaining argument names") {
+          val res = typeCheck("{ def configure(host: String, port: Int, ssl: Boolean): String = host; configure(ssl = true, host = \"localhost\", port = 8080) }")
+          res.hasErrors shouldBe false
+          res.errors shouldBe empty
+          res.attributed.properType shouldBe CoreTypes.StringT
+          val emittedArgs = res.attributed.value match {
+            case TypedPhase.Block(_, result) =>
+              result.value match {
+                case TypedPhase.Call.Standard(_, _, args) => args.head.value.arguments
+                case other => fail(s"Expected Call.Standard, got $other")
+              }
+            case other => fail(s"Expected Block, got $other")
+          }
+          emittedArgs.size shouldBe 3
+          emittedArgs(0).value.name match {
+            case Some(n) => n.value match {
+              case TypedInfo.FieldAccess("host", CoreTypes.StringT) => ()
+              case other => fail(s"Expected FieldAccess(host), got $other")
+            }
+            case None => fail("Expected named argument host")
+          }
+          emittedArgs(0).value.value.value shouldBe TypedPhase.Literal.StringLiteral("localhost")
+
+          emittedArgs(1).value.name match {
+            case Some(n) => n.value match {
+              case TypedInfo.FieldAccess("port", CoreTypes.IntT) => ()
+              case other => fail(s"Expected FieldAccess(port), got $other")
+            }
+            case None => fail("Expected named argument port")
+          }
+          emittedArgs(1).value.value.value shouldBe TypedPhase.Literal.IntLiteral(8080)
+
+          emittedArgs(2).value.name match {
+            case Some(n) => n.value match {
+              case TypedInfo.FieldAccess("ssl", CoreTypes.BooleanT) => ()
+              case other => fail(s"Expected FieldAccess(ssl), got $other")
+            }
+            case None => fail("Expected named argument ssl")
+          }
+          emittedArgs(2).value.value.value shouldBe TypedPhase.Literal.True()
+        }
+
+        it("splices unnamed default expressions for omitted trailing arguments") {
+          val res = typeCheck("{ def connect(host: String, port: Int = 4141, timeout: Int = 5000): String = host; connect(\"127.0.0.1\") }")
+          res.hasErrors shouldBe false
+          res.errors shouldBe empty
+          res.attributed.properType shouldBe CoreTypes.StringT
+          val emittedArgs = res.attributed.value match {
+            case TypedPhase.Block(_, result) =>
+              result.value match {
+                case TypedPhase.Call.Standard(_, _, args) => args.head.value.arguments
+                case other => fail(s"Expected Call.Standard, got $other")
+              }
+            case other => fail(s"Expected Block, got $other")
+          }
+          emittedArgs.size shouldBe 3
+          emittedArgs(0).value.name shouldBe None
+          emittedArgs(0).value.value.value shouldBe TypedPhase.Literal.StringLiteral("127.0.0.1")
+          emittedArgs(1).value.name shouldBe None
+          emittedArgs(1).value.value.value shouldBe TypedPhase.Literal.IntLiteral(4141)
+          emittedArgs(2).value.name shouldBe None
+          emittedArgs(2).value.value.value shouldBe TypedPhase.Literal.IntLiteral(5000)
+        }
+
+        it("splices defaults interleaved with explicit named arguments") {
+          val res = typeCheck("{ def query(sql: String, limit: Int = 10, offset: Int = 0, timeout: Int = 30): String = sql; query(\"SELECT 1\", offset = 20) }")
+          res.hasErrors shouldBe false
+          res.errors shouldBe empty
+          res.attributed.properType shouldBe CoreTypes.StringT
+          val emittedArgs = res.attributed.value match {
+            case TypedPhase.Block(_, result) =>
+              result.value match {
+                case TypedPhase.Call.Standard(_, _, args) => args.head.value.arguments
+                case other => fail(s"Expected Call.Standard, got $other")
+              }
+            case other => fail(s"Expected Block, got $other")
+          }
+          emittedArgs.size shouldBe 4
+          emittedArgs(0).value.name shouldBe None
+          emittedArgs(0).value.value.value shouldBe TypedPhase.Literal.StringLiteral("SELECT 1")
+          emittedArgs(1).value.name shouldBe None
+          emittedArgs(1).value.value.value shouldBe TypedPhase.Literal.IntLiteral(10)
+          emittedArgs(2).value.name match {
+            case Some(n) => n.value match {
+              case TypedInfo.FieldAccess("offset", CoreTypes.IntT) => ()
+              case other => fail(s"Expected FieldAccess(offset), got $other")
+            }
+            case None => fail("Expected named argument offset")
+          }
+          emittedArgs(2).value.value.value shouldBe TypedPhase.Literal.IntLiteral(20)
+          emittedArgs(3).value.name shouldBe None
+          emittedArgs(3).value.value.value shouldBe TypedPhase.Literal.IntLiteral(30)
+        }
+
+        it("propagates expected type into unannotated lambda passed as named argument") {
+          val res = typeCheck("{ def transform(fallback: Int, fn: Int => Int): Int = fn(fallback); transform(fn = x => x + 1, fallback = 41) }")
+          res.hasErrors shouldBe false
+          res.errors shouldBe empty
+          res.attributed.properType shouldBe CoreTypes.IntT
+          val emittedArgs = res.attributed.value match {
+            case TypedPhase.Block(_, result) =>
+              result.value match {
+                case TypedPhase.Call.Standard(_, _, args) => args.head.value.arguments
+                case other => fail(s"Expected Call.Standard, got $other")
+              }
+            case other => fail(s"Expected Block, got $other")
+          }
+          emittedArgs.size shouldBe 2
+          emittedArgs(0).value.name match {
+            case Some(n) => n.value match {
+              case TypedInfo.FieldAccess("fallback", CoreTypes.IntT) => ()
+              case other => fail(s"Expected FieldAccess(fallback), got $other")
+            }
+            case None => fail("Expected named argument fallback")
+          }
+          emittedArgs(0).value.value.value shouldBe TypedPhase.Literal.IntLiteral(41)
+
+          emittedArgs(1).value.name match {
+            case Some(n) => n.value match {
+              case TypedInfo.FieldAccess("fn", _) => ()
+              case other => fail(s"Expected FieldAccess(fn), got $other")
+            }
+            case None => fail("Expected named argument fn")
+          }
+          emittedArgs(1).value.value.value match {
+            case TypedPhase.Lambda(params, _) =>
+              params.size shouldBe 1
+              params.head.properType shouldBe CoreTypes.IntT
+            case other => fail(s"Expected Lambda, got $other")
+          }
+        }
+      }
+
+      describe("failure cases") {
+        it("reports PositionalAfterNamed and MissingArgument on trailing unnamed arguments") {
+          val res = typeCheck("{ def configure(host: String, port: Int, ssl: Boolean): String = host; configure(host = \"localhost\", 8080, true) }")
+          res.hasErrors shouldBe true
+          res.errors.count(_.value.isInstanceOf[SemanticError.PositionalAfterNamed]) shouldBe 2
+          res.errors.exists(_.value == SemanticError.MissingArgument("port", "configure")) shouldBe true
+          res.errors.exists(_.value == SemanticError.MissingArgument("ssl", "configure")) shouldBe true
+        }
+
+        it("reports UnknownParameterName when named argument is absent from formals") {
+          val res = typeCheck("{ def greet(prefix: String, name: String): String = prefix; greet(title = \"Dr\", name = \"Alice\") }")
+          res.hasErrors shouldBe true
+          res.errors.exists(_.value == SemanticError.UnknownParameterName("title", "greet")) shouldBe true
+        }
+
+        it("reports DuplicateArgument when a formal parameter is bound more than once") {
+          val res1 = typeCheck("{ def greet(prefix: String, name: String): String = prefix; greet(\"Hello\", prefix = \"Hi\") }")
+          res1.hasErrors shouldBe true
+          res1.errors.exists(_.value == SemanticError.DuplicateArgument("prefix")) shouldBe true
+
+          val res2 = typeCheck("{ def greet(prefix: String, name: String): String = prefix; greet(name = \"A\", name = \"B\") }")
+          res2.hasErrors shouldBe true
+          res2.errors.exists(_.value == SemanticError.DuplicateArgument("name")) shouldBe true
+        }
+
+        it("reports MissingArgument when required parameter without default is omitted") {
+          val res = typeCheck("{ def configure(host: String, port: Int, ssl: Boolean): String = host; configure(host = \"localhost\", ssl = true) }")
+          res.hasErrors shouldBe true
+          res.errors.exists(_.value == SemanticError.MissingArgument("port", "configure")) shouldBe true
+        }
+      }
+
+      describe("behavioral locks") {
+        it("reports NoSuchFunction when group count differs, not defaulting, and splices when empty group is supplied") {
+          val res1 = typeCheck("{ def f(a: Int)(b: Int = 1): Int = a; f(1) }")
+          res1.hasErrors shouldBe true
+          res1.errors.exists(_.value.isInstanceOf[SemanticError.NoSuchFunction]) shouldBe true
+          res1.errors.exists(_.value.isInstanceOf[SemanticError.MissingArgument]) shouldBe false
+
+          val res2 = typeCheck("{ def f(a: Int)(b: Int = 1): Int = a; f(1)() }")
+          res2.hasErrors shouldBe false
+          res2.errors shouldBe empty
+          res2.attributed.properType shouldBe CoreTypes.IntT
+          val args2 = res2.attributed.value match {
+            case TypedPhase.Block(_, result) =>
+              result.value match {
+                case TypedPhase.Call.Standard(_, _, args) => args
+                case other => fail(s"Expected Block, got $other")
+              }
+            case other => fail(s"Expected Block, got $other")
+          }
+          args2.size shouldBe 2
+          args2(1).value.arguments.size shouldBe 1
+          args2(1).value.arguments.head.value.value.value shouldBe TypedPhase.Literal.IntLiteral(1)
+        }
+
+        it("reports TooManyArguments on function val with excess positional arguments and UnknownParameterName on named arguments") {
+          val resExtra = typeCheck("{ val fn: Int => Int = x => x; fn(1, 43) }")
+          resExtra.hasErrors shouldBe true
+          resExtra.errors.exists { e =>
+            e.value match {
+              case SemanticError.TooManyArguments("fn", 1, 2) => true
+              case _ => false
+            }
+          } shouldBe true
+          resExtra.errors.exists(_.value.isInstanceOf[SemanticError.NoSuchFunction]) shouldBe false
+
+          val resNamed = typeCheck("{ val fn: Int => Int = x => x; fn(x = 1) }")
+          resNamed.hasErrors shouldBe true
+          resNamed.errors.exists { e =>
+            e.value match {
+              case SemanticError.UnknownParameterName("x", "fn") => true
+              case _ => false
+            }
+          } shouldBe true
+
+          val resShort = typeCheck("{ val fn: (Int, Int) => Int = (a, b) => a + b; fn(1) }")
+          resShort.hasErrors shouldBe true
+          resShort.errors.exists { e =>
+            e.value match {
+              case SemanticError.NoSuchFunction("fn", _) => true
+              case _ => false
+            }
+          } shouldBe true
+          resShort.errors.exists(_.value.isInstanceOf[SemanticError.MissingArgument]) shouldBe false
+        }
+      }
+    }
   }
 }

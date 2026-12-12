@@ -31,6 +31,11 @@ private[semantics] object CallChecker {
     final case class ArityMismatch(error: SemanticError.TypeArgumentArityMismatch,
                                    state: TypeCheckerState) extends TypeArgsResult
   }
+
+  final case class ArgumentAlignment(expectedTypes: Vector[Option[ProperType[TypeId]]],
+                                     winnerFixed: Vector[Option[Int]],
+                                     variadicPositionalIndices: Vector[Int],
+                                     errors: Vector[Pos[SemanticError]])
 }
 
 final class CallChecker private[semantics](typeUniverse: TypeUniverse,
@@ -125,7 +130,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                 val tpe = binding.tpe.fold[ProperType[TypeId]](CoreTypes.AnyT)(identity)
                 val typedInfo = TypedInfo.Local(foundDepth, binding.slot, name, binding.kind, tpe)
                 val attrTarget = buildRefTarget(typedInfo, tpe)
-                checkFunctionValueCall(attrTarget, tpe, args, attrTypeArgs, begin, end, scope, s1, name)
+                checkFunctionValueCall(attrTarget, tpe, args, attrTypeArgs, begin, end, scope, s1, name, binding.signature)
               case None =>
                 val err = SemanticError.UnknownIdentifier(name)
                 buildErrorCallStandard(buildRefTarget, attrTypeArgs, args, begin, end, err, id.begin, id.end, scope, s1)
@@ -232,7 +237,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
       case other =>
         val (attrTarget, sTarget) = checkExpr(target, scope, s1, None)
         val targetType = attrTarget.properType
-        checkFunctionValueCall(attrTarget, targetType, args, attrTypeArgs, begin, end, scope, sTarget, "<function>")
+        checkFunctionValueCall(attrTarget, targetType, args, attrTypeArgs, begin, end, scope, sTarget, "<function>", None)
     }
   }
 
@@ -335,12 +340,26 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
     }
   }
 
+  private def extractIdentName(ident: LinkedInfo): String = ident match {
+    case LinkedInfo.Local(_, _, name, _) => name
+    case LinkedInfo.FieldSite(name) => name
+    case LinkedInfo.MethodCandidates(name, _, _) => name
+    case LinkedInfo.StaticFunctionCandidates(name, _, _) => name
+    case LinkedInfo.AmbiguousName(name, _) => name
+    case LinkedInfo.Error(SemanticError.UnknownIdentifier(name)) => name
+    case LinkedInfo.Error(SemanticError.ForwardReference(name)) => name
+    case LinkedInfo.Error(SemanticError.RecursiveReference(name)) => name
+    case LinkedInfo.Error(SemanticError.DuplicateDefinition(name)) => name
+    case _ => ident.toString
+  }
+
   private def attrArgument(attrVal: Attributed[TypedPhase.Expression[Attributed]],
                            nameOpt: Option[Pos[LinkedPhase.Ident]],
                            begin: CharIndex,
                            end: CharIndex): Attributed[TypedPhase.Argument[Attributed]] = {
     val attrName = nameOpt.map { n =>
-      attrIdent(TypedInfo.FieldAccess(n.value.toString, attrVal.properType), n.begin, n.end, attrVal.properType)
+      val nameStr = extractIdentName(n.value)
+      attrIdent(TypedInfo.FieldAccess(nameStr, attrVal.properType), n.begin, n.end, attrVal.properType)
     }
     Attributed[TypedPhase.Argument[Attributed]](TypedPhase.Argument(attrVal, attrName), begin, end, attrVal.properType)
   }
@@ -955,6 +974,318 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
         )
     }
 
+  private def alignArgumentGroup(group: Pos[LinkedPhase.ArgumentGroup[Pos]],
+                                 paramGroup: CallParamGroup,
+                                 targetName: String,
+                                 callBegin: CharIndex,
+                                 callEnd: CharIndex): ArgumentAlignment = {
+    val fixedFormals = paramGroup.parameters
+    val nFixed = fixedFormals.size
+    val suppliedArgs = group.value.arguments
+
+    val leadingUnnamedCount = suppliedArgs.takeWhile(_.value.name.isEmpty).size
+
+    final case class ScanAcc(winnerFixed: Vector[Option[Int]],
+                             variadicPositionalIndices: Vector[Int],
+                             expectedTypes: Vector[Option[ProperType[TypeId]]],
+                             errors: Vector[Pos[SemanticError]],
+                             seenNamed: Boolean)
+
+    val initAcc = ScanAcc(
+      winnerFixed = Vector.fill(nFixed)(None),
+      variadicPositionalIndices = Vector.empty,
+      expectedTypes = Vector.empty,
+      errors = Vector.empty,
+      seenNamed = false
+    )
+
+    val scanned = suppliedArgs.zipWithIndex.foldLeft(initAcc) { case (acc, (arg, argIdx)) =>
+      arg.value.name match {
+        case None =>
+          if (!acc.seenNamed) {
+            if (argIdx < nFixed) {
+              acc.copy(
+                winnerFixed = acc.winnerFixed.updated(argIdx, Some(argIdx)),
+                expectedTypes = acc.expectedTypes :+ Some(fixedFormals(argIdx).tpe)
+              )
+            } else {
+              paramGroup.variadic match {
+                case Some(v) =>
+                  acc.copy(
+                    variadicPositionalIndices = acc.variadicPositionalIndices :+ argIdx,
+                    expectedTypes = acc.expectedTypes :+ Some(v.tpe)
+                  )
+                case None =>
+                  val newErrors = if (argIdx == nFixed) {
+                    acc.errors :+ Pos[SemanticError](SemanticError.TooManyArguments(targetName, nFixed, leadingUnnamedCount), arg.begin, arg.end)
+                  } else {
+                    acc.errors
+                  }
+                  acc.copy(
+                    expectedTypes = acc.expectedTypes :+ None,
+                    errors = newErrors
+                  )
+              }
+            }
+          } else {
+            acc.copy(
+              expectedTypes = acc.expectedTypes :+ None,
+              errors = acc.errors :+ Pos(SemanticError.PositionalAfterNamed(), arg.begin, arg.end)
+            )
+          }
+
+        case Some(nameIdent) =>
+          val paramName = extractIdentName(nameIdent.value)
+          val formalIdx = fixedFormals.indexWhere(_.name == paramName)
+          if (formalIdx < 0) {
+            acc.copy(
+              expectedTypes = acc.expectedTypes :+ None,
+              errors = acc.errors :+ Pos(SemanticError.UnknownParameterName(paramName, targetName), arg.begin, arg.end),
+              seenNamed = true
+            )
+          } else {
+            acc.winnerFixed(formalIdx) match {
+              case Some(_) =>
+                acc.copy(
+                  expectedTypes = acc.expectedTypes :+ Some(fixedFormals(formalIdx).tpe),
+                  errors = acc.errors :+ Pos(SemanticError.DuplicateArgument(paramName), arg.begin, arg.end),
+                  seenNamed = true
+                )
+              case None =>
+                acc.copy(
+                  winnerFixed = acc.winnerFixed.updated(formalIdx, Some(argIdx)),
+                  expectedTypes = acc.expectedTypes :+ Some(fixedFormals(formalIdx).tpe),
+                  seenNamed = true
+                )
+            }
+          }
+      }
+    }
+
+    val missingErrors = fixedFormals.indices.foldLeft(scanned.errors) { (errs, k) =>
+      if (scanned.winnerFixed(k).isEmpty && fixedFormals(k).default.isEmpty) {
+        errs :+ Pos(SemanticError.MissingArgument(fixedFormals(k).name, targetName), callBegin, callEnd)
+      } else {
+        errs
+      }
+    }
+
+    ArgumentAlignment(
+      expectedTypes = scanned.expectedTypes,
+      winnerFixed = scanned.winnerFixed,
+      variadicPositionalIndices = scanned.variadicPositionalIndices,
+      errors = missingErrors
+    )
+  }
+
+  private def checkSignatureCall(attrTarget: Attributed[TypedPhase.Expression[Attributed]],
+                                 targetType: Type.Function[TypeId],
+                                 signature: CallSignature,
+                                 args: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
+                                 attrTypeArgs: Vector[Attributed[TypedPhase.TypeArgument[Attributed]]],
+                                 begin: CharIndex,
+                                 end: CharIndex,
+                                 scope: UnifiedScope,
+                                 state: TypeCheckerState,
+                                 targetName: String): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
+    if (args.size != signature.groups.size) {
+      val (attrArgs, argTypes, s2) = checkArgumentGroupsWithExpected(args, targetType.parameters, scope, state)
+      val flatArgTypes = argTypes.flatten
+      val s3 = s2.addError(Pos(SemanticError.NoSuchFunction(targetName, flatArgTypes), begin, end))
+      val attr = Attributed[TypedPhase.Expression[Attributed]](
+        TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs),
+        begin,
+        end,
+        targetType.result
+      )
+      (attr, s3)
+    } else {
+      final case class GroupsAcc(attrGroups: Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]],
+                                 st: TypeCheckerState)
+
+      val initGroupsAcc = GroupsAcc(Vector.empty, state)
+
+      val checked = args.indices.foldLeft(initGroupsAcc) { (gAcc, groupIdx) =>
+        val argGroup = args(groupIdx)
+        val formalGroup = signature.groups(groupIdx)
+
+        val alignment = alignArgumentGroup(argGroup, formalGroup, targetName, begin, end)
+        val stWithAlignmentErrors = alignment.errors.foldLeft(gAcc.st) { (st, err) =>
+          st.addError(err)
+        }
+
+        final case class ArgsAcc(attrArgs: Vector[Attributed[TypedPhase.Argument[Attributed]]],
+                                 st: TypeCheckerState)
+        val initArgsAcc = ArgsAcc(Vector.empty, stWithAlignmentErrors)
+
+        val argsChecked = argGroup.value.arguments.zipWithIndex.foldLeft(initArgsAcc) { case (aAcc, (arg, argIdx)) =>
+          val expType = alignment.expectedTypes(argIdx)
+          val (attrVal, nextSt) = checkArgumentWithExpected(arg.value.value, expType, scope, aAcc.st)
+          val attrArg = attrArgument(attrVal, arg.value.name, arg.begin, arg.end)
+          ArgsAcc(aAcc.attrArgs :+ attrArg, nextSt)
+        }
+
+        val (attrSplatOpt, splatElemTypeOpt, stAfterSplat) = argGroup.value.splat match {
+          case Some(splat) =>
+            val (attrSplatArg, elemType, nextSt) = checkSplatArgument(splat, scope, argsChecked.st)
+            (Some(attrSplatArg), elemType, nextSt)
+          case None =>
+            (None, None, argsChecked.st)
+        }
+
+        val stAfterFixedSubtypes = formalGroup.parameters.indices.foldLeft(stAfterSplat) { (st, k) =>
+          alignment.winnerFixed(k) match {
+            case Some(argIdx) =>
+              val actualType = argsChecked.attrArgs(argIdx).properType
+              val expectedType = formalGroup.parameters(k).tpe
+              if (!typeUniverse.hierarchy.isSubtype(actualType, expectedType)) {
+                st.addError(Pos(SemanticError.TypeMismatch(expectedType, actualType), begin, end))
+              } else {
+                st
+              }
+            case None =>
+              st
+          }
+        }
+
+        val stAfterVariadicSubtypes = formalGroup.variadic match {
+          case Some(v) =>
+            val stExtras = alignment.variadicPositionalIndices.foldLeft(stAfterFixedSubtypes) { (st, argIdx) =>
+              val actualType = argsChecked.attrArgs(argIdx).properType
+              if (!typeUniverse.hierarchy.isSubtype(actualType, v.tpe)) {
+                st.addError(Pos(SemanticError.TypeMismatch(v.tpe, actualType), begin, end))
+              } else {
+                st
+              }
+            }
+            splatElemTypeOpt.fold(stExtras) { elemType =>
+              if (!typeUniverse.hierarchy.isSubtype(elemType, v.tpe)) {
+                stExtras.addError(Pos(SemanticError.TypeMismatch(v.tpe, elemType), begin, end))
+              } else {
+                stExtras
+              }
+            }
+          case None =>
+            stAfterFixedSubtypes
+        }
+
+        val emittedFixedArgs = formalGroup.parameters.indices.toVector.flatMap { k =>
+          alignment.winnerFixed(k) match {
+            case Some(argIdx) =>
+              Vector(argsChecked.attrArgs(argIdx))
+            case None =>
+              formalGroup.parameters(k).default match {
+                case Some(defaultExpr) =>
+                  Vector(
+                    Attributed[TypedPhase.Argument[Attributed]](
+                      TypedPhase.Argument(defaultExpr, None),
+                      defaultExpr.begin,
+                      defaultExpr.end,
+                      defaultExpr.properType
+                    )
+                  )
+                case None =>
+                  Vector.empty
+              }
+          }
+        }
+
+        val emittedVariadicPositionalArgs = alignment.variadicPositionalIndices.map(argsChecked.attrArgs)
+
+        val emittedVariadicDefaultArgs =
+          if (alignment.variadicPositionalIndices.isEmpty && argGroup.value.splat.isEmpty) {
+            formalGroup.variadic.flatMap(_.default) match {
+              case Some(defaultExpr) =>
+                Vector(
+                  Attributed[TypedPhase.Argument[Attributed]](
+                    TypedPhase.Argument(defaultExpr, None),
+                    defaultExpr.begin,
+                    defaultExpr.end,
+                    defaultExpr.properType
+                  )
+                )
+              case None =>
+                Vector.empty
+            }
+          } else {
+            Vector.empty
+          }
+
+        val allEmittedArgs = emittedFixedArgs ++ emittedVariadicPositionalArgs ++ emittedVariadicDefaultArgs
+
+        val attrGroup = Attributed[TypedPhase.ArgumentGroup[Attributed]](
+          TypedPhase.ArgumentGroup(allEmittedArgs, attrSplatOpt),
+          argGroup.begin,
+          argGroup.end,
+          CoreTypes.UnitT
+        )
+
+        GroupsAcc(gAcc.attrGroups :+ attrGroup, stAfterVariadicSubtypes)
+      }
+
+      val attr = Attributed[TypedPhase.Expression[Attributed]](
+        TypedPhase.Call.Standard(attrTarget, attrTypeArgs, checked.attrGroups),
+        begin,
+        end,
+        targetType.result
+      )
+      (attr, checked.st)
+    }
+  }
+
+  private def checkSignaturelessFunctionCall(attrTarget: Attributed[TypedPhase.Expression[Attributed]],
+                                             targetType: Type.Function[TypeId],
+                                             args: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
+                                             attrTypeArgs: Vector[Attributed[TypedPhase.TypeArgument[Attributed]]],
+                                             begin: CharIndex,
+                                             end: CharIndex,
+                                             scope: UnifiedScope,
+                                             state: TypeCheckerState,
+                                             fnName: String): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
+    val paramTypes = targetType.parameters
+    val resultType = targetType.result
+    val (attrArgs, argTypes, s2) = checkArgumentGroupsWithExpected(args, paramTypes, scope, state)
+    val flatArgTypes = argTypes.flatten
+    val hasSplat = args.exists(_.value.splat.isDefined)
+    val flattenedArgs = args.flatMap(_.value.arguments)
+    val flattenedCount = flattenedArgs.size
+
+    val sNamed = flattenedArgs.foldLeft(s2) { (st, arg) =>
+      arg.value.name match {
+        case Some(nameIdent) =>
+          val paramName = extractIdentName(nameIdent.value)
+          st.addError(Pos(SemanticError.UnknownParameterName(paramName, fnName), arg.begin, arg.end))
+        case None =>
+          st
+      }
+    }
+
+    val s3 = if (hasSplat) {
+      sNamed.addError(Pos(SemanticError.NoSuchFunction(fnName, flatArgTypes), begin, end))
+    } else if (flattenedCount > paramTypes.size) {
+      val firstExcess = flattenedArgs(paramTypes.size)
+      sNamed.addError(Pos(SemanticError.TooManyArguments(fnName, paramTypes.size, flattenedCount), firstExcess.begin, firstExcess.end))
+    } else if (flattenedCount < paramTypes.size) {
+      sNamed.addError(Pos(SemanticError.NoSuchFunction(fnName, flatArgTypes), begin, end))
+    } else {
+      paramTypes.zip(flatArgTypes).foldLeft(sNamed) { case (accSt, (expected, actual)) =>
+        if (!typeUniverse.hierarchy.isSubtype(actual, expected)) {
+          accSt.addError(Pos(SemanticError.TypeMismatch(expected, actual), begin, end))
+        } else {
+          accSt
+        }
+      }
+    }
+
+    val attr = Attributed[TypedPhase.Expression[Attributed]](
+      TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs),
+      begin,
+      end,
+      resultType
+    )
+    (attr, s3)
+  }
+
   private def checkFunctionValueCall(attrTarget: Attributed[TypedPhase.Expression[Attributed]],
                                      targetType: ProperType[TypeId],
                                      args: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
@@ -963,24 +1294,15 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                      end: CharIndex,
                                      scope: UnifiedScope,
                                      state: TypeCheckerState,
-                                     fnName: String): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = targetType match {
-    case Type.Function(paramTypes, resultType) =>
-      val (attrArgs, argTypes, s2) = checkArgumentGroupsWithExpected(args, paramTypes, scope, state)
-      val flatArgTypes = argTypes.flatten
-      val hasSplat = args.exists(_.value.splat.isDefined)
-      val s3 = if (hasSplat || paramTypes.size != flatArgTypes.size) {
-        s2.addError(Pos(SemanticError.NoSuchFunction(fnName, flatArgTypes), begin, end))
-      } else {
-        paramTypes.zip(flatArgTypes).foldLeft(s2) { case (accSt, (expected, actual)) =>
-          if (!typeUniverse.hierarchy.isSubtype(actual, expected)) {
-            accSt.addError(Pos(SemanticError.TypeMismatch(expected, actual), begin, end))
-          } else {
-            accSt
-          }
-        }
+                                     fnName: String,
+                                     signatureOpt: Option[CallSignature]): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = targetType match {
+    case fnType@Type.Function(_, _) =>
+      signatureOpt match {
+        case Some(sig) =>
+          checkSignatureCall(attrTarget, fnType, sig, args, attrTypeArgs, begin, end, scope, state, fnName)
+        case None =>
+          checkSignaturelessFunctionCall(attrTarget, fnType, args, attrTypeArgs, begin, end, scope, state, fnName)
       }
-      val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs), begin, end, resultType)
-      (attr, s3)
     case nonCallable =>
       val (attrArgs, _, s2) = checkArgumentGroups(args, scope, state)
       val s3 = s2.addError(Pos(SemanticError.NotCallable(nonCallable), begin, end))

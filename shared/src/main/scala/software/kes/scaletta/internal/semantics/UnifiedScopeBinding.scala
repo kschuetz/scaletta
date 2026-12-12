@@ -6,4 +6,5 @@ import software.kes.scaletta.api.{ProperType, TypeId}
 final case class UnifiedScopeBinding(name: String,
                                      slot: Int,
                                      kind: LocalBindingKind,
-                                     tpe: Option[ProperType[TypeId]])
+                                     tpe: Option[ProperType[TypeId]],
+                                     signature: Option[CallSignature] = None)
