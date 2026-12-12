@@ -107,6 +107,13 @@ object HofFixture {
       )
 
       setup.methodRegistry.addMethod(
+        MethodName(ReceiverType.instance(mapTc.applyAll(typeK, typeV)), Name("apply")),
+        Vector(FormalParameter(Name("key"), typeK)),
+        typeV,
+        FunctionImpl.objectResult(args => args.readObject(0).asInstanceOf[Map[Any, Any]].apply(args.readObject(1)).asInstanceOf[AnyRef])
+      )
+
+      setup.methodRegistry.addMethod(
         MethodName(ReceiverType.Static(PackagePath.parseAbsolute("Vector")), Name("empty")),
         Vector.empty,
         vectorTc.applyAll(typeA),

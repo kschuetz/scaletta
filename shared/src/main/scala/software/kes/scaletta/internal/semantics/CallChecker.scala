@@ -3,10 +3,11 @@ package software.kes.scaletta.internal.semantics
 import software.kes.scaletta.api._
 import software.kes.scaletta.internal.ast._
 import software.kes.scaletta.internal.builtins.{MethodResolver, NativeFunctionDefinition, OverloadResolver}
+import software.kes.scaletta.internal.library.standard.CommonMethodNames
 import software.kes.scaletta.internal.reporting.{CharIndex, Pos}
 import software.kes.scaletta.internal.runtime.CoreTypes
 import software.kes.scaletta.internal.semantics.SemanticHelpers._
-import software.kes.scaletta.internal.symbols.SignatureQuery
+import software.kes.scaletta.internal.symbols.{SignatureQuery, SignatureQueryParameter}
 import software.kes.scaletta.internal.types.{TypeUnification, TypeUniverse}
 
 private[semantics] object CallChecker {
@@ -130,7 +131,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                 val tpe = binding.tpe.fold[ProperType[TypeId]](CoreTypes.AnyT)(identity)
                 val typedInfo = TypedInfo.Local(foundDepth, binding.slot, name, binding.kind, tpe)
                 val attrTarget = buildRefTarget(typedInfo, tpe)
-                checkFunctionValueCall(attrTarget, tpe, args, attrTypeArgs, begin, end, scope, s1, name, binding.signature)
+                checkFunctionValueCall(attrTarget, tpe, typeArgs, attrTypeArgs, args, begin, end, scope, s1, name, binding.signature, expectedType)
               case None =>
                 val err = SemanticError.UnknownIdentifier(name)
                 buildErrorCallStandard(buildRefTarget, attrTypeArgs, args, begin, end, err, id.begin, id.end, scope, s1)
@@ -237,7 +238,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
       case other =>
         val (attrTarget, sTarget) = checkExpr(target, scope, s1, None)
         val targetType = attrTarget.properType
-        checkFunctionValueCall(attrTarget, targetType, args, attrTypeArgs, begin, end, scope, sTarget, "<function>", None)
+        checkFunctionValueCall(attrTarget, targetType, typeArgs, attrTypeArgs, args, begin, end, scope, sTarget, "<function>", None, expectedType)
     }
   }
 
@@ -1282,14 +1283,16 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
 
   private def checkFunctionValueCall(attrTarget: Attributed[TypedPhase.Expression[Attributed]],
                                      targetType: ProperType[TypeId],
-                                     args: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
+                                     typeArgs: Vector[Pos[LinkedPhase.TypeArgument[Pos]]],
                                      attrTypeArgs: Vector[Attributed[TypedPhase.TypeArgument[Attributed]]],
+                                     args: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
                                      begin: CharIndex,
                                      end: CharIndex,
                                      scope: UnifiedScope,
                                      state: TypeCheckerState,
                                      fnName: String,
-                                     signatureOpt: Option[CallSignature]): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = targetType match {
+                                     signatureOpt: Option[CallSignature],
+                                     expectedType: Option[ProperType[TypeId]] = None): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = targetType match {
     case fnType@Type.Function(_, _) =>
       signatureOpt match {
         case Some(sig) =>
@@ -1298,9 +1301,35 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
           checkSignaturelessFunctionCall(attrTarget, fnType, args, attrTypeArgs, begin, end, scope, state, fnName)
       }
     case nonCallable =>
-      val (attrArgs, _, s2) = checkArgumentGroups(args, scope, state)
-      val s3 = s2.addError(Pos(SemanticError.NotCallable(nonCallable), begin, end))
-      val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs), begin, end, CoreTypes.NothingT)
-      (attr, s3)
+      val queryGroups = args.map(g => SignatureQuery.Group(g.value.arguments.map(_ => SignatureQueryParameter.Unknown)))
+      val query = if (queryGroups.isEmpty) SignatureQuery.empty else SignatureQuery.ofGroups(queryGroups: _*)
+      val applyCandidates = methodResolver.getMethodCandidates(nonCallable, CommonMethodNames.apply, query).toVector
+      if (applyCandidates.nonEmpty) {
+        def buildApplyTarget(typedInfo: TypedInfo, tpe: ProperType[TypeId]): Attributed[TypedPhase.Expression[Attributed]] = {
+          val attrName = attrIdent(typedInfo, attrTarget.begin, attrTarget.end, tpe)
+          Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(attrTarget, attrName), attrTarget.begin, attrTarget.end, tpe)
+        }
+
+        checkStandardCandidates(
+          applyCandidates,
+          "apply",
+          isMethod = true,
+          receiverType = Some(nonCallable),
+          buildApplyTarget,
+          typeArgs,
+          attrTypeArgs,
+          args,
+          begin,
+          end,
+          scope,
+          state,
+          expectedType
+        )
+      } else {
+        val (attrArgs, _, s2) = checkArgumentGroups(args, scope, state)
+        val s3 = s2.addError(Pos(SemanticError.NotCallable(nonCallable), begin, end))
+        val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs), begin, end, CoreTypes.NothingT)
+        (attr, s3)
+      }
   }
 }
