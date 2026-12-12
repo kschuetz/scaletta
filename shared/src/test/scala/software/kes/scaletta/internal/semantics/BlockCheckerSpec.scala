@@ -635,5 +635,69 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
         res.attributed.properType shouldBe CoreTypes.IntT
       }
     }
+
+    describe("variadic def parameters and scope binding") {
+      it("binds variadic parameter as Seq in scope and supports collection member access on Int*") {
+        val res = typeCheck(
+          """{
+            |  def count(xs: Int*): Int = xs.size;
+            |  val r0 = count();
+            |  val r1 = count(41);
+            |  val r3 = count(41, 43, 47);
+            |  r0 + r1 + r3
+            |}""".stripMargin
+        )
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("infers element type for collection member operations on String* variadic parameter") {
+        val res = typeCheck(
+          """{
+            |  def notEmpty(xs: String*): Boolean = xs.nonEmpty;
+            |  notEmpty("scaletta", "rocks")
+            |}""".stripMargin
+        )
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.BooleanT
+      }
+
+      it("supports mixed positional parameters and variadic parameter in local def") {
+        val res = typeCheck(
+          """{
+            |  def prefix(head: Int, tail: Int*): Int = head + tail.size;
+            |  val r1 = prefix(41);
+            |  val r2 = prefix(41, 43, 47);
+            |  r1 + r2
+            |}""".stripMargin
+        )
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      // TODO: add Vector.apply to library
+      ignore("supports sequence splatting invocation on local variadic def") {
+        val res = typeCheck(
+          """{
+            |  val nums = Vector(41, 43, 47);
+            |  def sum(xs: Int*): Int = xs.size;
+            |  sum(nums: _*)
+            |}""".stripMargin
+        )
+        res.hasErrors shouldBe false
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("reports TypeMismatch when treating variadic parameter as scalar type instead of Seq") {
+        val res = typeCheck(
+          """{
+            |  def bad(xs: Int*): Int = xs;
+            |  bad(41)
+            |}""".stripMargin
+        )
+        res.hasErrors shouldBe true
+        res.errors.exists(_.value.isInstanceOf[SemanticError.TypeMismatch]) shouldBe true
+      }
+    }
   }
 }

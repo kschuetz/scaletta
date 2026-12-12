@@ -4,6 +4,7 @@ import software.kes.scaletta.api._
 import software.kes.scaletta.internal.ast._
 import software.kes.scaletta.internal.builtins.{MethodResolver, OverloadResolver, ResolutionError}
 import software.kes.scaletta.internal.interpolators.LinkedInterpolator
+import software.kes.scaletta.internal.library.standard.StandardTypes
 import software.kes.scaletta.internal.reporting.{CharIndex, Pos}
 import software.kes.scaletta.internal.runtime.CoreTypes
 import software.kes.scaletta.internal.semantics.SemanticHelpers._
@@ -26,11 +27,18 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
                                 methodResolver: MethodResolver,
                                 linker: Linker) {
 
+  private val seqConstructor: Option[Type.Constructor[TypeId]] =
+    typeUniverse.nameIndex.get(Packages.scalettaCollection.qualify(StandardTypes.names.SeqT)) match {
+      case Some(c: Type.Constructor[TypeId]) => Some(c)
+      case _ => None
+    }
+
   private val patternChecker: PatternChecker = new PatternChecker(typeUniverse)
 
   private val callChecker: CallChecker = new CallChecker(
     typeUniverse,
     methodResolver,
+    seqConstructor,
     (expr, scope, st, expT) => checkPosExpression(expr, scope, st, expT)
   )
 
@@ -38,6 +46,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
     typeUniverse,
     linker,
     patternChecker,
+    seqConstructor,
     (expr, scope, st, expT) => checkPosExpression(expr, scope, st, expT),
     (pat, targetT, st) => checkPattern(pat, targetT, st)
   )

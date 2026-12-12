@@ -3,7 +3,6 @@ package software.kes.scaletta.internal.semantics
 import software.kes.scaletta.api._
 import software.kes.scaletta.internal.ast._
 import software.kes.scaletta.internal.builtins.{MethodResolver, NativeFunctionDefinition, OverloadResolver}
-import software.kes.scaletta.internal.library.standard.StandardTypes
 import software.kes.scaletta.internal.reporting.{CharIndex, Pos}
 import software.kes.scaletta.internal.runtime.CoreTypes
 import software.kes.scaletta.internal.semantics.SemanticHelpers._
@@ -40,6 +39,7 @@ private[semantics] object CallChecker {
 
 final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                            methodResolver: MethodResolver,
+                                           seqConstructor: Option[Type.Constructor[TypeId]],
                                            checkExpr: (Pos[LinkedPhase.Expression[Pos]], UnifiedScope, TypeCheckerState, Option[ProperType[TypeId]]) => (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState)) {
 
   import CallChecker._
@@ -310,12 +310,6 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
     )
     (attr, sFinal)
   }
-
-  private val seqConstructor: Option[Type.Constructor[TypeId]] =
-    typeUniverse.nameIndex.get(Packages.scalettaCollection.qualify(StandardTypes.names.SeqT)) match {
-      case Some(c: Type.Constructor[TypeId]) => Some(c)
-      case _ => None
-    }
 
   private def isSeq(t: Type[TypeId]): Boolean = t match {
     case Type.Constructor(name, _) =>

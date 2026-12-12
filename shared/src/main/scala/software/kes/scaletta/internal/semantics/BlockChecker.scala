@@ -18,6 +18,7 @@ private[semantics] object BlockChecker {
 final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
                                             linker: Linker,
                                             patternChecker: PatternChecker,
+                                            seqConstructor: Option[Type.Constructor[TypeId]],
                                             checkExpr: (Pos[LinkedPhase.Expression[Pos]], UnifiedScope, TypeCheckerState, Option[ProperType[TypeId]]) => (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState),
                                             checkPattern: (Pos[LinkedPhase.Pattern[Pos]], ProperType[TypeId], TypeCheckerState) => (Attributed[TypedPhase.Pattern[Attributed]], Vector[UnifiedScopeBinding], TypeCheckerState)) {
 
@@ -327,7 +328,12 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
         case Some(v) =>
           val defaultSlot = acc.bindings.size + pRes.bindings.size
           val (attrParam, binding, pType, stVar) = checkFormalParameter(v, defaultSlot, scope, pRes.st)
-          (Some(attrParam), Some(binding), Some(pType), stVar)
+          val appliedSeqType: ProperType[TypeId] = seqConstructor match {
+            case Some(constructor) => TypeApplier.fromNode(constructor).applyAll(pType)
+            case None => pType
+          }
+          val scopedBinding = binding.copy(tpe = Some(appliedSeqType))
+          (Some(attrParam), Some(scopedBinding), Some(pType), stVar)
         case None =>
           (None, None, None, pRes.st)
       }
