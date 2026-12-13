@@ -38,6 +38,9 @@ object Collections {
 
       // 6. Concrete List Companion Registration
       ListOpsRegistration.registerListCompanionOps(registry, st)
+
+      // 7. Concrete Set Companion Registration
+      SetOpsRegistration.registerSetCompanionOps(registry, st)
     }
 
 }

@@ -85,6 +85,8 @@ trait StandardTypes {
 
   def SetT: Type.Constructor[TypeId]
 
+  def SetCompanionT: Type.Singleton[TypeId]
+
   def ShortT: Type.Nominal[TypeId]
 
   def SomeT: Type.Constructor[TypeId]

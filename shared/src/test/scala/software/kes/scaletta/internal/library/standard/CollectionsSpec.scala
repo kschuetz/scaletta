@@ -526,6 +526,28 @@ final class CollectionsSpec extends AnyFunSpec with Matchers {
           }
         }
       }
+
+      describe("Set companion") {
+        describe("apply") {
+          it("should construct an empty Set when given no elements") {
+            val expr = NativeCall(stdLib.collections.setCompanion.apply, Vector(object_(Set), object_(Vector.empty)))
+            runExpression(expr) shouldBe Set.empty
+          }
+
+          it("should construct a Set containing the passed elements") {
+            val elements = Vector(41, 43, 47)
+            val expr = NativeCall(stdLib.collections.setCompanion.apply, Vector(object_(Set), object_(elements)))
+            runExpression(expr) shouldBe Set(41, 43, 47)
+          }
+        }
+
+        describe("empty") {
+          it("should construct an empty Set") {
+            val expr = NativeCall(stdLib.collections.setCompanion.empty, Vector(object_(Set)))
+            runExpression(expr) shouldBe Set.empty
+          }
+        }
+      }
     }
   }
 }
