@@ -32,6 +32,9 @@ object Collections {
       WithFilterOps.registerCollectionMethods(registry, st)(st.VectorT, WithFilterOps.vector)
       WithFilterOps.registerCollectionWithFilterMethods(registry, st)(st.ListWithFilterT, WithFilterOps.list)
       WithFilterOps.registerCollectionWithFilterMethods(registry, st)(st.VectorWithFilterT, WithFilterOps.vector)
+
+      // 5. Concrete Vector Companion Registration
+      VectorOpsRegistration.registerVectorCompanionOps(registry, st)
     }
 
 }

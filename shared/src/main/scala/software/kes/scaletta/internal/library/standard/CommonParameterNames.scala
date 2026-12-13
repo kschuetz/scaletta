@@ -3,6 +3,7 @@ package software.kes.scaletta.internal.library.standard
 import software.kes.scaletta.api.Name
 
 object CommonParameterNames {
+  final val elements = Name("elements")
   final val end = Name("end")
   final val f = Name("f")
   final val from = Name("from")

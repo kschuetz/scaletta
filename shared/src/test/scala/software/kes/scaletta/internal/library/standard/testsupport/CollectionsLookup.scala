@@ -118,4 +118,14 @@ final class CollectionsLookup(methodResolver: MethodResolver) {
   object listWithFilter extends CollectionWithFilterBase(StandardTypes.names.ListWithFilterT)
 
   object vectorWithFilter extends CollectionWithFilterBase(StandardTypes.names.VectorWithFilterT)
+
+  object vectorCompanion {
+    val apply: NativeFunctionId = resolveStatic("apply", SignatureQuery.of(SignatureQueryParameter.unknown))
+
+    private def resolveStatic(name: String, query: SignatureQuery): NativeFunctionId =
+      methodResolver.resolveBestStaticFunction(software.kes.scaletta.api.Packages.scalettaCollectionVector.qualify(Name(name)), query) match {
+        case Right(method) => method.nativeFunctionId
+        case Left(err) => throw new AssertionError(s"Could not resolve static method $name for Vector companion: $err")
+      }
+  }
 }

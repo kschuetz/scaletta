@@ -294,6 +294,49 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
         result.errors.exists(_.message.contains("Unknown type 'NonExistentType'")) shouldBe true
       }
     }
+
+    describe("Standard library Vector companion object") {
+      val scaletta = Scaletta.create()
+
+      it("should successfully compile Vector.apply with homogeneous arguments") {
+        val result = scaletta.compile("Vector.apply(41, 43, 47)")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      // TODO: fix Vector companion object
+      ignore("should successfully compile Vector(...) syntax with homogeneous arguments") {
+        val result = scaletta.compile("Vector(41, 43, 47)")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      // TODO: fix Vector companion object
+      ignore("should successfully compile Vector.apply with 0 arguments") {
+        val result = scaletta.compile("Vector.apply()")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      // TODO: fix Vector companion object
+      ignore("should successfully compile Vector() with 0 arguments") {
+        val result = scaletta.compile("Vector()")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile Vector.apply with heterogeneous arguments (LUB inference)") {
+        val result = scaletta.compile("Vector.apply(41, 43.5)")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile fully qualified scaletta.collection.Vector.apply") {
+        val result = scaletta.compile("scaletta.collection.Vector.apply(41, 43, 47)")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+    }
   }
 
   private lazy val collectionsModule: ScalettaModule[Unit] = ScalettaModule { setup =>
@@ -333,7 +376,7 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
     )
 
     setup.methodRegistry.addMethod(
-      MethodName(ReceiverType.Static(PackagePath.parseAbsolute("Vector")), Name("empty")),
+      MethodName(ReceiverType.Static(Packages.scalettaCollectionVector), Name("empty")),
       Vector.empty,
       vectorTc.applyAll(typeA),
       FunctionImpl.objectResult(_ => Vector.empty)

@@ -482,6 +482,19 @@ final class CollectionsSpec extends AnyFunSpec with Matchers {
           interpreter.run(emptyContextReader).value[Any]() shouldBe Vector(43, 61)
         }
       }
+
+      describe("Vector companion apply") {
+        it("should construct an empty Vector when given no elements") {
+          val expr = NativeCall(stdLib.collections.vectorCompanion.apply, Vector(object_(Vector.empty)))
+          runExpression(expr) shouldBe Vector.empty
+        }
+
+        it("should construct a Vector containing the passed elements") {
+          val elements = Vector(41, 43, 47)
+          val expr = NativeCall(stdLib.collections.vectorCompanion.apply, Vector(object_(elements)))
+          runExpression(expr) shouldBe elements
+        }
+      }
     }
   }
 }

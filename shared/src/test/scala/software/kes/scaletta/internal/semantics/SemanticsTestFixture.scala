@@ -114,7 +114,7 @@ object HofFixture {
       )
 
       setup.methodRegistry.addMethod(
-        MethodName(ReceiverType.Static(PackagePath.parseAbsolute("Vector")), Name("empty")),
+        MethodName(ReceiverType.Static(Packages.scalettaCollectionVector), Name("empty")),
         Vector.empty,
         vectorTc.applyAll(typeA),
         FunctionImpl.objectResult(_ => Vector.empty)
