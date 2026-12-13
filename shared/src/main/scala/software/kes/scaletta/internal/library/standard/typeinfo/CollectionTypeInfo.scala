@@ -47,4 +47,6 @@ object CollectionTypeInfo {
   final val SetCompanionT = RuntimeTypeInfo(_ == Set)
 
   final val MapT = RuntimeTypeInfo(_.isInstanceOf[Map[_, _]])
+
+  final val MapCompanionT = RuntimeTypeInfo(_ == Map)
 }

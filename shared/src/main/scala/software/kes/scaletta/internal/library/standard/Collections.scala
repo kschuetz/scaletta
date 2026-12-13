@@ -41,6 +41,9 @@ object Collections {
 
       // 7. Concrete Set Companion Registration
       SetOpsRegistration.registerSetCompanionOps(registry, st)
+
+      // 8. Concrete Map Companion Registration
+      MapOpsRegistration.registerMapCompanionOps(registry, st)
     }
 
 }

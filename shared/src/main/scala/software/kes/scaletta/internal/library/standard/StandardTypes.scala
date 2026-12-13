@@ -71,6 +71,8 @@ trait StandardTypes {
 
   def MapT: Type.Constructor[TypeId]
 
+  def MapCompanionT: Type.Singleton[TypeId]
+
   def NilT: Type.Singleton[TypeId]
 
   def NoneT: Type.Singleton[TypeId]

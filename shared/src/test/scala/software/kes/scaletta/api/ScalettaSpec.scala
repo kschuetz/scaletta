@@ -468,6 +468,58 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
         result.errors shouldBe empty
       }
     }
+
+    describe("Standard library Map companion object") {
+      val scaletta = Scaletta.create()
+
+      it("should successfully compile Map.apply with key-value pair arguments") {
+        val result = scaletta.compile("Map.apply((41, \"a\"), (43, \"b\"), (47, \"c\"))")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile Map(...) syntax with key-value pair arguments") {
+        val result = scaletta.compile("Map((41, \"a\"), (43, \"b\"), (47, \"c\"))")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile Map.apply with 0 arguments") {
+        val result = scaletta.compile("Map.apply[Int, String]()")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile Map() with 0 arguments") {
+        val result = scaletta.compile("Map()")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile fully qualified scaletta.collection.Map.apply") {
+        val result = scaletta.compile("scaletta.collection.Map.apply((41, \"a\"), (43, \"b\"), (47, \"c\"))")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile Map.empty with type arguments") {
+        val result = scaletta.compile("Map.empty[Int, String]()")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile Map.empty without parens") {
+        val result = scaletta.compile("Map.empty[Int, String]")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile fully qualified scaletta.collection.Map.empty") {
+        val result = scaletta.compile("scaletta.collection.Map.empty[Int, String]()")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+    }
   }
 
   private lazy val collectionsModule: ScalettaModule[Unit] = ScalettaModule { setup =>

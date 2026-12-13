@@ -147,6 +147,9 @@ private[scaletta] final class StandardTypesImpl(registry: TypeRegistryBootstrap)
       NonEmptyVector(TypeParameter.invariant, TypeParameter.covariant),
       CollectionTypeInfo.MapT)
 
+  val MapCompanionT: Type.Singleton[TypeId] =
+    registry.addStaticSingleton(collection(names.MapT), CollectionTypeInfo.MapCompanionT)
+
   registry.addRelationship(
     supertype = TypeApplier.fromNode(OptionT).applyAll(Type.variable(0)),
     subtype = SomeT

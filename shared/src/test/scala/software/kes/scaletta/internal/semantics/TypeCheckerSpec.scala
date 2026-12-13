@@ -299,8 +299,7 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
         assertNoTypeVariables(res.attributed)
       }
 
-      // TODO: fix this
-      ignore("infers Map get and transformation pipeline") {
+      it("infers Map get and transformation pipeline") {
         val res = typeCheckHof("sampleMap().get(\"key\").map(v => v + 1)")
         res.hasErrors shouldBe false
         val expectedOptInt = TypeApplier.fromNode(hofFixture.optionT).applyAll(CoreTypes.IntT)

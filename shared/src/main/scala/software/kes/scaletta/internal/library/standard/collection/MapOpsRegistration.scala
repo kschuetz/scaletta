@@ -109,4 +109,38 @@ object MapOpsRegistration {
       FunctionImpl.higherOrder(MapStrategy.filterKeysImpl)
     )
   }
+
+  def registerMapCompanionOps(registry: MethodRegistry,
+                              standardTypes: StandardTypes): Unit = {
+    val typeK = Type.variable(0)
+    val typeV = Type.variable(1)
+    val mapTc = TypeApplier.fromNode(standardTypes.MapT)
+    val mapKV = mapTc.applyAll(typeK, typeV)
+    val pairKV = Type.tuple(typeK, typeV)
+
+    // Map: MapCompanionT
+    registry.addMethod(
+      MethodName(ReceiverType.Static(Packages.scalettaCollection), StandardTypes.names.MapT),
+      Vector.empty,
+      standardTypes.MapCompanionT,
+      FunctionImpl.objectResult(_ => Map)
+    )
+
+    // apply[K, V](elements: (K, V)*): Map[K, V]
+    registry.addVariadicMethod(
+      MethodName(ReceiverType.instance(standardTypes.MapCompanionT), CommonMethodNames.apply),
+      Vector.empty,
+      VariadicParameter(CommonParameterNames.elements, pairKV),
+      mapKV,
+      FunctionImpl.objectResult(args => args.readObject(1).asInstanceOf[Vector[(Any, Any)]].toMap)
+    )
+
+    // empty[K, V]: Map[K, V]
+    registry.addMethod(
+      MethodName(ReceiverType.instance(standardTypes.MapCompanionT), CommonMethodNames.empty),
+      Vector.empty,
+      mapKV,
+      FunctionImpl.objectResult(_ => Map.empty)
+    )
+  }
 }
