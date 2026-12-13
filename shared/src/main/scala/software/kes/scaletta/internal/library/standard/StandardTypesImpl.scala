@@ -110,6 +110,9 @@ private[scaletta] final class StandardTypesImpl(registry: TypeRegistryBootstrap)
     registry.addTypeConstructor(collection(names.VectorT),
       singleCovariant, CollectionTypeInfo.VectorT)
 
+  val VectorCompanionT: Type.Singleton[TypeId] =
+    registry.addStaticSingleton(collection(names.VectorT), CollectionTypeInfo.VectorCompanionT)
+
   val VectorWithFilterT: Type.Constructor[TypeId] =
     registry.addTypeConstructor(collection(names.VectorWithFilterT),
       singleCovariant, CollectionTypeInfo.VectorWithFilterT)

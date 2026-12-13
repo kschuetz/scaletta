@@ -93,5 +93,7 @@ trait StandardTypes {
 
   def VectorT: Type.Constructor[TypeId]
 
+  def VectorCompanionT: Type.Singleton[TypeId]
+
   def VectorWithFilterT: Type.Constructor[TypeId]
 }

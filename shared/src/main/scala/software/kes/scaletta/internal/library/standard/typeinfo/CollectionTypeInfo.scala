@@ -32,6 +32,8 @@ object CollectionTypeInfo {
   final val VectorT = RuntimeTypeInfo(_.isInstanceOf[Vector[_]],
     unapplySeq(_.isInstanceOf[Vector[_]]))
 
+  final val VectorCompanionT = RuntimeTypeInfo(_ == Vector)
+
   final val VectorWithFilterT = RuntimeTypeInfo(_.isInstanceOf[VectorWithFilter],
     unapplySeq(_.isInstanceOf[VectorWithFilter]))
 

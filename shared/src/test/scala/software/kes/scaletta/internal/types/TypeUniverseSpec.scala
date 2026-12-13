@@ -4,6 +4,7 @@ import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
 import software.kes.scaletta.api._
 import software.kes.scaletta.internal.ast.TermSymbolId
+import software.kes.scaletta.util.NonEmptyVector
 
 class TypeUniverseSpec extends AnyFunSpec with Matchers {
   val ns = Packages.scaletta
@@ -38,6 +39,18 @@ class TypeUniverseSpec extends AnyFunSpec with Matchers {
       universe.staticSingletonInfoMap.get(missing) shouldBe None
       universe.getIsInstance(missing)("singleton") shouldBe false
       universe.getUnapplyStrategy(missing) shouldBe UnapplyStrategy.noUnapply
+    }
+
+    it("should allow registering a static singleton when the name is already registered as a type constructor") {
+      val registry = new TypeRegistryImpl()
+      val name = ns.qualify(Name("Vector"))
+      val typeCtor = registry.addTypeConstructor(name, NonEmptyVector(TypeParameter.covariant), RuntimeTypeInfo.any)
+      val singleton = registry.addStaticSingleton(name, RuntimeTypeInfo.any)
+      val universe = registry.build()
+
+      singleton shouldBe Type.Singleton(TermSymbolId.Static(name))
+      universe.nameIndex.get(name) shouldBe Some(typeCtor)
+      universe.staticSingletonInfoMap.get(TermSymbolId.Static(name)) shouldBe defined
     }
 
     it("should register nominal types and return unique TypeIds") {

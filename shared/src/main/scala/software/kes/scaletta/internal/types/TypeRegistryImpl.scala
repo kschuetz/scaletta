@@ -33,7 +33,9 @@ private[scaletta] final class TypeRegistryImpl extends TypeRegistryBootstrap {
   def addStaticSingleton(name: QualifiedName.Full, info: RuntimeTypeInfo): Type.Singleton[TypeId] = {
     val symbol = TermSymbolId.Static(name)
     val typ = Type.Singleton[TypeId](symbol)
-    nameIndex = nameIndex.registerCore(name, typ)
+    if (nameIndex.get(name).isEmpty) {
+      nameIndex = nameIndex.registerCore(name, typ)
+    }
     staticSingletonInfoMap += (symbol -> info)
     typ
   }
