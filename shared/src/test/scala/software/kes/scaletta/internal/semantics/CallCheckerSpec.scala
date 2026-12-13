@@ -803,8 +803,7 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
       }
 
       describe("apply method delegation on objects") {
-        // TODO: fix this
-        ignore("resolves direct call on local object variable to apply method") {
+        it("resolves direct call on local object variable to apply method") {
           val res = typeCheckHof("{ val m = sampleMap(); m(\"key\") }")
           res.hasErrors shouldBe false
           res.errors shouldBe empty
@@ -852,8 +851,7 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
           }
         }
 
-        // TODO: fix this
-        ignore("supports named arguments when calling apply on an object") {
+        it("supports named arguments when calling apply on an object") {
           val res = typeCheckHof("{ val m = sampleMap(); m(key = \"key\") }")
           res.hasErrors shouldBe false
           res.errors shouldBe empty
@@ -882,8 +880,7 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
           } shouldBe true
         }
 
-        // TODO: fix this
-        ignore("reports error when calling an object with apply with too many arguments") {
+        it("reports error when calling an object with apply with too many arguments") {
           val res = typeCheckHof("{ val m = sampleMap(); m(\"key\", 41) }")
           res.hasErrors shouldBe true
         }
