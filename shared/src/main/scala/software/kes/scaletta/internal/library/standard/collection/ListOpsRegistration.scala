@@ -1,0 +1,39 @@
+package software.kes.scaletta.internal.library.standard.collection
+
+import software.kes.scaletta.api._
+import software.kes.scaletta.internal.library.standard._
+
+object ListOpsRegistration {
+
+  def registerListCompanionOps(registry: MethodRegistry,
+                               standardTypes: StandardTypes): Unit = {
+    val typeA = Type.variable(0)
+    val listTc = TypeApplier.fromNode(standardTypes.ListT)
+
+    // List: ListCompanionT
+    registry.addMethod(
+      MethodName(ReceiverType.Static(Packages.scalettaCollection), StandardTypes.names.ListT),
+      Vector.empty,
+      standardTypes.ListCompanionT,
+      FunctionImpl.objectResult(_ => List)
+    )
+
+    // apply[A](elements: A*): List[A]
+    registry.addVariadicMethod(
+      MethodName(ReceiverType.instance(standardTypes.ListCompanionT), CommonMethodNames.apply),
+      Vector.empty,
+      VariadicParameter(CommonParameterNames.elements, typeA),
+      listTc.applyAll(typeA),
+      FunctionImpl.objectResult(args => args.readObject(1).asInstanceOf[Vector[_]].toList)
+    )
+
+    // empty[A]: List[A]
+    registry.addMethod(
+      MethodName(ReceiverType.instance(standardTypes.ListCompanionT), CommonMethodNames.empty),
+      Vector.empty,
+      listTc.applyAll(typeA),
+      FunctionImpl.objectResult(_ => Nil)
+    )
+  }
+
+}

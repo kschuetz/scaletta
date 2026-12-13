@@ -133,4 +133,18 @@ final class CollectionsLookup(methodResolver: MethodResolver) {
         case Left(err) => throw new AssertionError(s"Could not resolve method $name for Vector companion: $err")
       }
   }
+
+  object listCompanion {
+    private val companionType: Type[TypeId] =
+      Type.Singleton(TermSymbolId.Static(scalettaCollection.qualify(StandardTypes.names.ListT)))
+
+    val apply: NativeFunctionId = resolve("apply", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val empty: NativeFunctionId = resolve("empty", SignatureQuery.empty)
+
+    private def resolve(name: String, query: SignatureQuery): NativeFunctionId =
+      methodResolver.resolveBestMethod(companionType, Name(name), query) match {
+        case Right(method) => method.nativeFunctionId
+        case Left(err) => throw new AssertionError(s"Could not resolve method $name for List companion: $err")
+      }
+  }
 }

@@ -35,6 +35,9 @@ object Collections {
 
       // 5. Concrete Vector Companion Registration
       VectorOpsRegistration.registerVectorCompanionOps(registry, st)
+
+      // 6. Concrete List Companion Registration
+      ListOpsRegistration.registerListCompanionOps(registry, st)
     }
 
 }

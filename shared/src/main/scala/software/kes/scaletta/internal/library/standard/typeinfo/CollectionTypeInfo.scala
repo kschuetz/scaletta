@@ -14,6 +14,8 @@ object CollectionTypeInfo {
   final val ListT = RuntimeTypeInfo(_.isInstanceOf[List[_]],
     unapplySeq(_.isInstanceOf[List[_]]))
 
+  final val ListCompanionT = RuntimeTypeInfo(_ == List)
+
   final val ListWithFilterT = RuntimeTypeInfo(_.isInstanceOf[ListWithFilter],
     unapplySeq(_.isInstanceOf[ListWithFilter]))
 

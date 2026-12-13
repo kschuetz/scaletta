@@ -125,6 +125,9 @@ private[scaletta] final class StandardTypesImpl(registry: TypeRegistryBootstrap)
     registry.addTypeConstructor(collection(names.ListT),
       singleCovariant, CollectionTypeInfo.ListT)
 
+  val ListCompanionT: Type.Singleton[TypeId] =
+    registry.addStaticSingleton(collection(names.ListT), CollectionTypeInfo.ListCompanionT)
+
   val NilT: Type.Singleton[TypeId] =
     registry.addStaticSingleton(collection(names.NilT), CollectionTypeInfo.NilT)
 

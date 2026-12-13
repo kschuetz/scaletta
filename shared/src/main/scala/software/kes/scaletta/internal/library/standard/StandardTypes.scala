@@ -63,6 +63,8 @@ trait StandardTypes {
 
   def ListT: Type.Constructor[TypeId]
 
+  def ListCompanionT: Type.Singleton[TypeId]
+
   def ListWithFilterT: Type.Constructor[TypeId]
 
   def LongT: Type.Nominal[TypeId]

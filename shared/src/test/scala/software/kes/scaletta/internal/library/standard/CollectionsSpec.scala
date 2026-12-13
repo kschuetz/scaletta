@@ -504,6 +504,28 @@ final class CollectionsSpec extends AnyFunSpec with Matchers {
           }
         }
       }
+
+      describe("List companion") {
+        describe("apply") {
+          it("should construct an empty List when given no elements") {
+            val expr = NativeCall(stdLib.collections.listCompanion.apply, Vector(object_(List), object_(Vector.empty)))
+            runExpression(expr) shouldBe Nil
+          }
+
+          it("should construct a List containing the passed elements") {
+            val elements = Vector(41, 43, 47)
+            val expr = NativeCall(stdLib.collections.listCompanion.apply, Vector(object_(List), object_(elements)))
+            runExpression(expr) shouldBe List(41, 43, 47)
+          }
+        }
+
+        describe("empty") {
+          it("should construct an empty List") {
+            val expr = NativeCall(stdLib.collections.listCompanion.empty, Vector(object_(List)))
+            runExpression(expr) shouldBe Nil
+          }
+        }
+      }
     }
   }
 }

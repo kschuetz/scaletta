@@ -352,6 +352,64 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
         result.errors shouldBe empty
       }
     }
+
+    describe("Standard library List companion object") {
+      val scaletta = Scaletta.create()
+
+      it("should successfully compile List.apply with homogeneous arguments") {
+        val result = scaletta.compile("List.apply(41, 43, 47)")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile List(...) syntax with homogeneous arguments") {
+        val result = scaletta.compile("List(41, 43, 47)")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile List.apply with 0 arguments") {
+        val result = scaletta.compile("List.apply()")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile List() with 0 arguments") {
+        val result = scaletta.compile("List()")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile List.apply with heterogeneous arguments (LUB inference)") {
+        val result = scaletta.compile("List.apply(41, 43.5)")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile fully qualified scaletta.collection.List.apply") {
+        val result = scaletta.compile("scaletta.collection.List.apply(41, 43, 47)")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile List.empty with type arguments") {
+        val result = scaletta.compile("List.empty[Int]()")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile List.empty without parens") {
+        val result = scaletta.compile("List.empty[Int]")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile fully qualified scaletta.collection.List.empty") {
+        val result = scaletta.compile("scaletta.collection.List.empty[Int]()")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+    }
   }
 
   private lazy val collectionsModule: ScalettaModule[Unit] = ScalettaModule { setup =>
