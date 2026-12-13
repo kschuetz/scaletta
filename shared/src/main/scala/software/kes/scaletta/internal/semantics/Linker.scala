@@ -56,7 +56,25 @@ final class Linker private(methodResolver: MethodResolver,
         LinkedPhase.Reference(linkIdentifier(id, scope))
 
       case DesugaredPhase.Select(qualifier, name) =>
-        LinkedPhase.Select(linkPosExpression(qualifier, scope), linkFieldSite(name))
+        val qualifiedPathOpt = extractQualifiedName(DesugaredPhase.Select(qualifier, name), scope)
+        val staticCandidatesOpt = qualifiedPathOpt.flatMap { segments =>
+          val fullPathStr = segments.mkString(".")
+          val tryParsed = QualifiedName.tryParsePartial(fullPathStr).fold(
+            _ => QualifiedName.tryParseFull(fullPathStr).toOption,
+            p => Some(p)
+          )
+          tryParsed.flatMap { qName =>
+            val candidates = methodResolver.getStaticFunctionCandidates(qName, importScope, SignatureQuery.empty)
+            if (candidates.nonEmpty) Some(candidates.toVector) else None
+          }
+        }
+        staticCandidatesOpt match {
+          case Some(candidates) =>
+            val ident = posIdent(LinkedInfo.StaticFunctionCandidates(name.value.name, Vector.empty, candidates), name.begin, name.end)
+            LinkedPhase.Select(linkPosExpression(qualifier, scope), ident)
+          case None =>
+            LinkedPhase.Select(linkPosExpression(qualifier, scope), linkFieldSite(name))
+        }
 
       case DesugaredPhase.Typed(expression, ascription) =>
         LinkedPhase.Typed(linkPosExpression(expression, scope), ascribeTypeIdent(ascription, scope))
@@ -176,7 +194,12 @@ final class Linker private(methodResolver: MethodResolver,
               if (candidates.nonEmpty) {
                 LinkedInfo.StaticFunctionCandidates(name, argArities, candidates.toVector)
               } else {
-                LinkedInfo.Error(SemanticError.NoSuchFunction(name, ascribedArgs))
+                val zeroArityCandidates = methodResolver.getStaticFunctionCandidates(qName, importScope, SignatureQuery.empty)
+                if (zeroArityCandidates.nonEmpty) {
+                  LinkedInfo.StaticFunctionCandidates(name, Vector.empty, zeroArityCandidates.toVector)
+                } else {
+                  LinkedInfo.Error(SemanticError.NoSuchFunction(name, ascribedArgs))
+                }
               }
           }
         }
@@ -325,6 +348,22 @@ final class Linker private(methodResolver: MethodResolver,
       case DesugaredPhase.Reference(id) =>
         scope.lookup(id.value.name).flatMap { case (_, binding) =>
           binding.tpe
+        }.orElse {
+          val qName = QualifiedName.tryParsePartial(id.value.name).fold(_ => QualifiedName.local(Name(id.value.name)), identity)
+          val candidates = methodResolver.getStaticFunctionCandidates(qName, importScope, SignatureQuery.empty)
+          candidates.headOption.map(_.returnType.asInstanceOf[ProperType[TypeId]])
+        }
+      case s@DesugaredPhase.Select(_, _) =>
+        extractQualifiedName(s, scope).flatMap { segments =>
+          val fullPathStr = segments.mkString(".")
+          val tryParsed = QualifiedName.tryParsePartial(fullPathStr).fold(
+            _ => QualifiedName.tryParseFull(fullPathStr).toOption,
+            p => Some(p)
+          )
+          tryParsed.flatMap { qName =>
+            val candidates = methodResolver.getStaticFunctionCandidates(qName, importScope, SignatureQuery.empty)
+            candidates.headOption.map(_.returnType.asInstanceOf[ProperType[TypeId]])
+          }
         }
       case _ =>
         None

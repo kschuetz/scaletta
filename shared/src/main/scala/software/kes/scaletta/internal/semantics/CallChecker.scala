@@ -73,6 +73,23 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
     }
   }
 
+  private def candidateMatchesArity(c: NativeFunctionDefinition,
+                                    args: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]]): Boolean = {
+    if (c.paramGroups.isEmpty) {
+      args.isEmpty || (args.size == 1 && args.head.value.arguments.isEmpty && args.head.value.splat.isEmpty)
+    } else if (c.paramGroups.size == args.size) {
+      c.paramGroups.zip(args).forall { case (pg, g) =>
+        val argCount = g.value.arguments.size
+        pg.variadic match {
+          case Some(_) => argCount >= pg.params.size || g.value.splat.isDefined
+          case None => argCount == pg.params.size && g.value.splat.isEmpty
+        }
+      }
+    } else {
+      false
+    }
+  }
+
   def checkCallStandard(target: Pos[LinkedPhase.Expression[Pos]],
                         typeArgs: Vector[Pos[LinkedPhase.TypeArgument[Pos]]],
                         args: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
@@ -92,21 +109,27 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
 
         id.value match {
           case LinkedInfo.StaticFunctionCandidates(name, _, candidates) =>
-            checkStandardCandidates(
-              candidates,
-              name,
-              isMethod = false,
-              receiverType = None,
-              buildRefTarget,
-              typeArgs,
-              attrTypeArgs,
-              args,
-              begin,
-              end,
-              scope,
-              s1,
-              expectedType
-            )
+            if (typeArgs.nonEmpty || candidates.exists(c => candidateMatchesArity(c, args))) {
+              checkStandardCandidates(
+                candidates,
+                name,
+                isMethod = false,
+                receiverType = None,
+                buildRefTarget,
+                typeArgs,
+                attrTypeArgs,
+                args,
+                begin,
+                end,
+                scope,
+                s1,
+                expectedType
+              )
+            } else {
+              val (attrTarget, sTarget) = checkExpr(target, scope, s1, None)
+              val targetType = attrTarget.properType
+              checkFunctionValueCall(attrTarget, targetType, typeArgs, attrTypeArgs, args, begin, end, scope, sTarget, name, None, expectedType)
+            }
 
           case LinkedInfo.MethodCandidates(name, _, candidates) =>
             checkStandardCandidates(
@@ -211,21 +234,27 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
             }
 
           case LinkedInfo.StaticFunctionCandidates(nameStr, _, candidates) =>
-            checkStandardCandidates(
-              candidates,
-              nameStr,
-              isMethod = false,
-              receiverType = None,
-              buildSelectTarget,
-              typeArgs,
-              attrTypeArgs,
-              args,
-              begin,
-              end,
-              scope,
-              sQual,
-              expectedType
-            )
+            if (typeArgs.nonEmpty || candidates.exists(c => candidateMatchesArity(c, args))) {
+              checkStandardCandidates(
+                candidates,
+                nameStr,
+                isMethod = false,
+                receiverType = None,
+                buildSelectTarget,
+                typeArgs,
+                attrTypeArgs,
+                args,
+                begin,
+                end,
+                scope,
+                sQual,
+                expectedType
+              )
+            } else {
+              val (attrTarget, sTarget) = checkExpr(target, scope, s1, None)
+              val targetType = attrTarget.properType
+              checkFunctionValueCall(attrTarget, targetType, typeArgs, attrTypeArgs, args, begin, end, scope, sTarget, nameStr, None, expectedType)
+            }
 
           case other =>
             val err = other match {

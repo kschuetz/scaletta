@@ -52,24 +52,6 @@ object HofFixture {
         FunctionImpl.objectResult(args => Option(args.readObject(0)))
       )
 
-      val vectorOverloads = setup.methodRegistry.overloadRegistryFor(
-        MethodName(ReceiverType.Static(PackagePath.root), Name("Vector"))
-      )
-      vectorOverloads.addOverload(
-        Vector(FormalParameter(Name("a"), typeA)),
-        vectorTc.applyAll(typeA),
-        FunctionImpl.objectResult(args => Vector(args.readObject(0)))
-      )
-      vectorOverloads.addOverload(
-        Vector(FormalParameter(Name("a"), typeA), FormalParameter(Name("b"), typeA)),
-        vectorTc.applyAll(typeA),
-        FunctionImpl.objectResult(args => Vector(args.readObject(0), args.readObject(1)))
-      )
-      vectorOverloads.addOverload(
-        Vector(FormalParameter(Name("a"), typeA), FormalParameter(Name("b"), typeA), FormalParameter(Name("c"), typeA)),
-        vectorTc.applyAll(typeA),
-        FunctionImpl.objectResult(args => Vector(args.readObject(0), args.readObject(1), args.readObject(2)))
-      )
 
       setup.methodRegistry.addMethod(
         MethodName(ReceiverType.instance(CoreTypes.StringT), Name("length")),
@@ -114,7 +96,7 @@ object HofFixture {
       )
 
       setup.methodRegistry.addMethod(
-        MethodName(ReceiverType.Static(Packages.scalettaCollectionVector), Name("empty")),
+        MethodName(ReceiverType.instance(st.VectorCompanionT), Name("empty")),
         Vector.empty,
         vectorTc.applyAll(typeA),
         FunctionImpl.objectResult(_ => Vector.empty)

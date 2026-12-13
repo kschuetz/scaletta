@@ -3,6 +3,7 @@ package software.kes.scaletta.internal.library.standard.testsupport
 import software.kes.scaletta.api.Packages.scalettaCollection
 import software.kes.scaletta.api.{Name, NativeFunctionId, Type, TypeId}
 import software.kes.scaletta.internal.Universe
+import software.kes.scaletta.internal.ast.TermSymbolId
 import software.kes.scaletta.internal.builtins.MethodResolver
 import software.kes.scaletta.internal.library.standard.StandardTypes
 import software.kes.scaletta.internal.symbols.{SignatureQuery, SignatureQueryParameter}
@@ -120,12 +121,15 @@ final class CollectionsLookup(methodResolver: MethodResolver) {
   object vectorWithFilter extends CollectionWithFilterBase(StandardTypes.names.VectorWithFilterT)
 
   object vectorCompanion {
-    val apply: NativeFunctionId = resolveStatic("apply", SignatureQuery.of(SignatureQueryParameter.unknown))
+    private val companionType: Type[TypeId] =
+      Type.Singleton(TermSymbolId.Static(scalettaCollection.qualify(StandardTypes.names.VectorT)))
 
-    private def resolveStatic(name: String, query: SignatureQuery): NativeFunctionId =
-      methodResolver.resolveBestStaticFunction(software.kes.scaletta.api.Packages.scalettaCollectionVector.qualify(Name(name)), query) match {
+    val apply: NativeFunctionId = resolve("apply", SignatureQuery.of(SignatureQueryParameter.unknown))
+
+    private def resolve(name: String, query: SignatureQuery): NativeFunctionId =
+      methodResolver.resolveBestMethod(companionType, Name(name), query) match {
         case Right(method) => method.nativeFunctionId
-        case Left(err) => throw new AssertionError(s"Could not resolve static method $name for Vector companion: $err")
+        case Left(err) => throw new AssertionError(s"Could not resolve method $name for Vector companion: $err")
       }
   }
 }

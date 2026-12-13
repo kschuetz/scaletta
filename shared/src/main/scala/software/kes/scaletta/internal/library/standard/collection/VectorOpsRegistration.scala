@@ -9,15 +9,22 @@ object VectorOpsRegistration {
                                  standardTypes: StandardTypes): Unit = {
     val typeA = Type.variable(0)
     val vectorTc = TypeApplier.fromNode(standardTypes.VectorT)
-    val staticVector = ReceiverType.Static(Packages.scalettaCollectionVector)
+
+    // Vector: VectorCompanionT
+    registry.addMethod(
+      MethodName(ReceiverType.Static(Packages.scalettaCollection), StandardTypes.names.VectorT),
+      Vector.empty,
+      standardTypes.VectorCompanionT,
+      FunctionImpl.objectResult(_ => Vector)
+    )
 
     // apply[A](elements: A*): Vector[A]
     registry.addVariadicMethod(
-      MethodName(staticVector, CommonMethodNames.apply),
+      MethodName(ReceiverType.instance(standardTypes.VectorCompanionT), CommonMethodNames.apply),
       Vector.empty,
       VariadicParameter(CommonParameterNames.elements, typeA),
       vectorTc.applyAll(typeA),
-      FunctionImpl.objectResult(args => args.readObject(0))
+      FunctionImpl.objectResult(args => args.readObject(1))
     )
   }
 

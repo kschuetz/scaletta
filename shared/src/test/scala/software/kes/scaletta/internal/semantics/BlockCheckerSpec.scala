@@ -675,8 +675,7 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
         res.attributed.properType shouldBe CoreTypes.IntT
       }
 
-      // TODO: add Vector.apply to library
-      ignore("supports sequence splatting invocation on local variadic def") {
+      it("supports sequence splatting invocation on local variadic def") {
         val res = typeCheck(
           """{
             |  val nums = Vector(41, 43, 47);

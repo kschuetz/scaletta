@@ -1368,8 +1368,9 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
         }
 
         it("should resolve a static singleton through an explicit import") {
-          val name = QualifiedName.Full(Packages.scalettaCollectionVector, Name("Item"))
-          val ast = linkCustom("{ val x: Item.type = 41; x }", ImportScope.importSymbol(name), Vector(Packages.scalettaCollectionVector))
+          val pkg = PackagePath.parseAbsolute("scaletta.collection.custom")
+          val name = QualifiedName.Full(pkg, Name("Item"))
+          val ast = linkCustom("{ val x: Item.type = 41; x }", ImportScope.importSymbol(name), Vector(pkg))
           ascribedType(ast) shouldBe Right(Type.Singleton(TermSymbolId.Static(name)))
         }
 

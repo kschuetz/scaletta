@@ -304,22 +304,19 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
         result.errors shouldBe empty
       }
 
-      // TODO: fix Vector companion object
-      ignore("should successfully compile Vector(...) syntax with homogeneous arguments") {
+      it("should successfully compile Vector(...) syntax with homogeneous arguments") {
         val result = scaletta.compile("Vector(41, 43, 47)")
         result.isSuccess shouldBe true
         result.errors shouldBe empty
       }
 
-      // TODO: fix Vector companion object
-      ignore("should successfully compile Vector.apply with 0 arguments") {
+      it("should successfully compile Vector.apply with 0 arguments") {
         val result = scaletta.compile("Vector.apply()")
         result.isSuccess shouldBe true
         result.errors shouldBe empty
       }
 
-      // TODO: fix Vector companion object
-      ignore("should successfully compile Vector() with 0 arguments") {
+      it("should successfully compile Vector() with 0 arguments") {
         val result = scaletta.compile("Vector()")
         result.isSuccess shouldBe true
         result.errors shouldBe empty
@@ -356,27 +353,9 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
       FunctionImpl.objectResult(args => Option(args.readObject(0)))
     )
 
-    val vectorOverloads = setup.methodRegistry.overloadRegistryFor(
-      MethodName(ReceiverType.Static(PackagePath.root), Name("Vector"))
-    )
-    vectorOverloads.addOverload(
-      Vector(FormalParameter(Name("a"), typeA)),
-      vectorTc.applyAll(typeA),
-      FunctionImpl.objectResult(args => Vector(args.readObject(0)))
-    )
-    vectorOverloads.addOverload(
-      Vector(FormalParameter(Name("a"), typeA), FormalParameter(Name("b"), typeA)),
-      vectorTc.applyAll(typeA),
-      FunctionImpl.objectResult(args => Vector(args.readObject(0), args.readObject(1)))
-    )
-    vectorOverloads.addOverload(
-      Vector(FormalParameter(Name("a"), typeA), FormalParameter(Name("b"), typeA), FormalParameter(Name("c"), typeA)),
-      vectorTc.applyAll(typeA),
-      FunctionImpl.objectResult(args => Vector(args.readObject(0), args.readObject(1), args.readObject(2)))
-    )
 
     setup.methodRegistry.addMethod(
-      MethodName(ReceiverType.Static(Packages.scalettaCollectionVector), Name("empty")),
+      MethodName(ReceiverType.instance(st.VectorCompanionT), Name("empty")),
       Vector.empty,
       vectorTc.applyAll(typeA),
       FunctionImpl.objectResult(_ => Vector.empty)

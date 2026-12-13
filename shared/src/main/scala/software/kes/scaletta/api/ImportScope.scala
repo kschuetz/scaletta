@@ -10,7 +10,6 @@ object ImportScope {
     ImportRule.Wildcard(Packages.scaletta),
     ImportRule.Wildcard(Packages.scalettaCollection),
     ImportRule.Wildcard(Packages.scalettaMath),
-    ImportRule.Package(Packages.scalettaCollectionVector),
   )
 
   def importPackage(paths: PackagePath.Absolute*): ImportScope =
