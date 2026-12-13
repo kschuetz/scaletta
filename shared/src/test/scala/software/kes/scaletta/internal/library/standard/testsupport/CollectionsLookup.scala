@@ -125,6 +125,7 @@ final class CollectionsLookup(methodResolver: MethodResolver) {
       Type.Singleton(TermSymbolId.Static(scalettaCollection.qualify(StandardTypes.names.VectorT)))
 
     val apply: NativeFunctionId = resolve("apply", SignatureQuery.of(SignatureQueryParameter.unknown))
+    val empty: NativeFunctionId = resolve("empty", SignatureQuery.empty)
 
     private def resolve(name: String, query: SignatureQuery): NativeFunctionId =
       methodResolver.resolveBestMethod(companionType, Name(name), query) match {

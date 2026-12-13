@@ -52,7 +52,6 @@ object HofFixture {
         FunctionImpl.objectResult(args => Option(args.readObject(0)))
       )
 
-
       setup.methodRegistry.addMethod(
         MethodName(ReceiverType.instance(CoreTypes.StringT), Name("length")),
         Vector.empty,
@@ -93,13 +92,6 @@ object HofFixture {
         Vector(FormalParameter(Name("key"), typeK)),
         typeV,
         FunctionImpl.objectResult(args => args.readObject(0).asInstanceOf[Map[Any, Any]].apply(args.readObject(1)).asInstanceOf[AnyRef])
-      )
-
-      setup.methodRegistry.addMethod(
-        MethodName(ReceiverType.instance(st.VectorCompanionT), Name("empty")),
-        Vector.empty,
-        vectorTc.applyAll(typeA),
-        FunctionImpl.objectResult(_ => Vector.empty)
       )
 
       setup.methodRegistry.addMethod(

@@ -26,6 +26,14 @@ object VectorOpsRegistration {
       vectorTc.applyAll(typeA),
       FunctionImpl.objectResult(args => args.readObject(1))
     )
+
+    // empty[A]: Vector[A]
+    registry.addMethod(
+      MethodName(ReceiverType.instance(standardTypes.VectorCompanionT), CommonMethodNames.empty),
+      Vector.empty,
+      vectorTc.applyAll(typeA),
+      FunctionImpl.objectResult(_ => Vector.empty)
+    )
   }
 
 }

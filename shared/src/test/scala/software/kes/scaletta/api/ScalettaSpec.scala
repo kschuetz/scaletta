@@ -333,6 +333,24 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
         result.isSuccess shouldBe true
         result.errors shouldBe empty
       }
+
+      it("should successfully compile Vector.empty with type arguments") {
+        val result = scaletta.compile("Vector.empty[Int]()")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile Vector.empty without parens") {
+        val result = scaletta.compile("Vector.empty[Int]")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile fully qualified scaletta.collection.Vector.empty") {
+        val result = scaletta.compile("scaletta.collection.Vector.empty[Int]()")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
     }
   }
 
@@ -351,14 +369,6 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
       Vector(FormalParameter(Name("value"), typeA)),
       optionTc.applyAll(typeA),
       FunctionImpl.objectResult(args => Option(args.readObject(0)))
-    )
-
-
-    setup.methodRegistry.addMethod(
-      MethodName(ReceiverType.instance(st.VectorCompanionT), Name("empty")),
-      Vector.empty,
-      vectorTc.applyAll(typeA),
-      FunctionImpl.objectResult(_ => Vector.empty)
     )
 
     setup.methodRegistry.addMethod(
