@@ -16,6 +16,7 @@ final class CollectionsLookup(methodResolver: MethodResolver) {
       .get(scalettaCollection.qualify(typeName)) match {
       case Some(c: Type.Constructor[TypeId]) => c
       case Some(n: Type.Nominal[TypeId]) => n
+      case Some(s: Type.Singleton[TypeId]) => s
       case Some(other) => throw new AssertionError(s"Type $typeName is not a nominal type or constructor: $other")
       case None => throw new AssertionError(s"Could not find type $typeName")
     }
@@ -129,6 +130,8 @@ final class CollectionsLookup(methodResolver: MethodResolver) {
   }
 
   object list extends ListBase(StandardTypes.names.ListT)
+
+  object nilMethods extends ListBase(StandardTypes.names.NilT)
 
   object vector extends SeqBase(StandardTypes.names.VectorT)
 

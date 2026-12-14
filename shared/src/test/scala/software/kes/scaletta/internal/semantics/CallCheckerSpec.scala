@@ -58,8 +58,43 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
         res.attributed.properType shouldBe expectedListInt
       }
 
+      it("resolves right-associative infix operator :: on Nil receiver") {
+        val res = typeCheckHof("41 :: Nil")
+        res.hasErrors shouldBe false
+        val expectedListInt = TypeApplier.fromNode(hofFixture.listT).applyAll(CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedListInt
+      }
+
+      it("resolves chained right-associative infix operator :: on Nil") {
+        val res = typeCheckHof("41 :: 43 :: Nil")
+        res.hasErrors shouldBe false
+        val expectedListInt = TypeApplier.fromNode(hofFixture.listT).applyAll(CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedListInt
+      }
+
       it("resolves right-associative infix operator ::: with right receiver and left argument") {
         val res = typeCheckHof("sampleListInt() ::: sampleListInt()")
+        res.hasErrors shouldBe false
+        val expectedListInt = TypeApplier.fromNode(hofFixture.listT).applyAll(CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedListInt
+      }
+
+      it("resolves right-associative infix operator ::: on Nil receiver") {
+        val res = typeCheckHof("sampleListInt() ::: Nil")
+        res.hasErrors shouldBe false
+        val expectedListInt = TypeApplier.fromNode(hofFixture.listT).applyAll(CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedListInt
+      }
+
+      it("resolves explicit :: method call on Nil") {
+        val res = typeCheckHof("Nil.::(41)")
+        res.hasErrors shouldBe false
+        val expectedListInt = TypeApplier.fromNode(hofFixture.listT).applyAll(CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedListInt
+      }
+
+      it("resolves explicit ::: method call on Nil") {
+        val res = typeCheckHof("Nil.:::(sampleListInt())")
         res.hasErrors shouldBe false
         val expectedListInt = TypeApplier.fromNode(hofFixture.listT).applyAll(CoreTypes.IntT)
         res.attributed.properType shouldBe expectedListInt

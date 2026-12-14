@@ -280,6 +280,30 @@ final class CollectionsSpec extends AnyFunSpec with Matchers {
           interpreter.run(emptyContextReader).value[Any]() shouldBe List(43, 61)
         }
       }
+
+      describe(":: (cons)") {
+        it("should prepend element to Nil") {
+          val expr = NativeCall(stdLib.collections.nilMethods.consOp, Vector(object_(Nil), int(41)))
+          runExpression(expr) shouldBe List(41)
+        }
+
+        it("should prepend element to non-empty List") {
+          val expr = NativeCall(stdLib.collections.list.consOp, Vector(object_(List(43, 47)), int(41)))
+          runExpression(expr) shouldBe List(41, 43, 47)
+        }
+      }
+
+      describe("::: (concatList)") {
+        it("should concatenate prefix list with Nil") {
+          val expr = NativeCall(stdLib.collections.nilMethods.concatListOp, Vector(object_(Nil), object_(List(41, 43))))
+          runExpression(expr) shouldBe List(41, 43)
+        }
+
+        it("should concatenate prefix list with non-empty List") {
+          val expr = NativeCall(stdLib.collections.list.concatListOp, Vector(object_(List(47, 53)), object_(List(41, 43))))
+          runExpression(expr) shouldBe List(41, 43, 47, 53)
+        }
+      }
     }
 
     describe("Vector") {

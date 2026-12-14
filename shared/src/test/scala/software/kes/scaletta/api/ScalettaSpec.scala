@@ -411,6 +411,40 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
       }
     }
 
+    describe("Standard library Nil object operations") {
+      val scaletta = Scaletta.create()
+
+      it("should successfully compile 41 :: Nil") {
+        val result = scaletta.compile("41 :: Nil")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile chained 41 :: 43 :: Nil") {
+        val result = scaletta.compile("41 :: 43 :: Nil")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile List(41, 43) ::: Nil") {
+        val result = scaletta.compile("List(41, 43) ::: Nil")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile explicit Nil.::(41)") {
+        val result = scaletta.compile("Nil.::(41)")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+
+      it("should successfully compile explicit Nil.:::(List(41, 43))") {
+        val result = scaletta.compile("Nil.:::(List(41, 43))")
+        result.isSuccess shouldBe true
+        result.errors shouldBe empty
+      }
+    }
+
     describe("Standard library Set companion object") {
       val scaletta = Scaletta.create()
 
