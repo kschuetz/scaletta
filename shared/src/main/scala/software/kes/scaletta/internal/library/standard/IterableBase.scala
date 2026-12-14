@@ -130,6 +130,105 @@ trait IterableBase extends CollectionStrategy {
     makeResult(builder).asInstanceOf[AnyRef]
   }
 
+  def prependedImpl(reader: ArgumentReader): AnyRef = {
+    val receiver = reader.readObject(0)
+    val elem = reader.readObject(1)
+    val builder = makeBuilder()
+    addElement(builder, elem)
+    val iter = toIterator(receiver)
+    while (iter.hasNext) {
+      addElement(builder, iter.next())
+    }
+    makeResult(builder).asInstanceOf[AnyRef]
+  }
+
+  def appendedImpl(reader: ArgumentReader): AnyRef = {
+    val receiver = reader.readObject(0)
+    val elem = reader.readObject(1)
+    val builder = makeBuilder()
+    val iter = toIterator(receiver)
+    while (iter.hasNext) {
+      addElement(builder, iter.next())
+    }
+    addElement(builder, elem)
+    makeResult(builder).asInstanceOf[AnyRef]
+  }
+
+  def prependedAllImpl(reader: ArgumentReader): AnyRef = {
+    val receiver = reader.readObject(0)
+    val prefix = reader.readObject(1).asInstanceOf[IterableOnce[Any]]
+    val builder = makeBuilder()
+    val iterPrefix = prefix.iterator
+    while (iterPrefix.hasNext) {
+      addElement(builder, iterPrefix.next())
+    }
+    val iter = toIterator(receiver)
+    while (iter.hasNext) {
+      addElement(builder, iter.next())
+    }
+    makeResult(builder).asInstanceOf[AnyRef]
+  }
+
+  def appendedAllImpl(reader: ArgumentReader): AnyRef = {
+    val receiver = reader.readObject(0)
+    val suffix = reader.readObject(1).asInstanceOf[IterableOnce[Any]]
+    val builder = makeBuilder()
+    val iter = toIterator(receiver)
+    while (iter.hasNext) {
+      addElement(builder, iter.next())
+    }
+    val iterSuffix = suffix.iterator
+    while (iterSuffix.hasNext) {
+      addElement(builder, iterSuffix.next())
+    }
+    makeResult(builder).asInstanceOf[AnyRef]
+  }
+
+  def padToImpl(reader: ArgumentReader): AnyRef = {
+    val receiver = reader.readObject(0)
+    val len = reader.readInt(1)
+    val elem = reader.readObject(2)
+    val builder = makeBuilder()
+    val iter = toIterator(receiver)
+    var count = 0
+    while (iter.hasNext) {
+      addElement(builder, iter.next())
+      count += 1
+    }
+    while (count < len) {
+      addElement(builder, elem)
+      count += 1
+    }
+    makeResult(builder).asInstanceOf[AnyRef]
+  }
+
+  def patchImpl(reader: ArgumentReader): AnyRef = {
+    val receiver = reader.readObject(0)
+    val from = math.max(0, reader.readInt(1))
+    val other = reader.readObject(2).asInstanceOf[IterableOnce[Any]]
+    val replaced = math.max(0, reader.readInt(3))
+    val builder = makeBuilder()
+    val iter = toIterator(receiver)
+    var index = 0
+    while (index < from && iter.hasNext) {
+      addElement(builder, iter.next())
+      index += 1
+    }
+    val otherIter = other.iterator
+    while (otherIter.hasNext) {
+      addElement(builder, otherIter.next())
+    }
+    var dropped = 0
+    while (dropped < replaced && iter.hasNext) {
+      iter.next()
+      dropped += 1
+    }
+    while (iter.hasNext) {
+      addElement(builder, iter.next())
+    }
+    makeResult(builder).asInstanceOf[AnyRef]
+  }
+
   def zipImpl(reader: ArgumentReader): AnyRef = {
     val receiver = reader.readObject(0)
     val that = reader.readObject(1).asInstanceOf[IterableOnce[Any]]

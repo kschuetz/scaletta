@@ -60,6 +60,28 @@ object VectorStrategy extends IterableBase {
   override def concatImpl(reader: ArgumentReader): AnyRef =
     reader.readObject(0).asInstanceOf[Vector[Any]] ++ reader.readObject(1).asInstanceOf[IterableOnce[Any]]
 
+  override def prependedImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Vector[Any]].prepended(reader.readObject(1))
+
+  override def appendedImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Vector[Any]].appended(reader.readObject(1))
+
+  override def prependedAllImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Vector[Any]].prependedAll(reader.readObject(1).asInstanceOf[IterableOnce[Any]])
+
+  override def appendedAllImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Vector[Any]].appendedAll(reader.readObject(1).asInstanceOf[IterableOnce[Any]])
+
+  override def padToImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Vector[Any]].padTo(reader.readInt(1), reader.readObject(2))
+
+  override def patchImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[Vector[Any]].patch(
+      reader.readInt(1),
+      reader.readObject(2).asInstanceOf[IterableOnce[Any]],
+      reader.readInt(3)
+    )
+
   override def zipImpl(reader: ArgumentReader): AnyRef =
     reader.readObject(0).asInstanceOf[Vector[Any]].zip(reader.readObject(1).asInstanceOf[IterableOnce[Any]])
 
@@ -144,6 +166,34 @@ object ListStrategy extends IterableBase {
 
   override def concatImpl(reader: ArgumentReader): AnyRef =
     reader.readObject(0).asInstanceOf[List[Any]] ++ reader.readObject(1).asInstanceOf[IterableOnce[Any]]
+
+  override def prependedImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[List[Any]].prepended(reader.readObject(1))
+
+  override def appendedImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[List[Any]].appended(reader.readObject(1))
+
+  override def prependedAllImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[List[Any]].prependedAll(reader.readObject(1).asInstanceOf[IterableOnce[Any]])
+
+  override def appendedAllImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[List[Any]].appendedAll(reader.readObject(1).asInstanceOf[IterableOnce[Any]])
+
+  override def padToImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[List[Any]].padTo(reader.readInt(1), reader.readObject(2))
+
+  override def patchImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[List[Any]].patch(
+      reader.readInt(1),
+      reader.readObject(2).asInstanceOf[IterableOnce[Any]],
+      reader.readInt(3)
+    )
+
+  def consImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(0).asInstanceOf[List[Any]].prepended(reader.readObject(1))
+
+  def concatListImpl(reader: ArgumentReader): AnyRef =
+    reader.readObject(1).asInstanceOf[List[Any]] ::: reader.readObject(0).asInstanceOf[List[Any]]
 
   override def zipImpl(reader: ArgumentReader): AnyRef =
     reader.readObject(0).asInstanceOf[List[Any]].zip(reader.readObject(1).asInstanceOf[IterableOnce[Any]])
@@ -463,5 +513,56 @@ object IterableDynamicDelegation {
       case lst: List[_] => lst.zipWithIndex
       case set: Set[_] => set.zipWithIndex
       case it: Iterable[_] => it.zipWithIndex
+    }
+}
+
+object SeqDynamicDelegation {
+  def selectStrategy(receiver: AnyRef): CollectionStrategy =
+    receiver match {
+      case _: Vector[_] => VectorStrategy
+      case _: List[_] => ListStrategy
+      case _ => VectorStrategy
+    }
+
+  def prepended(receiver: AnyRef, elem: Any): AnyRef =
+    receiver match {
+      case vec: Vector[_] => vec.prepended(elem)
+      case lst: List[_] => lst.prepended(elem)
+      case seq: Seq[_] => seq.prepended(elem)
+    }
+
+  def appended(receiver: AnyRef, elem: Any): AnyRef =
+    receiver match {
+      case vec: Vector[_] => vec.appended(elem)
+      case lst: List[_] => lst.appended(elem)
+      case seq: Seq[_] => seq.appended(elem)
+    }
+
+  def prependedAll(receiver: AnyRef, prefix: IterableOnce[Any]): AnyRef =
+    receiver match {
+      case vec: Vector[_] => vec.prependedAll(prefix)
+      case lst: List[_] => lst.prependedAll(prefix)
+      case seq: Seq[_] => seq.prependedAll(prefix)
+    }
+
+  def appendedAll(receiver: AnyRef, suffix: IterableOnce[Any]): AnyRef =
+    receiver match {
+      case vec: Vector[_] => vec.appendedAll(suffix)
+      case lst: List[_] => lst.appendedAll(suffix)
+      case seq: Seq[_] => seq.appendedAll(suffix)
+    }
+
+  def padTo(receiver: AnyRef, len: Int, elem: Any): AnyRef =
+    receiver match {
+      case vec: Vector[_] => vec.padTo(len, elem)
+      case lst: List[_] => lst.padTo(len, elem)
+      case seq: Seq[_] => seq.padTo(len, elem)
+    }
+
+  def patch(receiver: AnyRef, from: Int, other: IterableOnce[Any], replaced: Int): AnyRef =
+    receiver match {
+      case vec: Vector[_] => vec.patch(from, other, replaced)
+      case lst: List[_] => lst.patch(from, other, replaced)
+      case seq: Seq[_] => seq.patch(from, other, replaced)
     }
 }
