@@ -5,6 +5,7 @@ import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
 import software.kes.scaletta.api._
 import software.kes.scaletta.internal.reporting.{CharIndex, Pos}
+import software.kes.scaletta.internal.semantics.{SemanticError, SemanticsTestFixture}
 import software.kes.scaletta.testsupport.DiagnosticMatchers._
 import software.kes.scaletta.testsupport.DiagnosticTestOps._
 import software.kes.scaletta.util.NonEmptyVector
@@ -149,6 +150,25 @@ class DiagnosticSupportSpec extends AnyFunSpec with Matchers {
       val errs = res.shouldFail
       errs.size shouldBe 1
       errs.head.value shouldBe msg
+    }
+  }
+
+  describe("SemanticsTestFixture integration") {
+    val fixture = new SemanticsTestFixture {}
+
+    it("should support fluent .shouldSucceed on typeCheck result") {
+      val attributed = fixture.typeCheck("41").shouldSucceed
+      attributed.properType shouldBe software.kes.scaletta.internal.runtime.CoreTypes.IntT
+    }
+
+    it("should support haveNoErrors matcher on typeCheck result") {
+      val res = fixture.typeCheck("43")
+      res should haveNoErrors
+    }
+
+    it("should support haveErrorOfType matcher on typeCheck failure") {
+      val res = fixture.typeCheck("41: String")
+      res should haveErrorOfType[SemanticError.TypeMismatch]
     }
   }
 }

@@ -11,6 +11,7 @@ import software.kes.scaletta.internal.reporting.{LineMap, LineMapBuilder, Pos}
 import software.kes.scaletta.internal.runtime.CoreTypes
 import software.kes.scaletta.internal.scanner.{IdentifierPolicy, Scanner}
 import software.kes.scaletta.internal.{ScalettaFacade, Universe}
+import software.kes.scaletta.testsupport.{DiagnosticMatchers, DiagnosticTestOps}
 
 object HofFixture {
   def create(): HofFixture = {
@@ -540,7 +541,7 @@ object SemanticsTestFixture {
   }
 }
 
-trait SemanticsTestFixture {
+trait SemanticsTestFixture extends DiagnosticMatchers with DiagnosticTestOps {
   val defaultScaletta: ScalettaFacade = SemanticsTestFixture.defaultScaletta
   val hofFixture: HofFixture = SemanticsTestFixture.defaultHofFixture
 
