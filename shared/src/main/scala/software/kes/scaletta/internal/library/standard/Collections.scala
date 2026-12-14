@@ -23,26 +23,35 @@ object Collections {
       Iterables.registerConcreteCollection(registry, st)(st.ListT, ListStrategy)
       Iterables.registerConcreteCollection(registry, st)(st.VectorT, VectorStrategy)
       Iterables.registerConcreteCollection(registry, st)(st.SetT, SetStrategy)
+      Iterables.registerConcreteCollection(registry, st)(st.SeqT, IterableDynamicStrategy)
 
-      // 3. Concrete Map Registration
+      // 3. Sequence Operations Registrations
+      SeqOpsRegistration.registerSeqOps(registry, st)(st.SeqT, SeqStrategy.dynamicOpsImplementations)
+      SeqOpsRegistration.registerSeqOps(registry, st)(st.ListT, ListStrategy.toSeqOpsImplementations)
+      SeqOpsRegistration.registerSeqOps(registry, st)(st.VectorT, VectorStrategy.toSeqOpsImplementations)
+
+      // 4. List Operations Registration
+      ListOpsRegistration.registerListOps(registry, st)
+
+      // 5. Concrete Map Registration
       MapOpsRegistration.registerMapOps(registry, st)
 
-      // 4. WithFilter Registrations
+      // 6. WithFilter Registrations
       WithFilterOps.registerCollectionMethods(registry, st)(st.ListT, WithFilterOps.list)
       WithFilterOps.registerCollectionMethods(registry, st)(st.VectorT, WithFilterOps.vector)
       WithFilterOps.registerCollectionWithFilterMethods(registry, st)(st.ListWithFilterT, WithFilterOps.list)
       WithFilterOps.registerCollectionWithFilterMethods(registry, st)(st.VectorWithFilterT, WithFilterOps.vector)
 
-      // 5. Concrete Vector Companion Registration
+      // 7. Concrete Vector Companion Registration
       VectorOpsRegistration.registerVectorCompanionOps(registry, st)
 
-      // 6. Concrete List Companion Registration
+      // 8. Concrete List Companion Registration
       ListOpsRegistration.registerListCompanionOps(registry, st)
 
-      // 7. Concrete Set Companion Registration
+      // 9. Concrete Set Companion Registration
       SetOpsRegistration.registerSetCompanionOps(registry, st)
 
-      // 8. Concrete Map Companion Registration
+      // 10. Concrete Map Companion Registration
       MapOpsRegistration.registerMapCompanionOps(registry, st)
     }
 

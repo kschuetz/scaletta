@@ -2,7 +2,7 @@ package software.kes.scaletta.internal.library.standard
 
 import software.kes.scaletta.api.{ArgumentReader, NativeStep}
 import software.kes.scaletta.internal.library.standard.buildingblocks.{FilterFunction, FlatMapFunction, HigherOrderCommon, MapFunction}
-import software.kes.scaletta.internal.library.standard.collection.{CollectionStrategy, IterableOpsRegistration, IterableSupertypeRegistration}
+import software.kes.scaletta.internal.library.standard.collection.{CollectionStrategy, IterableOpsRegistration, IterableSupertypeRegistration, SeqOpsRegistration}
 import software.kes.scaletta.internal.library.standard.higherorder.Step
 
 trait IterableBase extends CollectionStrategy {
@@ -727,6 +727,17 @@ trait IterableBase extends CollectionStrategy {
       dropWhileImpl = Some(dropWhileImpl),
       partitionImpl = Some(partitionImpl),
       spanImpl = Some(spanImpl)
+    )
+
+  def toSeqOpsImplementations: SeqOpsRegistration.Implementations =
+    SeqOpsRegistration.Implementations(
+      prependedImpl = Some(prependedImpl),
+      prependedAllImpl = Some(prependedAllImpl),
+      appendedImpl = Some(appendedImpl),
+      appendedAllImpl = Some(appendedAllImpl),
+      concatImpl = Some(concatImpl),
+      padToImpl = Some(padToImpl),
+      patchImpl = Some(patchImpl)
     )
 
   def toIterableSupertypeImplementations: IterableSupertypeRegistration.SupertypeImplementations =

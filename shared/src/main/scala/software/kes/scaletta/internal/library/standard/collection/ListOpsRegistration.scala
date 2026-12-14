@@ -36,4 +36,27 @@ object ListOpsRegistration {
     )
   }
 
+  def registerListOps(registry: MethodRegistry,
+                      standardTypes: StandardTypes): Unit = {
+    val typeA = Type.variable(0)
+    val listTc = TypeApplier.fromNode(standardTypes.ListT)
+    val receiverType = ReceiverType.instance(listTc.applyAll(typeA))
+
+    // ::(elem: A): List[A]
+    registry.addMethod(
+      MethodName(receiverType, CommonMethodNames.`::`),
+      Vector(FormalParameter(CommonParameterNames.elem, typeA)),
+      listTc.applyAll(typeA),
+      FunctionImpl.objectResult(ListStrategy.consImpl)
+    )
+
+    // :::(prefix: List[A]): List[A]
+    registry.addMethod(
+      MethodName(receiverType, CommonMethodNames.`:::`),
+      Vector(FormalParameter(CommonParameterNames.prefix, listTc.applyAll(typeA))),
+      listTc.applyAll(typeA),
+      FunctionImpl.objectResult(ListStrategy.concatListImpl)
+    )
+  }
+
 }

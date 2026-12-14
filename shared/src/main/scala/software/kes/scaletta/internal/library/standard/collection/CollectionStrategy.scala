@@ -516,6 +516,50 @@ object IterableDynamicDelegation {
     }
 }
 
+object SeqStrategy {
+  val dynamicOpsImplementations: SeqOpsRegistration.Implementations =
+    SeqOpsRegistration.Implementations(
+      prependedImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        val elem = reader.readObject(1)
+        SeqDynamicDelegation.prepended(receiver, elem)
+      }),
+      prependedAllImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        val prefix = reader.readObject(1).asInstanceOf[IterableOnce[Any]]
+        SeqDynamicDelegation.prependedAll(receiver, prefix)
+      }),
+      appendedImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        val elem = reader.readObject(1)
+        SeqDynamicDelegation.appended(receiver, elem)
+      }),
+      appendedAllImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        val suffix = reader.readObject(1).asInstanceOf[IterableOnce[Any]]
+        SeqDynamicDelegation.appendedAll(receiver, suffix)
+      }),
+      concatImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        val that = reader.readObject(1).asInstanceOf[IterableOnce[Any]]
+        IterableDynamicDelegation.concat(receiver, that)
+      }),
+      padToImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        val len = reader.readInt(1)
+        val elem = reader.readObject(2)
+        SeqDynamicDelegation.padTo(receiver, len, elem)
+      }),
+      patchImpl = Some(reader => {
+        val receiver = reader.readObject(0)
+        val from = reader.readInt(1)
+        val other = reader.readObject(2).asInstanceOf[IterableOnce[Any]]
+        val replaced = reader.readInt(3)
+        SeqDynamicDelegation.patch(receiver, from, other, replaced)
+      })
+    )
+}
+
 object SeqDynamicDelegation {
   def selectStrategy(receiver: AnyRef): CollectionStrategy =
     receiver match {
