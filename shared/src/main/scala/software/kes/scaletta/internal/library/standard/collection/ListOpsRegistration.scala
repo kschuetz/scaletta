@@ -18,6 +18,14 @@ object ListOpsRegistration {
       FunctionImpl.objectResult(_ => List)
     )
 
+    // Nil: NilT
+    registry.addMethod(
+      MethodName(ReceiverType.Static(Packages.scalettaCollection), StandardTypes.names.NilT),
+      Vector.empty,
+      standardTypes.NilT,
+      FunctionImpl.objectResult(_ => Nil)
+    )
+
     // apply[A](elements: A*): List[A]
     registry.addVariadicMethod(
       MethodName(ReceiverType.instance(standardTypes.ListCompanionT), CommonMethodNames.apply),

@@ -144,6 +144,12 @@ final class CollectionsLookup(methodResolver: MethodResolver) {
 
   object vectorWithFilter extends CollectionWithFilterBase(StandardTypes.names.VectorWithFilterT)
 
+  val nil: NativeFunctionId =
+    methodResolver.resolveBestStaticFunction(scalettaCollection.qualify(StandardTypes.names.NilT), SignatureQuery.empty) match {
+      case Right(method) => method.nativeFunctionId
+      case Left(err) => throw new AssertionError(s"Could not resolve Nil: $err")
+    }
+
   object vectorCompanion {
     private val companionType: Type[TypeId] =
       Type.Singleton(TermSymbolId.Static(scalettaCollection.qualify(StandardTypes.names.VectorT)))

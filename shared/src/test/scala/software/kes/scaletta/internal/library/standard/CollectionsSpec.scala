@@ -570,6 +570,13 @@ final class CollectionsSpec extends AnyFunSpec with Matchers {
           }
         }
       }
+
+      describe("Nil") {
+        it("should summon the Nil singleton value") {
+          val expr = NativeCall(stdLib.collections.nil, Vector.empty)
+          runExpression(expr) shouldBe Nil
+        }
+      }
     }
   }
 }
