@@ -36,6 +36,50 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
       }
     }
 
+    describe("right-associative and left-associative sequence infix operators") {
+      it("resolves right-associative infix operator +: with right receiver and left argument") {
+        val res = typeCheckHof("41 +: sampleVectorInt()")
+        res.hasErrors shouldBe false
+        val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedVecInt
+        res.attributed.value match {
+          case TypedPhase.Call.Infix(left, op, _, right) =>
+            left.properType shouldBe CoreTypes.IntT
+            right.properType shouldBe expectedVecInt
+            op.value shouldBe a[TypedInfo.MethodCall]
+          case other => fail(s"Expected Infix Call, got $other")
+        }
+      }
+
+      it("resolves right-associative infix operator :: with right receiver and left argument") {
+        val res = typeCheckHof("41 :: sampleListInt()")
+        res.hasErrors shouldBe false
+        val expectedListInt = TypeApplier.fromNode(hofFixture.listT).applyAll(CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedListInt
+      }
+
+      it("resolves right-associative infix operator ::: with right receiver and left argument") {
+        val res = typeCheckHof("sampleListInt() ::: sampleListInt()")
+        res.hasErrors shouldBe false
+        val expectedListInt = TypeApplier.fromNode(hofFixture.listT).applyAll(CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedListInt
+      }
+
+      it("resolves left-associative infix operator :+ with left receiver and right argument") {
+        val res = typeCheckHof("sampleVectorInt() :+ 41")
+        res.hasErrors shouldBe false
+        val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedVecInt
+      }
+
+      it("resolves infix operator ++ with left receiver and right argument") {
+        val res = typeCheckHof("sampleVectorInt() ++ sampleVectorInt()")
+        res.hasErrors shouldBe false
+        val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
+        res.attributed.properType shouldBe expectedVecInt
+      }
+    }
+
     describe("bidirectional type flow for closures") {
       it("infers parameter and return types for unannotated receiver lambda (Some(41).map(x => x + 2))") {
         val res = typeCheckHof("Some(41).map(x => x + 2)")

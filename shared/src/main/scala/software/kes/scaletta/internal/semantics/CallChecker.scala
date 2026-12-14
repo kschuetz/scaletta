@@ -54,17 +54,24 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                      scope: UnifiedScope,
                      state: TypeCheckerState,
                      expectedType: Option[ProperType[TypeId]] = None): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
-    val (leftAttr, s1) = checkExpr(left, scope, state, None)
-    val (attrTypeArgs, sTypeArgs) = checkTypeArgs(typeArgs, s1)
-
     operation.value match {
+      case LinkedInfo.MethodCandidates(nameStr, _, candidates) if nameStr.endsWith(":") =>
+        val (attrTypeArgs, sTypeArgs) = checkTypeArgs(typeArgs, state)
+        checkRightAssocInfixCandidates(candidates, nameStr, left, operation, typeArgs, attrTypeArgs, right, begin, end, scope, sTypeArgs, expectedType)
+
       case LinkedInfo.MethodCandidates(nameStr, _, candidates) =>
+        val (leftAttr, s1) = checkExpr(left, scope, state, None)
+        val (attrTypeArgs, sTypeArgs) = checkTypeArgs(typeArgs, s1)
         checkInfixCandidates(candidates, nameStr, isMethod = true, leftAttr, operation, typeArgs, attrTypeArgs, right, begin, end, scope, sTypeArgs, expectedType)
 
       case LinkedInfo.StaticFunctionCandidates(nameStr, _, candidates) =>
+        val (leftAttr, s1) = checkExpr(left, scope, state, None)
+        val (attrTypeArgs, sTypeArgs) = checkTypeArgs(typeArgs, s1)
         checkInfixCandidates(candidates, nameStr, isMethod = false, leftAttr, operation, typeArgs, attrTypeArgs, right, begin, end, scope, sTypeArgs, expectedType)
 
       case other =>
+        val (leftAttr, s1) = checkExpr(left, scope, state, None)
+        val (attrTypeArgs, sTypeArgs) = checkTypeArgs(typeArgs, s1)
         val err = other match {
           case LinkedInfo.Error(e) => e
           case _ => SemanticError.UnknownIdentifier(other.toString)
@@ -939,6 +946,76 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
           begin,
           end,
           s2
+        )
+    }
+  }
+
+  private def checkRightAssocInfixCandidates(candidates: Vector[NativeFunctionDefinition],
+                                             nameStr: String,
+                                             left: Pos[LinkedPhase.Expression[Pos]],
+                                             operation: Pos[LinkedPhase.Ident],
+                                             typeArgs: Vector[Pos[LinkedPhase.TypeArgument[Pos]]],
+                                             attrTypeArgs: Vector[Attributed[TypedPhase.TypeArgument[Attributed]]],
+                                             right: Pos[LinkedPhase.Expression[Pos]],
+                                             begin: CharIndex,
+                                             end: CharIndex,
+                                             scope: UnifiedScope,
+                                             state: TypeCheckerState,
+                                             expectedType: Option[ProperType[TypeId]]): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
+    prepareTypeArgsAndSubs(candidates, typeArgs, attrTypeArgs, isMethod = true, begin, end, state) match {
+      case TypeArgsResult.ArityMismatch(err, sCandidates) =>
+        val (rightAttr, s1) = checkExpr(right, scope, sCandidates, None)
+        val (leftAttr, s2) = checkExpr(left, scope, s1, None)
+        val typedInfo = TypedInfo.Error(err)
+        val attrOp = attrIdent(typedInfo, operation.begin, operation.end, CoreTypes.NothingT)
+        val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Infix(leftAttr, attrOp, attrTypeArgs, rightAttr), begin, end, CoreTypes.NothingT)
+        (attr, s2)
+
+      case TypeArgsResult.Success(effectiveCandidates, explicitSubs, sCandidates) =>
+        val (rightAttr, sRight) = checkExpr(right, scope, sCandidates, None)
+        val rightType = rightAttr.properType
+        val receiverType = Some(rightType)
+        val (applicableCandidates, initialSubs) = filterCandidatesAndInferReceiverSubs(
+          effectiveCandidates,
+          receiverType,
+          isMethod = true,
+          explicitSubs
+        )
+        val candidateFormalTypes = candidateFormalParamTypes(applicableCandidates, 0, 0, isMethod = true, initialSubs)
+        val expectedResult = computeCandidateExpectedType(candidateFormalTypes, left)
+        val isConflict = expectedResult match {
+          case CandidateExpectedTypeResult.DivergentConflict => true
+          case _ => false
+        }
+        val (leftAttr, sLeft) = if (isConflict) {
+          checkExpr(left, scope, sRight, None)
+        } else {
+          val expectedLeftType = expectedResult match {
+            case CandidateExpectedTypeResult.Expected(expT) => Some(expT)
+            case _ => None
+          }
+          checkArgumentWithExpected(left, expectedLeftType, scope, sRight)
+        }
+        val leftType = leftAttr.properType
+        val argTypes = Vector(Vector(leftType))
+
+        resolveAndAttributeCandidateCall(
+          applicableCandidates,
+          nameStr,
+          isMethod = true,
+          receiverType,
+          argTypes,
+          explicitSubs,
+          expectedType,
+          (typedInfo, retType) => {
+            val attrOp = attrIdent(typedInfo, operation.begin, operation.end, retType)
+            Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Call.Infix(leftAttr, attrOp, attrTypeArgs, rightAttr), begin, end, retType)
+          },
+          isConflict,
+          applicableCandidates.size,
+          begin,
+          end,
+          sLeft
         )
     }
   }

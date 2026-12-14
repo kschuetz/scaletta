@@ -94,12 +94,15 @@ final class Linker private(methodResolver: MethodResolver,
         )
 
       case DesugaredPhase.Call.Infix(left, operation, typeArgs, right) =>
-        val receiverTypeOpt = resolveReceiverType(left.value, scope)
-        val rightParam = extractAscribedType(right.value, scope) match {
+        val isRightAssoc = operation.value.name.endsWith(":")
+        val receiverExpr = if (isRightAssoc) right else left
+        val argExpr = if (isRightAssoc) left else right
+        val receiverTypeOpt = resolveReceiverType(receiverExpr.value, scope)
+        val argParam = extractAscribedType(argExpr.value, scope) match {
           case Some(t) => SignatureQueryParameter.OfType(t)
           case None => SignatureQueryParameter.Unknown
         }
-        val query = SignatureQuery.of(rightParam)
+        val query = SignatureQuery.of(argParam)
         val opName = operation.value.name
         val linkedOpInfo = if (scope.isDisallowedSelfRef(opName)) {
           LinkedInfo.Error(SemanticError.RecursiveReference(opName))
@@ -113,7 +116,7 @@ final class Linker private(methodResolver: MethodResolver,
           if (candidates.nonEmpty) {
             LinkedInfo.MethodCandidates(opName, Vector(1), candidates.toVector)
           } else {
-            val ascribedArgs = extractAscribedType(right.value, scope).toVector
+            val ascribedArgs = extractAscribedType(argExpr.value, scope).fold(Vector.empty[ProperType[TypeId]])(t => Vector(t))
             val err = receiverTypeOpt match {
               case Some(recType) => SemanticError.NoSuchMethod(recType, opName, ascribedArgs)
               case None => SemanticError.NoSuchFunction(opName, ascribedArgs)

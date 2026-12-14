@@ -1044,6 +1044,34 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
         }
       }
 
+      it("should resolve right-associative colon-ending infix operators with right operand as receiver") {
+        val ast = link("{ val sampleVector: Vector[Int] = null; 41 +: sampleVector }")
+        ast match {
+          case LinkedPhase.Block(_, result) =>
+            result.value match {
+              case LinkedPhase.Call.Infix(left, op, _, right) =>
+                left.value match {
+                  case LinkedPhase.Literal.IntLiteral(41) =>
+                  case other => fail(s"Expected IntLiteral(41), got $other")
+                }
+                op.value match {
+                  case LinkedInfo.MethodCandidates(name, arities, candidates) =>
+                    name shouldBe "+:"
+                    arities shouldBe Vector(1)
+                    candidates.nonEmpty shouldBe true
+                  case other => fail(s"Expected MethodCandidates for +:, got $other")
+                }
+                right.value match {
+                  case LinkedPhase.Reference(id) =>
+                    id.value shouldBe LinkedInfo.Local(0, 0, "sampleVector", LocalBindingKind.Val)
+                  case other => fail(s"Expected Reference, got $other")
+                }
+              case other => fail(s"Expected Call.Infix, got $other")
+            }
+          case other => fail(s"Expected Block, got $other")
+        }
+      }
+
       it("should resolve qualified static function calls") {
         val ast = link("scaletta.math.sqrt(16.0)")
         ast match {
