@@ -850,6 +850,86 @@ class ParserComplexExampleSpec extends AnyFunSuite with Matchers {
       )
   }
 
+  // Chained Infix Sequence Prepending, Appending, and Arithmetic Precedence
+  test(example) {
+    """(a + 1) +: (b * 2) +: Vector(41, 43) :+ (c - 3)""" shouldParseTo
+      infix(
+        infix(
+          infix(ref("a"), "+", lit(1)),
+          "+:",
+          infix(
+            infix(ref("b"), "*", lit(2)),
+            "+:",
+            callSimple(ref("Vector"), lit(41), lit(43))
+          )
+        ),
+        ":+",
+        infix(ref("c"), "-", lit(3))
+      )
+  }
+
+  // Chained List Cons and Prefix Concatenation
+  test(example) {
+    """11 :: (x + y) :: (z * 2) :: Nil""" shouldParseTo
+      infix(
+        lit(11),
+        "::",
+        infix(
+          infix(ref("x"), "+", ref("y")),
+          "::",
+          infix(
+            infix(ref("z"), "*", lit(2)),
+            "::",
+            ref("Nil")
+          )
+        )
+      )
+  }
+
+  // Combined List Prefix Concatenation with Cons Operations
+  test(example) {
+    """List(11, 13) ::: List(17, 19) ::: (23 :: 29 :: Nil)""" shouldParseTo
+      infix(
+        callSimple(ref("List"), lit(11), lit(13)),
+        ":::",
+        infix(
+          callSimple(ref("List"), lit(17), lit(19)),
+          ":::",
+          infix(lit(23), "::", infix(lit(29), "::", ref("Nil")))
+        )
+      )
+  }
+
+  // Mixed Sequence Concatenation and Prepending Operators
+  test(example) {
+    """(v1 :++ v2) ++ (v3 ++: v4)""" shouldParseTo
+      infix(
+        infix(ref("v1"), ":++", ref("v2")),
+        "++",
+        infix(ref("v3"), "++:", ref("v4"))
+      )
+  }
+
+  // Multi-Step Block Pipeline with Sequence Padding and Patching
+  test(example) {
+    """{
+      |  val base = Vector(41, 43)
+      |  val extended = 37 +: base :+ 47
+      |  val combined = extended ++ Vector(53, 59)
+      |  val padded = combined.padTo(8, 0)
+      |  val patched = padded.patch(1, Vector(11, 13), 2)
+      |  patched
+      |}""".stripMargin shouldParseTo
+      block(
+        ref("patched"),
+        valId("base", callSimple(ref("Vector"), lit(41), lit(43))),
+        valId("extended", infix(infix(lit(37), "+:", ref("base")), ":+", lit(47))),
+        valId("combined", infix(ref("extended"), "++", callSimple(ref("Vector"), lit(53), lit(59)))),
+        valId("padded", callSimple(select(ref("combined"), "padTo"), lit(8), lit(0))),
+        valId("patched", callSimple(select(ref("padded"), "patch"), lit(1), callSimple(ref("Vector"), lit(11), lit(13)), lit(2)))
+      )
+  }
+
   private def example(implicit pos: Position): String =
     s"Example on line ${pos.lineNumber}"
 
