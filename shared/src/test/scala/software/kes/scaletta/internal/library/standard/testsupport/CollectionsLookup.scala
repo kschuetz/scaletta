@@ -75,6 +75,28 @@ final class CollectionsLookup(methodResolver: MethodResolver) {
     val mkStringPrefixSepSuffix: NativeFunctionId = resolve("mkString", SignatureQuery.of(SignatureQueryParameter.unknown, SignatureQueryParameter.unknown, SignatureQueryParameter.unknown))
   }
 
+  abstract class SeqBase(typeName: Name) extends CollectionBase(typeName) {
+    lazy val prepended: NativeFunctionId = resolve("prepended", SignatureQuery.of(SignatureQueryParameter.unknown))
+    lazy val prependOp: NativeFunctionId = resolve("+:", SignatureQuery.of(SignatureQueryParameter.unknown))
+    lazy val prependedAll: NativeFunctionId = resolve("prependedAll", SignatureQuery.of(SignatureQueryParameter.unknown))
+    lazy val prependAllOp: NativeFunctionId = resolve("++:", SignatureQuery.of(SignatureQueryParameter.unknown))
+
+    lazy val appended: NativeFunctionId = resolve("appended", SignatureQuery.of(SignatureQueryParameter.unknown))
+    lazy val appendOp: NativeFunctionId = resolve(":+", SignatureQuery.of(SignatureQueryParameter.unknown))
+    lazy val appendedAll: NativeFunctionId = resolve("appendedAll", SignatureQuery.of(SignatureQueryParameter.unknown))
+    lazy val appendAllOp: NativeFunctionId = resolve(":++", SignatureQuery.of(SignatureQueryParameter.unknown))
+
+    lazy val concatOp: NativeFunctionId = resolve("++", SignatureQuery.of(SignatureQueryParameter.unknown))
+
+    lazy val padTo: NativeFunctionId = resolve("padTo", SignatureQuery.of(SignatureQueryParameter.unknown, SignatureQueryParameter.unknown))
+    lazy val patch: NativeFunctionId = resolve("patch", SignatureQuery.of(SignatureQueryParameter.unknown, SignatureQueryParameter.unknown, SignatureQueryParameter.unknown))
+  }
+
+  abstract class ListBase(typeName: Name) extends SeqBase(typeName) {
+    lazy val consOp: NativeFunctionId = resolve("::", SignatureQuery.of(SignatureQueryParameter.unknown))
+    lazy val concatListOp: NativeFunctionId = resolve(":::", SignatureQuery.of(SignatureQueryParameter.unknown))
+  }
+
   abstract class CollectionWithFilterBase(typeName: Name) extends MethodLookupBase(typeName) {
     val foreach: NativeFunctionId = resolve("foreach", SignatureQuery.of(SignatureQueryParameter.unknown))
   }
@@ -106,9 +128,11 @@ final class CollectionsLookup(methodResolver: MethodResolver) {
     val filterKeys: NativeFunctionId = resolve("filterKeys", SignatureQuery.of(SignatureQueryParameter.unknown))
   }
 
-  object list extends CollectionBase(StandardTypes.names.ListT)
+  object list extends ListBase(StandardTypes.names.ListT)
 
-  object vector extends CollectionBase(StandardTypes.names.VectorT)
+  object vector extends SeqBase(StandardTypes.names.VectorT)
+
+  object seq extends SeqBase(StandardTypes.names.SeqT)
 
   object set extends CollectionBase(StandardTypes.names.SetT)
 

@@ -3,6 +3,15 @@ package software.kes.scaletta.internal.library.standard
 import software.kes.scaletta.api.Name
 
 object CommonMethodNames {
+  final val `+:` = Name("+:")
+  final val `++` = Name("++")
+  final val `++:` = Name("++:")
+  final val `:+` = Name(":+")
+  final val `:++` = Name(":++")
+  final val `::` = Name("::")
+  final val `:::` = Name(":::")
+  final val appended = Name("appended")
+  final val appendedAll = Name("appendedAll")
   final val apply = Name("apply")
   final val concat = Name("concat")
   final val contains = Name("contains")
@@ -35,7 +44,11 @@ object CommonMethodNames {
   final val mapValues = Name("mapValues")
   final val mkString = Name("mkString")
   final val nonEmpty = Name("nonEmpty")
+  final val padTo = Name("padTo")
   final val partition = Name("partition")
+  final val patch = Name("patch")
+  final val prepended = Name("prepended")
+  final val prependedAll = Name("prependedAll")
   final val reduceLeft = Name("reduceLeft")
   final val reduceLeftOption = Name("reduceLeftOption")
   final val removed = Name("removed")
