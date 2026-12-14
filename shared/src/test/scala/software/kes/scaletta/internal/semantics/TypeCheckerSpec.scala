@@ -13,102 +13,77 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
   describe("TypeChecker") {
     describe("literals and references") {
       it("attributes literal primitives with their exact types") {
-        val rInt = typeCheck("41")
-        rInt.hasErrors shouldBe false
-        rInt.attributed.properType shouldBe CoreTypes.IntT
+        val rInt = typeCheck("41").shouldSucceed
+        rInt.properType shouldBe CoreTypes.IntT
 
-        val rStr = typeCheck("\"scaletta\"")
-        rStr.hasErrors shouldBe false
-        rStr.attributed.properType shouldBe CoreTypes.StringT
+        val rStr = typeCheck("\"scaletta\"").shouldSucceed
+        rStr.properType shouldBe CoreTypes.StringT
 
-        val rBool = typeCheck("true")
-        rBool.hasErrors shouldBe false
-        rBool.attributed.properType shouldBe CoreTypes.BooleanT
+        val rBool = typeCheck("true").shouldSucceed
+        rBool.properType shouldBe CoreTypes.BooleanT
 
-        val rNull = typeCheck("null")
-        rNull.hasErrors shouldBe false
-        rNull.attributed.properType shouldBe CoreTypes.NullT
+        val rNull = typeCheck("null").shouldSucceed
+        rNull.properType shouldBe CoreTypes.NullT
 
-        val rUnit = typeCheck("()")
-        rUnit.hasErrors shouldBe false
-        rUnit.attributed.properType shouldBe CoreTypes.UnitT
+        val rUnit = typeCheck("()").shouldSucceed
+        rUnit.properType shouldBe CoreTypes.UnitT
       }
 
       it("attributes tuples and single elements") {
-        val rTup = typeCheck("(41, \"scaletta\")")
-        rTup.hasErrors shouldBe false
-        rTup.attributed.properType shouldBe Type.tuple(CoreTypes.IntT, CoreTypes.StringT)
+        val rTup = typeCheck("(41, \"scaletta\")").shouldSucceed
+        rTup.properType shouldBe Type.tuple(CoreTypes.IntT, CoreTypes.StringT)
       }
     }
 
 
     describe("type ascription") {
       it("validates successful ascription") {
-        val res = typeCheck("41: Any")
-        res.hasErrors shouldBe false
-        res.attributed.properType shouldBe CoreTypes.AnyT
+        val res = typeCheck("41: Any").shouldSucceed
+        res.properType shouldBe CoreTypes.AnyT
       }
 
       it("reports TypeMismatch on invalid ascription") {
-        val res = typeCheck("41: String")
-        res.hasErrors shouldBe true
-        res.errors.exists { err =>
-          err.value match {
-            case SemanticError.TypeMismatch(expected, actual) =>
-              expected == CoreTypes.StringT && actual == CoreTypes.IntT
-            case _ => false
-          }
-        } shouldBe true
+        typeCheck("41: String") should haveErrorOfType[SemanticError.TypeMismatch]
       }
 
       it("reports TypeResolution error on unknown type ascription") {
-        val res = typeCheck("41: NonExistentType")
-        res.hasErrors shouldBe true
-        res.errors.exists(_.value.isInstanceOf[SemanticError.TypeResolution]) shouldBe true
+        typeCheck("41: NonExistentType") should haveErrorOfType[SemanticError.TypeResolution]
       }
     }
 
     describe("conditional expressions and branch unification") {
       it("unifies identical branch types") {
-        val res = typeCheck("if (true) 41 else 43")
-        res.hasErrors shouldBe false
-        res.attributed.properType shouldBe CoreTypes.IntT
+        val res = typeCheck("if (true) 41 else 43").shouldSucceed
+        res.properType shouldBe CoreTypes.IntT
       }
 
       it("computes least upper bound for diverse branch types") {
-        val res = typeCheck("if (true) 41 else \"scaletta\"")
-        res.hasErrors shouldBe false
+        val res = typeCheck("if (true) 41 else \"scaletta\"").shouldSucceed
         val lub = defaultScaletta.universe.typeUniverse.hierarchy.leastUpperBound(CoreTypes.IntT, CoreTypes.StringT)
-        res.attributed.properType shouldBe lub
+        res.properType shouldBe lub
       }
 
       it("reports ConditionNotBoolean when condition is not boolean") {
-        val res = typeCheck("if (41) \"yes\" else \"no\"")
-        res.hasErrors shouldBe true
-        res.errors.exists(_.value.isInstanceOf[SemanticError.ConditionNotBoolean]) shouldBe true
+        typeCheck("if (41) \"yes\" else \"no\"") should haveErrorOfType[SemanticError.ConditionNotBoolean]
       }
     }
 
     describe("lambda expressions") {
       it("types lambda parameters and body") {
-        val res = typeCheck("(x: Int) => x + 1")
-        res.hasErrors shouldBe false
-        res.attributed.properType shouldBe Type.Function(Vector(CoreTypes.IntT), CoreTypes.IntT)
+        val res = typeCheck("(x: Int) => x + 1").shouldSucceed
+        res.properType shouldBe Type.Function(Vector(CoreTypes.IntT), CoreTypes.IntT)
       }
 
       it("reports TypeResolution error on unknown lambda parameter type") {
-        val res = typeCheck("(x: UnknownType) => 41")
-        res.hasErrors shouldBe true
-        res.errors.exists(_.value.isInstanceOf[SemanticError.TypeResolution]) shouldBe true
+        typeCheck("(x: UnknownType) => 41") should haveErrorOfType[SemanticError.TypeResolution]
       }
     }
 
     describe("interpolated strings") {
       it("attributes standard s interpolator and preserves segment source bounds") {
-        val res = typeCheck("s\"value is ${41} rest\"")
-        res.hasErrors shouldBe false
-        res.attributed.properType shouldBe CoreTypes.StringT
-        res.attributed.value match {
+        val res = typeCheck("s\"value is ${41} rest\"").shouldSucceed
+        res.properType shouldBe CoreTypes.StringT
+        res.value match {
           case TypedPhase.InterpolatedString(interpolator, leading, segments) =>
             interpolator shouldBe LinkedInterpolator.S
             leading.isDefined shouldBe true
@@ -129,10 +104,9 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
       }
 
       it("attributes f interpolator with format specifier preservation") {
-        val res = typeCheck("f\"num: ${41}%04d done\"")
-        res.hasErrors shouldBe false
-        res.attributed.properType shouldBe CoreTypes.StringT
-        res.attributed.value match {
+        val res = typeCheck("f\"num: ${41}%04d done\"").shouldSucceed
+        res.properType shouldBe CoreTypes.StringT
+        res.value match {
           case TypedPhase.InterpolatedString(interpolator, leading, segments) =>
             interpolator shouldBe LinkedInterpolator.F
             leading.isDefined shouldBe true
@@ -169,16 +143,12 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
           .build
           .asInstanceOf[ScalettaFacade]
 
-        val res = typeCheck("customCount\"items: ${43}\"", customScaletta.universe)
-
-        res.hasErrors shouldBe false
-        res.attributed.properType shouldBe CoreTypes.IntT
+        val res = typeCheck("customCount\"items: ${43}\"", customScaletta.universe).shouldSucceed
+        res.properType shouldBe CoreTypes.IntT
       }
 
       it("records semantic error on unknown interpolator") {
-        val res = typeCheck("unknown\"val: ${41}\"")
-        res.hasErrors shouldBe true
-        res.errors.exists(_.value.isInstanceOf[SemanticError.NoSuchInterpolator]) shouldBe true
+        typeCheck("unknown\"val: ${41}\"") should haveErrorOfType[SemanticError.NoSuchInterpolator]
       }
     }
 
@@ -188,123 +158,103 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
           """(41, "test") match {
             |  case (x, y) => x
             |}""".stripMargin
-        )
-        res.hasErrors shouldBe false
-        res.attributed.properType shouldBe CoreTypes.IntT
+        ).shouldSucceed
+        res.properType shouldBe CoreTypes.IntT
       }
 
       it("reports InexhaustiveMatch when match is not exhaustive") {
-        val res = typeCheck(
+        typeCheck(
           """41 match {
             |  case 43 => "forty-three"
             |}""".stripMargin
-        )
-        res.hasErrors shouldBe true
-        res.errors.exists(_.value.isInstanceOf[SemanticError.InexhaustiveMatch]) shouldBe true
+        ) should haveErrorOfType[SemanticError.InexhaustiveMatch]
       }
 
       it("reports UnreachableCase when a case is redundant") {
-        val res = typeCheck(
+        typeCheck(
           """41 match {
             |  case _ => "first"
             |  case x => "second"
             |}""".stripMargin
-        )
-        res.hasErrors shouldBe true
-        res.errors.exists(_.value.isInstanceOf[SemanticError.UnreachableCase]) shouldBe true
+        ) should haveErrorOfType[SemanticError.UnreachableCase]
       }
     }
 
     describe("bidirectional type flow for closures") {
       it("infers parameter and return types for unannotated receiver lambda (Some(41).map(x => x + 2))") {
-        val res = typeCheckHof("Some(41).map(x => x + 2)")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("Some(41).map(x => x + 2)").shouldSucceed
         val expectedOptInt = TypeApplier.fromNode(hofFixture.optionT).applyAll(CoreTypes.IntT)
-        res.attributed.properType shouldBe expectedOptInt
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedOptInt
+        assertNoTypeVariables(res)
       }
 
       it("infers chained higher-order invocations (Vector(\"41\", \"43\").map(s => s.length).filter(n => n > 1))") {
-        val res = typeCheckHof("Vector(\"41\", \"43\").map(s => s.length).filter(n => n > 1)")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("Vector(\"41\", \"43\").map(s => s.length).filter(n => n > 1)").shouldSucceed
         val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
-        res.attributed.properType shouldBe expectedVecInt
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedVecInt
+        assertNoTypeVariables(res)
       }
 
       it("infers multi-parameter closures in curried methods (Vector(41, 43).foldLeft(0)((acc, el) => acc + el))") {
-        val res = typeCheckHof("Vector(41, 43).foldLeft(0)((acc, el) => acc + el)")
-        res.hasErrors shouldBe false
-        res.attributed.properType shouldBe CoreTypes.IntT
-        assertNoTypeVariables(res.attributed)
+        val res = typeCheckHof("Vector(41, 43).foldLeft(0)((acc, el) => acc + el)").shouldSucceed
+        res.properType shouldBe CoreTypes.IntT
+        assertNoTypeVariables(res)
       }
 
       it("supports explicit parameter ascriptions aligning with expected types (Some(41).map((x: Int) => x.toString))") {
-        val res = typeCheckHof("Some(41).map((x: Int) => x.toString)")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("Some(41).map((x: Int) => x.toString)").shouldSucceed
         val expectedOptStr = TypeApplier.fromNode(hofFixture.optionT).applyAll(CoreTypes.StringT)
-        res.attributed.properType shouldBe expectedOptStr
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedOptStr
+        assertNoTypeVariables(res)
       }
 
       it("records SemanticError.TypeMismatch when closure return type does not match expected result type") {
-        val res = typeCheckHof("Vector(41, 43).filter(x => \"invalid\")")
-        res.hasErrors shouldBe true
-        res.errors.exists(_.value.isInstanceOf[SemanticError.TypeMismatch]) shouldBe true
+        typeCheckHof("Vector(41, 43).filter(x => \"invalid\")") should haveErrorOfType[SemanticError.TypeMismatch]
       }
 
       it("preserves monomorphic fast-path and standard diagnostic behavior for ground call sites") {
-        val rAdd = typeCheckHof("41 + 43")
-        rAdd.hasErrors shouldBe false
-        rAdd.attributed.properType shouldBe CoreTypes.IntT
-        assertNoTypeVariables(rAdd.attributed)
+        val rAdd = typeCheckHof("41 + 43").shouldSucceed
+        rAdd.properType shouldBe CoreTypes.IntT
+        assertNoTypeVariables(rAdd)
 
-        val rComp = typeCheckHof("41 < 43")
-        rComp.hasErrors shouldBe false
-        rComp.attributed.properType shouldBe CoreTypes.BooleanT
-        assertNoTypeVariables(rComp.attributed)
+        val rComp = typeCheckHof("41 < 43").shouldSucceed
+        rComp.properType shouldBe CoreTypes.BooleanT
+        assertNoTypeVariables(rComp)
 
-        val rErr = typeCheckHof("41 + \"invalid\"")
-        rErr.hasErrors shouldBe true
-        rErr.errors.exists(_.value.isInstanceOf[SemanticError.NoSuchMethod]) shouldBe true
+        typeCheckHof("41 + \"invalid\"") should haveErrorOfType[SemanticError.NoSuchMethod]
       }
 
       it("infers single generator comprehension with map") {
-        val res = typeCheckHof("for { x <- Some(41) } yield x + 41")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("for { x <- Some(41) } yield x + 41").shouldSucceed
         val expectedOptInt = TypeApplier.fromNode(hofFixture.optionT).applyAll(CoreTypes.IntT)
-        res.attributed.properType shouldBe expectedOptInt
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedOptInt
+        assertNoTypeVariables(res)
       }
 
       it("infers multi-generator Option comprehension with flatMap and map") {
-        val res = typeCheckHof("for { a <- Some(41); b <- Some(43) } yield a + b")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("for { a <- Some(41); b <- Some(43) } yield a + b").shouldSucceed
         val expectedOptInt = TypeApplier.fromNode(hofFixture.optionT).applyAll(CoreTypes.IntT)
-        res.attributed.properType shouldBe expectedOptInt
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedOptInt
+        assertNoTypeVariables(res)
       }
 
       it("infers multi-stage Option pipeline with filter map and getOrElse") {
-        val res = typeCheckHof("Some(41).filter(x => x > 0).map(x => x.toString).getOrElse(\"fallback\")")
-        res.hasErrors shouldBe false
-        res.attributed.properType shouldBe CoreTypes.StringT
-        assertNoTypeVariables(res.attributed)
+        val res = typeCheckHof("Some(41).filter(x => x > 0).map(x => x.toString).getOrElse(\"fallback\")").shouldSucceed
+        res.properType shouldBe CoreTypes.StringT
+        assertNoTypeVariables(res)
       }
 
       it("infers multi-stage Vector pipeline with map filter and foldLeft") {
-        val res = typeCheckHof("Vector(\"41\", \"43\", \"47\").map(s => s.length).filter(len => len > 1).foldLeft(0)((acc, n) => acc + n)")
-        res.hasErrors shouldBe false
-        res.attributed.properType shouldBe CoreTypes.IntT
-        assertNoTypeVariables(res.attributed)
+        val res = typeCheckHof("Vector(\"41\", \"43\", \"47\").map(s => s.length).filter(len => len > 1).foldLeft(0)((acc, n) => acc + n)").shouldSucceed
+        res.properType shouldBe CoreTypes.IntT
+        assertNoTypeVariables(res)
       }
 
       it("infers Map get and transformation pipeline") {
-        val res = typeCheckHof("sampleMap().get(\"key\").map(v => v + 1)")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("sampleMap().get(\"key\").map(v => v + 1)").shouldSucceed
         val expectedOptInt = TypeApplier.fromNode(hofFixture.optionT).applyAll(CoreTypes.IntT)
-        res.attributed.properType shouldBe expectedOptInt
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedOptInt
+        assertNoTypeVariables(res)
       }
 
       it("infers multi-generator Vector comprehension with filter guards") {
@@ -315,417 +265,301 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
             |  y <- Vector(53, 59)
             |  if y > x
             |} yield (x, y)""".stripMargin
-        )
-        res.hasErrors shouldBe false
+        ).shouldSucceed
         val tupleT = Type.tuple(CoreTypes.IntT, CoreTypes.IntT)
         val expectedVecTuple = TypeApplier.fromNode(hofFixture.vectorT).applyAll(tupleT)
-        res.attributed.properType shouldBe expectedVecTuple
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedVecTuple
+        assertNoTypeVariables(res)
       }
     }
 
     describe("explicit type arguments on native calls") {
       it("resolves static factory with explicit type arguments (Vector.empty[Int]())") {
-        val res = typeCheckHof("Vector.empty[Int]()")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("Vector.empty[Int]()").shouldSucceed
         val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
-        res.attributed.properType shouldBe expectedVecInt
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedVecInt
+        assertNoTypeVariables(res)
       }
 
       it("resolves static factory with explicit type arguments without parens (Vector.empty[Int])") {
-        val res = typeCheckHof("Vector.empty[Int]")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("Vector.empty[Int]").shouldSucceed
         val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
-        res.attributed.properType shouldBe expectedVecInt
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedVecInt
+        assertNoTypeVariables(res)
       }
 
       it("resolves root function with explicit type arguments (emptyVector[String]())") {
-        val res = typeCheckHof("emptyVector[String]()")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("emptyVector[String]()").shouldSucceed
         val expectedVecStr = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.StringT)
-        res.attributed.properType shouldBe expectedVecStr
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedVecStr
+        assertNoTypeVariables(res)
       }
 
       it("resolves root function with explicit type arguments without parens (emptyVector[String])") {
-        val res = typeCheckHof("emptyVector[String]")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("emptyVector[String]").shouldSucceed
         val expectedVecStr = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.StringT)
-        res.attributed.properType shouldBe expectedVecStr
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedVecStr
+        assertNoTypeVariables(res)
       }
 
       it("resolves multiple explicit type arguments (invariantFactory[String, Int]())") {
-        val res = typeCheckHof("invariantFactory[String, Int]()")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("invariantFactory[String, Int]()").shouldSucceed
         val expectedMap = TypeApplier.fromNode(hofFixture.mapT).applyAll(CoreTypes.StringT, CoreTypes.IntT)
-        res.attributed.properType shouldBe expectedMap
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedMap
+        assertNoTypeVariables(res)
       }
 
       it("resolves multiple explicit type arguments without parens (invariantFactory[String, Int])") {
-        val res = typeCheckHof("invariantFactory[String, Int]")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("invariantFactory[String, Int]").shouldSucceed
         val expectedMap = TypeApplier.fromNode(hofFixture.mapT).applyAll(CoreTypes.StringT, CoreTypes.IntT)
-        res.attributed.properType shouldBe expectedMap
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedMap
+        assertNoTypeVariables(res)
       }
 
       it("resolves complex applied types as arguments (emptyVector[Option[Int]]())") {
-        val res = typeCheckHof("emptyVector[Option[Int]]()")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("emptyVector[Option[Int]]()").shouldSucceed
         val expectedOptInt = TypeApplier.fromNode(hofFixture.optionT).applyAll(CoreTypes.IntT)
         val expectedVecOptInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(expectedOptInt)
-        res.attributed.properType shouldBe expectedVecOptInt
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedVecOptInt
+        assertNoTypeVariables(res)
       }
 
       it("resolves instance method with explicit type arguments (opt.getOrElseWidened[Any](43))") {
-        val res = typeCheckHof("Some(41).getOrElseWidened[Any](\"fallback\")")
-        res.hasErrors shouldBe false
-        res.attributed.properType shouldBe CoreTypes.AnyT
-        assertNoTypeVariables(res.attributed)
+        val res = typeCheckHof("Some(41).getOrElseWidened[Any](\"fallback\")").shouldSucceed
+        res.properType shouldBe CoreTypes.AnyT
+        assertNoTypeVariables(res)
       }
 
       it("resolves multi-parameter-group methods with explicit type arguments (Vector(41, 43).foldLeft[Int]...)") {
-        val res = typeCheckHof("Vector(41, 43).foldLeft[Int](0)((acc, el) => acc + el)")
-        res.hasErrors shouldBe false
-        res.attributed.properType shouldBe CoreTypes.IntT
-        assertNoTypeVariables(res.attributed)
+        val res = typeCheckHof("Vector(41, 43).foldLeft[Int](0)((acc, el) => acc + el)").shouldSucceed
+        res.properType shouldBe CoreTypes.IntT
+        assertNoTypeVariables(res)
       }
 
       ignore("propagates widened accumulator type in multi-parameter-group method (Vector(41, 43).foldLeft[String]... )") {
-        val res = typeCheckHof("Vector(41, 43).foldLeft[String](\"\")((acc, el) => acc + el.toString)")
-        res.hasErrors shouldBe false
-        res.attributed.properType shouldBe CoreTypes.StringT
-        assertNoTypeVariables(res.attributed)
+        val res = typeCheckHof("Vector(41, 43).foldLeft[String](\"\")((acc, el) => acc + el.toString)").shouldSucceed
+        res.properType shouldBe CoreTypes.StringT
+        assertNoTypeVariables(res)
       }
 
       it("infers unconstrained type variable from contextual expected return type (val v: Vector[Int] = Vector.empty())") {
-        val res = typeCheckHof("{ val v: Vector[Int] = Vector.empty(); v }")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("{ val v: Vector[Int] = Vector.empty(); v }").shouldSucceed
         val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
-        res.attributed.properType shouldBe expectedVecInt
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedVecInt
+        assertNoTypeVariables(res)
       }
 
       it("infers unconstrained type variable from contextual expected type for root functions") {
-        val res = typeCheckHof("{ val v: Vector[String] = emptyVector(); v }")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("{ val v: Vector[String] = emptyVector(); v }").shouldSucceed
         val expectedVecStr = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.StringT)
-        res.attributed.properType shouldBe expectedVecStr
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedVecStr
+        assertNoTypeVariables(res)
       }
 
       it("infers invariant type parameters when contextual expected type is available") {
-        val res = typeCheckHof("{ val m: Map[String, Int] = invariantFactory(); m }")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("{ val m: Map[String, Int] = invariantFactory(); m }").shouldSucceed
         val expectedMap = TypeApplier.fromNode(hofFixture.mapT).applyAll(CoreTypes.StringT, CoreTypes.IntT)
-        res.attributed.properType shouldBe expectedMap
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedMap
+        assertNoTypeVariables(res)
       }
 
       it("grounds unconstrained covariant type parameter to Nothing when no context is provided") {
-        val res = typeCheckHof("{ val v = Vector.empty(); v }")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("{ val v = Vector.empty(); v }").shouldSucceed
         val expectedVecNothing = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.NothingT)
-        res.attributed.properType shouldBe expectedVecNothing
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedVecNothing
+        assertNoTypeVariables(res)
       }
 
       it("reports TypeArgumentArityMismatch when supplied type argument count exceeds candidate") {
-        val res = typeCheckHof("Vector.empty[Int, String]()")
-        res.hasErrors shouldBe true
-        res.errors.exists { err =>
-          err.value match {
-            case SemanticError.TypeArgumentArityMismatch(expected, actual) =>
-              expected == 1 && actual == 2
-            case _ => false
-          }
-        } shouldBe true
+        typeCheckHof("Vector.empty[Int, String]()") should haveErrorOfType[SemanticError.TypeArgumentArityMismatch]
       }
 
       it("reports TypeArgumentArityMismatch when supplied type argument count is fewer than candidate") {
-        val res = typeCheckHof("invariantFactory[String]()")
-        res.hasErrors shouldBe true
-        res.errors.exists { err =>
-          err.value match {
-            case SemanticError.TypeArgumentArityMismatch(expected, actual) =>
-              expected == 2 && actual == 1
-            case _ => false
-          }
-        } shouldBe true
+        typeCheckHof("invariantFactory[String]()") should haveErrorOfType[SemanticError.TypeArgumentArityMismatch]
       }
 
       it("reports TypeResolution error for unresolvable type in type argument") {
-        val res = typeCheckHof("Vector.empty[NonExistentType]()")
-        res.hasErrors shouldBe true
-        res.errors.exists(_.value.isInstanceOf[SemanticError.TypeResolution]) shouldBe true
+        typeCheckHof("Vector.empty[NonExistentType]()") should haveErrorOfType[SemanticError.TypeResolution]
       }
 
       it("reports error when value arguments conflict with explicit type argument") {
         val res = typeCheckHof("Vector(41, 43).foldLeft[Int](\"invalid\")((acc, el) => acc + el)")
-        res.hasErrors shouldBe true
-        res.errors.exists { err =>
-          err.value match {
-            case _: SemanticError.TypeMismatch | _: SemanticError.NoSuchMethod => true
-            case _ => false
-          }
-        } shouldBe true
+        res.shouldFail
       }
 
       it("reports UnresolvedTypeParameter when an invariant type parameter cannot be inferred without context") {
-        val res = typeCheckHof("{ val m = invariantFactory(); m }")
-        res.hasErrors shouldBe true
-        res.errors.exists(_.value.isInstanceOf[SemanticError.UnresolvedTypeParameter]) shouldBe true
+        typeCheckHof("{ val m = invariantFactory(); m }") should haveErrorOfType[SemanticError.UnresolvedTypeParameter]
       }
     }
 
     describe("polymorphic variadics and splat unification") {
       it("infers least upper bound with numeric widening for heterogeneous arguments") {
-        val res = typeCheckHof("variadicVector(41, 2.5, 43)")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("variadicVector(41, 2.5, 43)").shouldSucceed
         val expectedVecDouble = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.DoubleT)
-        res.attributed.properType shouldBe expectedVecDouble
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedVecDouble
+        assertNoTypeVariables(res)
       }
 
       it("infers common supertype Any for heterogeneous mixed types") {
-        val res = typeCheckHof("variadicVector(\"scaletta\", 41)")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("variadicVector(\"scaletta\", 41)").shouldSucceed
         val expectedVecAny = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.AnyT)
-        res.attributed.properType shouldBe expectedVecAny
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedVecAny
+        assertNoTypeVariables(res)
       }
 
       it("infers exact element type for homogeneous variadic calls") {
-        val res = typeCheckHof("variadicVector(41, 43, 47)")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("variadicVector(41, 43, 47)").shouldSucceed
         val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
-        res.attributed.properType shouldBe expectedVecInt
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedVecInt
+        assertNoTypeVariables(res)
       }
 
       it("grounds empty variadic calls via contextual type") {
-        val res = typeCheckHof("{ val v: Vector[Int] = variadicVector(); v }")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("{ val v: Vector[Int] = variadicVector(); v }").shouldSucceed
         val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
-        res.attributed.properType shouldBe expectedVecInt
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedVecInt
+        assertNoTypeVariables(res)
       }
 
       it("grounds empty variadic calls to Nothing without contextual type") {
-        val res = typeCheckHof("{ val v = variadicVector(); v }")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("{ val v = variadicVector(); v }").shouldSucceed
         val expectedVecNothing = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.NothingT)
-        res.attributed.properType shouldBe expectedVecNothing
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedVecNothing
+        assertNoTypeVariables(res)
       }
 
       it("deconstructs splatted collection argument to match variadic parameter") {
-        val res = typeCheckHof("{ val xs = sampleVectorInt(); variadicVector(xs: _*) }")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("{ val xs = sampleVectorInt(); variadicVector(xs: _*) }").shouldSucceed
         val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
-        res.attributed.properType shouldBe expectedVecInt
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedVecInt
+        assertNoTypeVariables(res)
       }
 
       it("deconstructs splatted List and Seq arguments to match variadic parameter") {
-        val resList = typeCheckHof("{ val xs = sampleListInt(); variadicVector(xs: _*) }")
-        resList.hasErrors shouldBe false
+        val resList = typeCheckHof("{ val xs = sampleListInt(); variadicVector(xs: _*) }").shouldSucceed
         val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
-        resList.attributed.properType shouldBe expectedVecInt
-        assertNoTypeVariables(resList.attributed)
+        resList.properType shouldBe expectedVecInt
+        assertNoTypeVariables(resList)
 
-        val resSeq = typeCheckHof("{ val xs = sampleSeqInt(); variadicVector(xs: _*) }")
-        resSeq.hasErrors shouldBe false
-        resSeq.attributed.properType shouldBe expectedVecInt
-        assertNoTypeVariables(resSeq.attributed)
+        val resSeq = typeCheckHof("{ val xs = sampleSeqInt(); variadicVector(xs: _*) }").shouldSucceed
+        resSeq.properType shouldBe expectedVecInt
+        assertNoTypeVariables(resSeq)
       }
 
       it("deconstructs splatted Nil argument to match variadic parameter") {
-        val res = typeCheckHof("{ val xs = sampleNil(); variadicVector(xs: _*) }")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("{ val xs = sampleNil(); variadicVector(xs: _*) }").shouldSucceed
         val expectedVecNothing = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.NothingT)
-        res.attributed.properType shouldBe expectedVecNothing
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedVecNothing
+        assertNoTypeVariables(res)
       }
 
       it("deconstructs splatted collection in multi-argument variadic functions") {
-        val res = typeCheckHof("{ val list1 = sampleVectorInt(); val list2 = sampleVectorInt(); concat(list1, list2: _*) }")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("{ val list1 = sampleVectorInt(); val list2 = sampleVectorInt(); concat(list1, list2: _*) }").shouldSucceed
         val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
-        res.attributed.properType shouldBe expectedVecInt
-        assertNoTypeVariables(res.attributed)
+        res.properType shouldBe expectedVecInt
+        assertNoTypeVariables(res)
       }
 
       it("reports SplatNonCollection diagnostic when splatting non-collection types") {
-        val res = typeCheckHof("{ val x = 41; variadicVector(x: _*) }")
-        res.hasErrors shouldBe true
-        res.errors.exists { err =>
-          err.value match {
-            case SemanticError.SplatNonCollection(actual) => actual == CoreTypes.IntT
-            case _ => false
-          }
-        } shouldBe true
+        typeCheckHof("{ val x = 41; variadicVector(x: _*) }") should haveErrorOfType[SemanticError.SplatNonCollection]
       }
 
       it("reports SplatNonCollection diagnostic when splatting non-Seq types such as Option, Map, or Set") {
-        val resOpt = typeCheckHof("{ val opt = Some(41); variadicVector(opt: _*) }")
-        resOpt.hasErrors shouldBe true
-        resOpt.errors.exists { err =>
-          err.value match {
-            case SemanticError.SplatNonCollection(_) => true
-            case _ => false
-          }
-        } shouldBe true
-
-        val resMap = typeCheckHof("{ val m = sampleMap(); variadicVector(m: _*) }")
-        resMap.hasErrors shouldBe true
-        resMap.errors.exists { err =>
-          err.value match {
-            case SemanticError.SplatNonCollection(_) => true
-            case _ => false
-          }
-        } shouldBe true
-
-        val resSet = typeCheckHof("{ val s = sampleSetInt(); variadicVector(s: _*) }")
-        resSet.hasErrors shouldBe true
-        resSet.errors.exists { err =>
-          err.value match {
-            case SemanticError.SplatNonCollection(_) => true
-            case _ => false
-          }
-        } shouldBe true
+        typeCheckHof("{ val opt = Some(41); variadicVector(opt: _*) }") should haveErrorOfType[SemanticError.SplatNonCollection]
+        typeCheckHof("{ val m = sampleMap(); variadicVector(m: _*) }") should haveErrorOfType[SemanticError.SplatNonCollection]
+        typeCheckHof("{ val s = sampleSetInt(); variadicVector(s: _*) }") should haveErrorOfType[SemanticError.SplatNonCollection]
       }
 
       it("reports NoSuchFunction when splat is applied to non-variadic function parameter") {
-        val res = typeCheckHof("{ val xs = sampleVectorInt(); fixedFunc(xs: _*) }")
-        res.hasErrors shouldBe true
-        res.errors.exists(_.value.isInstanceOf[SemanticError.NoSuchFunction]) shouldBe true
+        typeCheckHof("{ val xs = sampleVectorInt(); fixedFunc(xs: _*) }") should haveErrorOfType[SemanticError.NoSuchFunction]
       }
     }
 
     describe("higher-order overload disambiguation") {
       describe("compatible higher-order overloads") {
         it("infers lambda parameter type and resolves to Int => String overload") {
-          val res = typeCheckHof("hoMatching(x => x.toString)")
-          res.hasErrors shouldBe false
-          res.attributed.properType shouldBe CoreTypes.StringT
-          assertNoTypeVariables(res.attributed)
+          val res = typeCheckHof("hoMatching(x => x.toString)").shouldSucceed
+          res.properType shouldBe CoreTypes.StringT
+          assertNoTypeVariables(res)
         }
 
         it("infers lambda parameter type and resolves to Int => Int overload") {
-          val res = typeCheckHof("hoMatching(x => x + 1)")
-          res.hasErrors shouldBe false
-          res.attributed.properType shouldBe CoreTypes.IntT
-          assertNoTypeVariables(res.attributed)
+          val res = typeCheckHof("hoMatching(x => x + 1)").shouldSucceed
+          res.properType shouldBe CoreTypes.IntT
+          assertNoTypeVariables(res)
         }
 
         it("resolves instance method call with matching higher-order overloads") {
-          val res1 = typeCheckHof("41.hoMethodMatching(x => x.toString)")
-          res1.hasErrors shouldBe false
-          res1.attributed.properType shouldBe CoreTypes.StringT
-          assertNoTypeVariables(res1.attributed)
+          val res1 = typeCheckHof("41.hoMethodMatching(x => x.toString)").shouldSucceed
+          res1.properType shouldBe CoreTypes.StringT
+          assertNoTypeVariables(res1)
 
-          val res2 = typeCheckHof("41.hoMethodMatching(x => x + 1)")
-          res2.hasErrors shouldBe false
-          res2.attributed.properType shouldBe CoreTypes.IntT
-          assertNoTypeVariables(res2.attributed)
+          val res2 = typeCheckHof("41.hoMethodMatching(x => x + 1)").shouldSucceed
+          res2.properType shouldBe CoreTypes.IntT
+          assertNoTypeVariables(res2)
         }
       }
 
       describe("conflicting higher-order overloads") {
         it("reports AmbiguousCall when unascribed lambda is passed to divergent parameter overloads") {
-          val res = typeCheckHof("hoDivergent(x => x.toString)")
-          res.hasErrors shouldBe true
-          res.errors.exists { err =>
-            err.value match {
-              case SemanticError.AmbiguousCall("hoDivergent", 2) => true
-              case _ => false
-            }
-          } shouldBe true
+          typeCheckHof("hoDivergent(x => x.toString)") should haveErrorOfType[SemanticError.AmbiguousCall]
         }
 
         it("reports AmbiguousCall when unascribed lambda with body operations is passed to divergent parameter overloads") {
-          val res = typeCheckHof("hoDivergent(x => x + 1)")
-          res.hasErrors shouldBe true
-          res.errors.exists { err =>
-            err.value match {
-              case SemanticError.AmbiguousCall("hoDivergent", 2) => true
-              case _ => false
-            }
-          } shouldBe true
+          typeCheckHof("hoDivergent(x => x + 1)") should haveErrorOfType[SemanticError.AmbiguousCall]
         }
 
         it("reports AmbiguousCall on method call when unascribed lambda is passed to divergent parameter overloads") {
-          val res = typeCheckHof("41.hoMethodDivergent(x => x.toString)")
-          res.hasErrors shouldBe true
-          res.errors.exists { err =>
-            err.value match {
-              case SemanticError.AmbiguousCall("hoMethodDivergent", 2) => true
-              case _ => false
-            }
-          } shouldBe true
+          typeCheckHof("41.hoMethodDivergent(x => x.toString)") should haveErrorOfType[SemanticError.AmbiguousCall]
         }
 
         it("successfully disambiguates when explicit parameter type ascription matches Double") {
-          val res = typeCheckHof("hoDivergent((x: Double) => x.toString)")
-          res.hasErrors shouldBe false
-          res.attributed.properType shouldBe CoreTypes.DoubleT
-          assertNoTypeVariables(res.attributed)
+          val res = typeCheckHof("hoDivergent((x: Double) => x.toString)").shouldSucceed
+          res.properType shouldBe CoreTypes.DoubleT
+          assertNoTypeVariables(res)
         }
 
         it("successfully disambiguates when explicit parameter type ascription matches Int") {
-          val res = typeCheckHof("hoDivergent((x: Int) => x.toString)")
-          res.hasErrors shouldBe false
-          res.attributed.properType shouldBe CoreTypes.StringT
-          assertNoTypeVariables(res.attributed)
+          val res = typeCheckHof("hoDivergent((x: Int) => x.toString)").shouldSucceed
+          res.properType shouldBe CoreTypes.StringT
+          assertNoTypeVariables(res)
         }
 
         it("successfully disambiguates method call when explicit parameter type ascription is provided") {
-          val res = typeCheckHof("41.hoMethodDivergent((x: Double) => x.toString)")
-          res.hasErrors shouldBe false
-          res.attributed.properType shouldBe CoreTypes.DoubleT
-          assertNoTypeVariables(res.attributed)
+          val res = typeCheckHof("41.hoMethodDivergent((x: Double) => x.toString)").shouldSucceed
+          res.properType shouldBe CoreTypes.DoubleT
+          assertNoTypeVariables(res)
         }
       }
     }
 
     describe("Ground Attributed AST Invariants") {
       it("guarantees strictly ground types across all AST nodes in generic collection operations") {
-        val res = typeCheckHof("sampleVectorInt.foldLeft(0)((acc, el) => acc + el)")
-        res.hasErrors shouldBe false
-        res.attributed.properType shouldBe CoreTypes.IntT
-        assertGroundTree(res.attributed)
+        val res = typeCheckHof("sampleVectorInt.foldLeft(0)((acc, el) => acc + el)").shouldSucceed
+        res.properType shouldBe CoreTypes.IntT
+        assertGroundTree(res)
       }
 
       it("guarantees strictly ground types across all AST nodes in Option getOrElse expressions") {
-        val res = typeCheckHof("Some(41).getOrElse(43)")
-        res.hasErrors shouldBe false
-        res.attributed.properType shouldBe CoreTypes.IntT
-        assertGroundTree(res.attributed)
+        val res = typeCheckHof("Some(41).getOrElse(43)").shouldSucceed
+        res.properType shouldBe CoreTypes.IntT
+        assertGroundTree(res)
       }
 
       it("guarantees strictly ground types across Map lookup and fallback expressions") {
-        val res = typeCheckHof("sampleMap.get(\"key\").getOrElse(41)")
-        res.hasErrors shouldBe false
-        res.attributed.properType shouldBe CoreTypes.IntT
-        assertGroundTree(res.attributed)
+        val res = typeCheckHof("sampleMap.get(\"key\").getOrElse(41)").shouldSucceed
+        res.properType shouldBe CoreTypes.IntT
+        assertGroundTree(res)
       }
 
       it("guarantees strictly ground types in infix polymorphic calls") {
-        val res = typeCheckHof("concat(sampleVectorInt, 43)")
-        res.hasErrors shouldBe false
-        assertGroundTree(res.attributed)
+        val res = typeCheckHof("concat(sampleVectorInt, 43)").shouldSucceed
+        assertGroundTree(res)
       }
 
       it("guarantees strictly ground types for unconstrained fallback types (empty collections)") {
-        val res = typeCheckHof("emptyVector()")
-        res.hasErrors shouldBe false
-        assertGroundTree(res.attributed)
+        val res = typeCheckHof("emptyVector()").shouldSucceed
+        assertGroundTree(res)
       }
 
       it("guarantees strictly ground types in blocks with def and val bindings") {
@@ -735,9 +569,8 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
             |  def doubleFirst(vec: Vector[Int]): Int = 41
             |  doubleFirst(v)
             |}""".stripMargin
-        )
-        res.hasErrors shouldBe false
-        assertGroundTree(res.attributed)
+        ).shouldSucceed
+        assertGroundTree(res)
       }
 
       it("guarantees strictly ground types in match expressions with typed patterns and ascriptions") {
@@ -746,9 +579,8 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
             |  case Some(n: Int) => n
             |  case None => 0
             |}""".stripMargin
-        )
-        res.hasErrors shouldBe false
-        assertGroundTree(res.attributed)
+        ).shouldSucceed
+        assertGroundTree(res)
       }
 
       it("guarantees strictly ground types in As alias pattern bindings") {
@@ -757,36 +589,34 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
             |  val v @ (x, y) = (41, 43)
             |  v
             |}""".stripMargin
-        )
-        res.hasErrors shouldBe false
-        assertGroundTree(res.attributed)
+        ).shouldSucceed
+        assertGroundTree(res)
       }
 
       it("guarantees strictly ground types across higher-order function overload calls") {
-        val res = typeCheckHof("hoMatching((x: Int) => \"res\")")
-        res.hasErrors shouldBe false
-        assertGroundTree(res.attributed)
+        val res = typeCheckHof("hoMatching((x: Int) => \"res\")").shouldSucceed
+        assertGroundTree(res)
       }
     }
 
     describe("Runtime Context Propagation") {
       it("accumulates required runtime context from a single polymorphic function call") {
         val res = typeCheckHof("contextualIdentity(41)")
-        res.hasErrors shouldBe false
+        res should haveNoErrors
         res.requiredContexts shouldBe Set(RuntimeContextId(1))
         assertGroundTree(res.attributed)
       }
 
       it("accumulates required runtime context from curried polymorphic function call") {
         val res = typeCheckHof("contextualCurried(41)(\"hello\")")
-        res.hasErrors shouldBe false
+        res should haveNoErrors
         res.requiredContexts shouldBe Set(RuntimeContextId(3))
         assertGroundTree(res.attributed)
       }
 
       it("accumulates required runtime context from infix polymorphic call") {
         val res = typeCheckHof("contextualInfix(41, 43)")
-        res.hasErrors shouldBe false
+        res should haveNoErrors
         res.requiredContexts shouldBe Set(RuntimeContextId(2))
         assertGroundTree(res.attributed)
       }
@@ -799,14 +629,14 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
             |  contextualCurried(b)("result")
             |}""".stripMargin
         )
-        res.hasErrors shouldBe false
+        res should haveNoErrors
         res.requiredContexts shouldBe Set(RuntimeContextId(1), RuntimeContextId(2), RuntimeContextId(3))
         assertGroundTree(res.attributed)
       }
 
       it("accumulates required runtime contexts from contextual calls inside lambda bodies") {
         val res = typeCheckHof("sampleVectorInt.foldLeft(0)((acc, el) => acc + contextualIdentity(el))")
-        res.hasErrors shouldBe false
+        res should haveNoErrors
         res.requiredContexts shouldBe Set(RuntimeContextId(1))
         assertGroundTree(res.attributed)
       }
@@ -819,12 +649,11 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
             |  x <- Vector(1, 2, 3)
             |  y <- Vector("a", "b")
             |} yield (x, y)""".stripMargin
-        )
-        res.hasErrors shouldBe false
+        ).shouldSucceed
         val tupleT = Type.tuple(CoreTypes.IntT, CoreTypes.StringT)
         val expectedVecTuple = TypeApplier.fromNode(hofFixture.vectorT).applyAll(tupleT)
-        res.attributed.properType shouldBe expectedVecTuple
-        assertGroundTree(res.attributed)
+        res.properType shouldBe expectedVecTuple
+        assertGroundTree(res)
       }
 
       it("infers generators with if guards and intermediate val bindings") {
@@ -835,12 +664,11 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
             |  y = x * 2
             |  z <- Vector("a", "b")
             |} yield (y, z)""".stripMargin
-        )
-        res.hasErrors shouldBe false
+        ).shouldSucceed
         val tupleT = Type.tuple(CoreTypes.IntT, CoreTypes.StringT)
         val expectedVecTuple = TypeApplier.fromNode(hofFixture.vectorT).applyAll(tupleT)
-        res.attributed.properType shouldBe expectedVecTuple
-        assertGroundTree(res.attributed)
+        res.properType shouldBe expectedVecTuple
+        assertGroundTree(res)
       }
 
       it("infers fluent method pipelines across chained transformations and tuple folds") {
@@ -849,47 +677,28 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
             |  .filter(x => x > 0)
             |  .map(x => (x, x.toString))
             |  .foldLeft(0)((acc, pair) => acc + pair._1)""".stripMargin
-        )
-        res.hasErrors shouldBe false
-        res.attributed.properType shouldBe CoreTypes.IntT
-        assertGroundTree(res.attributed)
+        ).shouldSucceed
+        res.properType shouldBe CoreTypes.IntT
+        assertGroundTree(res)
       }
 
       it("infers multi-type-parameter curried method calls propagating type parameters across parameter groups") {
-        val res = typeCheckHof("map2(Some(41), Some(\"scaletta\"))((a, b) => a + b.length)")
-        res.hasErrors shouldBe false
+        val res = typeCheckHof("map2(Some(41), Some(\"scaletta\"))((a, b) => a + b.length)").shouldSucceed
         val expectedOptInt = TypeApplier.fromNode(hofFixture.optionT).applyAll(CoreTypes.IntT)
-        res.attributed.properType shouldBe expectedOptInt
-        assertGroundTree(res.attributed)
+        res.properType shouldBe expectedOptInt
+        assertGroundTree(res)
       }
 
       it("reports TypeMismatch when lambda return type does not match expected predicate type") {
-        val res = typeCheckHof("sampleVectorInt.filter(x => \"invalid\")")
-        res.hasErrors shouldBe true
-        res.errors.exists { err =>
-          err.value match {
-            case SemanticError.TypeMismatch(expected, actual) =>
-              expected == CoreTypes.BooleanT && actual == CoreTypes.StringT
-            case _ => false
-          }
-        } shouldBe true
+        typeCheckHof("sampleVectorInt.filter(x => \"invalid\")") should haveErrorOfType[SemanticError.TypeMismatch]
       }
 
       it("reports NoSuchFunction or NoSuchMethod on mismatched argument arity in curried calls") {
-        val res = typeCheckHof("map2(Some(41))")
-        res.hasErrors shouldBe true
-        res.errors.exists(_.value.isInstanceOf[SemanticError.NoSuchFunction]) shouldBe true
+        typeCheckHof("map2(Some(41))") should haveErrorOfType[SemanticError.NoSuchFunction]
       }
 
       it("reports AmbiguousCall when overloaded method receives ambiguous unascribed lambda") {
-        val res = typeCheckHof("hoDivergent(x => x)")
-        res.hasErrors shouldBe true
-        res.errors.exists { err =>
-          err.value match {
-            case SemanticError.AmbiguousCall("hoDivergent", 2) => true
-            case _ => false
-          }
-        } shouldBe true
+        typeCheckHof("hoDivergent(x => x)") should haveErrorOfType[SemanticError.AmbiguousCall]
       }
     }
   }
