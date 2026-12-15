@@ -412,14 +412,8 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
   private def checkArgumentWithExpected(arg: Pos[LinkedPhase.Expression[Pos]],
                                         expectedType: Option[ProperType[TypeId]],
                                         scope: UnifiedScope,
-                                        state: TypeCheckerState): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
-    arg.value match {
-      case LinkedPhase.Lambda(_, _) =>
-        checkExpr(arg, scope, state, expectedType)
-      case _ =>
-        checkExpr(arg, scope, state, None)
-    }
-  }
+                                        state: TypeCheckerState): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) =
+    checkExpr(arg, scope, state, expectedType)
 
   private def checkArgumentGroups(groups: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
                                   scope: UnifiedScope,
@@ -463,6 +457,12 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
     expr.value match {
       case LinkedPhase.Lambda(params, _) =>
         params.exists(_.value.typ.isEmpty)
+      case LinkedPhase.Conditional(_, thenBranch, elseBranch) =>
+        isUnascribedLambda(thenBranch) || isUnascribedLambda(elseBranch)
+      case LinkedPhase.Block(_, result) =>
+        isUnascribedLambda(result)
+      case LinkedPhase.Match(_, cases) =>
+        cases.exists(c => isUnascribedLambda(c.value.body))
       case _ =>
         false
     }
@@ -531,13 +531,12 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
           fg._1.lift(argIdx).fold(tAcc)(param => tAcc :+ param.typ)
         }
         if (formalTypesAtIdx.nonEmpty && formalTypesAtIdx.forall(_ == formalTypesAtIdx.head)) {
-          arg.value.value.value match {
-            case LinkedPhase.Lambda(_, _) =>
-              subsAcc
-            case _ =>
-              val (attrVal, _) = checkExpr(arg.value.value, scope, state, None)
-              val specializedFormal = TypeUnification.instantiate(formalTypesAtIdx.head, subsAcc)
-              TypeUnification.unify(specializedFormal, attrVal.properType, subsAcc, Some(typeUniverse.hierarchy)).getOrElse(subsAcc)
+          if (isUnascribedLambda(arg.value.value)) {
+            subsAcc
+          } else {
+            val (attrVal, _) = checkExpr(arg.value.value, scope, state, None)
+            val specializedFormal = TypeUnification.instantiate(formalTypesAtIdx.head, subsAcc)
+            TypeUnification.unify(specializedFormal, attrVal.properType, subsAcc, Some(typeUniverse.hierarchy)).getOrElse(subsAcc)
           }
         } else {
           subsAcc
@@ -552,12 +551,11 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
         val minFixed = candidateFormalGroups.map(_._1.size).min
         val varArgTypes = group.value.arguments.zipWithIndex.foldLeft(Vector.empty[ProperType[TypeId]]) { case (accTypes, (arg, argIdx)) =>
           if (argIdx >= minFixed) {
-            arg.value.value.value match {
-              case LinkedPhase.Lambda(_, _) =>
-                accTypes
-              case _ =>
-                val (attrVal, _) = checkExpr(arg.value.value, scope, state, None)
-                accTypes :+ attrVal.properType
+            if (isUnascribedLambda(arg.value.value)) {
+              accTypes
+            } else {
+              val (attrVal, _) = checkExpr(arg.value.value, scope, state, None)
+              accTypes :+ attrVal.properType
             }
           } else {
             accTypes

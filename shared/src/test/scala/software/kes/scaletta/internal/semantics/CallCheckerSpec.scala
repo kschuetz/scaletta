@@ -192,6 +192,41 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
         attributed.properType shouldBe expectedVecTuple
         assertNoTypeVariables(attributed)
       }
+
+      it("propagates expected function type into conditional passed as method argument") {
+        val attributed = typeCheckHof("Some(41).map(if (true) x => x + 1 else x => x + 2)").shouldSucceed
+        val expectedOptInt = TypeApplier.fromNode(hofFixture.optionT).applyAll(CoreTypes.IntT)
+        attributed.properType shouldBe expectedOptInt
+        assertNoTypeVariables(attributed)
+      }
+
+      it("propagates expected function type into block passed as method argument") {
+        val attributed = typeCheckHof("Some(41).map({ val y = 2; x => x + y })").shouldSucceed
+        val expectedOptInt = TypeApplier.fromNode(hofFixture.optionT).applyAll(CoreTypes.IntT)
+        attributed.properType shouldBe expectedOptInt
+        assertNoTypeVariables(attributed)
+      }
+
+      it("propagates expected function type into match expression passed as method argument") {
+        val attributed = typeCheckHof(
+          """Some(41).map(41 match {
+            |  case 41 => x => x + 1
+            |  case _ => x => x + 2
+            |})""".stripMargin
+        ).shouldSucceed
+        val expectedOptInt = TypeApplier.fromNode(hofFixture.optionT).applyAll(CoreTypes.IntT)
+        attributed.properType shouldBe expectedOptInt
+        assertNoTypeVariables(attributed)
+      }
+
+      it("propagates expected function type into higher-order function value call") {
+        val attributed = typeCheckHof("{ val applyFn: (Int => Int) => Int = f => f(41); applyFn(x => x + 2) }").shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("reports LambdaArityMismatch when method argument lambda has incorrect parameter count") {
+        typeCheckHof("Some(41).map((x, y) => x + y)") should haveErrorOfType[SemanticError.LambdaArityMismatch]
+      }
     }
 
     describe("explicit type arguments on native calls") {
