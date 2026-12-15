@@ -285,7 +285,7 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
     val (pType, attrTyp, st1) = checkTypeIdent(p.typ, state)
     val (attrDefault, st2) = p.default match {
       case Some(d) =>
-        val (dAttr, dSt) = checkExpr(d, scope, st1, None)
+        val (dAttr, dSt) = checkExpr(d, scope, st1, Some(pType))
         val isSub = typeUniverse.hierarchy.isSubtype(dAttr.properType, pType)
         val dSt2 = if (isSub) dSt else dSt.addError(Pos(SemanticError.TypeMismatch(pType, dAttr.properType), d.begin, d.end))
         (Some(dAttr), dSt2)
@@ -371,7 +371,8 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
         disallowedSelfRefs = Set.empty
       )
     )
-    val (bodyAttr, s2) = checkExpr(body, defBodyScope, s1, None)
+    val expectedBodyType = returnType.flatMap(_.value.toOption)
+    val (bodyAttr, s2) = checkExpr(body, defBodyScope, s1, expectedBodyType)
     val bodyType = bodyAttr.properType
     val (finalRetType, attrRetType, s3) = checkDefReturnType(returnType, bodyType, body.begin, body.end, s2)
     val fnType = Type.Function(paramTypes, finalRetType)

@@ -98,7 +98,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
         checkTyped(expression, ascription, posExpr.begin, posExpr.end, scope, state)
 
       case LinkedPhase.Tuple(elements) =>
-        checkTuple(elements, posExpr.begin, posExpr.end, scope, state)
+        checkTuple(elements, posExpr.begin, posExpr.end, scope, state, expectedType)
 
       case LinkedPhase.Conditional(condition, thenBranch, elseBranch) =>
         checkConditional(condition, thenBranch, elseBranch, posExpr.begin, posExpr.end, scope, state, expectedType)
@@ -397,11 +397,20 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
                          begin: CharIndex,
                          end: CharIndex,
                          scope: UnifiedScope,
-                         state: TypeCheckerState): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
+                         state: TypeCheckerState,
+                         expectedType: Option[ProperType[TypeId]] = None): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
+    val expectedElementTypes: Vector[Option[ProperType[TypeId]]] = expectedType match {
+      case Some(Type.Tuple(elemTypes)) if elemTypes.length == elements.length =>
+        elemTypes.toVector.map(Some(_))
+      case _ =>
+        Vector.fill(elements.length)(None)
+    }
     case class TupleAcc(attrs: Vector[Attributed[TypedPhase.Expression[Attributed]]], st: TypeCheckerState)
     val initial = TupleAcc(Vector.empty, state)
-    val res = elements.foldLeft(initial) { (acc, el) =>
-      val (attrEl, nextSt) = checkPosExpression(el, scope, acc.st)
+    val res = elements.zipWithIndex.foldLeft(initial) { (acc, pair) =>
+      val (el, idx) = pair
+      val expElemType = expectedElementTypes.lift(idx).flatten
+      val (attrEl, nextSt) = checkPosExpression(el, scope, acc.st, expElemType)
       TupleAcc(acc.attrs :+ attrEl, nextSt)
     }
     val types = res.attrs.map(_.properType)

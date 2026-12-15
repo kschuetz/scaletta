@@ -46,6 +46,26 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
         val res = typeCheck("{ def bad(x: UnknownType): Int = 41; bad(43) }")
         res should haveErrorOfType[SemanticError.TypeResolution]
       }
+
+      it("propagates expected function type into val rhs with explicit type ascription") {
+        val attributed = typeCheck("{ val f: Int => Int = x => x + 1; f(41) }").shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("propagates expected function type into lazy val rhs with explicit type ascription") {
+        val attributed = typeCheck("{ lazy val f: Int => Int = x => x + 1; f(41) }").shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("propagates expected function type into local def body with explicit return type") {
+        val attributed = typeCheck("{ def getF(): Int => Int = x => x + 1; val f = getF(); f(41) }").shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("propagates expected function type into parameter default value") {
+        val attributed = typeCheck("{ def applyF(x: Int, f: Int => Int = y => y + 1): Int = f(x); applyF(41) }").shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
     }
 
     describe("interleaved block resolution") {

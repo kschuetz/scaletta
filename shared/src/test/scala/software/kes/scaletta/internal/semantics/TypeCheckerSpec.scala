@@ -137,6 +137,36 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
       it("reports TypeResolution error on unknown lambda parameter type") {
         typeCheck("(x: UnknownType) => 41") should haveErrorOfType[SemanticError.TypeResolution]
       }
+
+      it("propagates expected function type through if/else conditional branches") {
+        val res = typeCheck("(if (true) x => x + 1 else x => x + 2): (Int => Int)").shouldSucceed
+        res.properType shouldBe Type.Function(Vector(CoreTypes.IntT), CoreTypes.IntT)
+      }
+
+      it("propagates expected function type through match expression case bodies") {
+        val res = typeCheck(
+          """(41 match {
+            |  case 41 => x => x + 1
+            |  case _ => x => x + 2
+            |}): (Int => Int)""".stripMargin
+        ).shouldSucceed
+        res.properType shouldBe Type.Function(Vector(CoreTypes.IntT), CoreTypes.IntT)
+      }
+
+      it("propagates expected function type through block trailing result expressions") {
+        val res = typeCheck(
+          """({
+            |  val offset = 41
+            |  x => x + offset
+            |}): (Int => Int)""".stripMargin
+        ).shouldSucceed
+        res.properType shouldBe Type.Function(Vector(CoreTypes.IntT), CoreTypes.IntT)
+      }
+
+      it("propagates expected tuple of function types into tuple elements") {
+        val res = typeCheck("((x => x + 1, y => y + 2)): ((Int => Int, Int => Int))").shouldSucceed
+        res.properType shouldBe Type.tuple(Type.Function(Vector(CoreTypes.IntT), CoreTypes.IntT), Type.Function(Vector(CoreTypes.IntT), CoreTypes.IntT))
+      }
     }
 
     describe("interpolated strings") {
