@@ -54,6 +54,10 @@ object SemanticError {
                                     expectedCount: Int,
                                     actualCount: Int) extends SemanticError
 
+  // Lambda and function errors
+  final case class LambdaArityMismatch(expectedArity: Int,
+                                       actualArity: Int) extends SemanticError
+
   // Pattern and declaration constraints
   final case class RefutableValPattern(description: String) extends SemanticError
 

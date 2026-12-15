@@ -220,6 +220,15 @@ final class SemanticDiagnosticsSpec extends AnyFunSpec with Matchers {
         diagnostics should have size 1
         diagnostics.head.message shouldBe "Required runtime context 'TypeId(47)' is not satisfied"
       }
+
+      it("should format LambdaArityMismatch error") {
+        val error = SemanticError.LambdaArityMismatch(expectedArity = 1, actualArity = 2)
+        val expr = LinkedPhase.Reference[Pos](createPosIdent(error))
+        val diagnostics = SemanticDiagnostics.collect(expr, lineMap)
+
+        diagnostics should have size 1
+        diagnostics.head.message shouldBe "Lambda arity mismatch: expected 1 parameters, but found 2"
+      }
     }
 
     describe("complex type formatting in diagnostics") {

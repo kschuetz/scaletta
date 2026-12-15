@@ -441,17 +441,24 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
                           scope: UnifiedScope,
                           state: TypeCheckerState,
                           expectedType: Option[ProperType[TypeId]] = None): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
-    val (expectedParamTypes, expectedResultType) = expectedType match {
-      case Some(Type.Function(pTypes, rType)) => (pTypes, Some(rType))
-      case _ => (Vector.empty[ProperType[TypeId]], None)
+    val (expectedParamTypes, expectedResultType, s0) = expectedType match {
+      case Some(Type.Function(pTypes, rType)) =>
+        val st = if (params.length != pTypes.length) {
+          state.addError(Pos(SemanticError.LambdaArityMismatch(pTypes.length, params.length), begin, end))
+        } else {
+          state
+        }
+        (pTypes, Some(rType), st)
+      case _ => (Vector.empty[ProperType[TypeId]], None, state)
     }
 
     case class ParamAcc(bindings: Vector[UnifiedScopeBinding],
                         attrParams: Vector[Attributed[TypedPhase.LambdaParameter[Attributed]]],
                         paramTypes: Vector[ProperType[TypeId]],
                         st: TypeCheckerState)
-    val pInitial = ParamAcc(Vector.empty, Vector.empty, Vector.empty, state)
-    val pRes = params.zipWithIndex.foldLeft(pInitial) { case (acc, (p, idx)) =>
+    val pInitial = ParamAcc(Vector.empty, Vector.empty, Vector.empty, s0)
+    val pRes = params.zipWithIndex.foldLeft(pInitial) { (acc, pair) =>
+      val (p, idx) = pair
       val paramName = p.value.name.value match {
         case LinkedInfo.Local(_, _, n, _) => n
         case _ => ""
@@ -459,7 +466,16 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
       val (paramType, attrTyp, nextSt) = p.value.typ match {
         case Some(t) =>
           val (pType, attrT, st1) = checkTypeIdent(t, acc.st)
-          (pType, Some(attrT), st1)
+          val st2 = expectedParamTypes.lift(idx) match {
+            case Some(expP) if expP.isGround =>
+              if (typeUniverse.hierarchy.isSubtype(expP, pType)) {
+                st1
+              } else {
+                st1.addError(Pos(SemanticError.TypeMismatch(expP, pType), p.begin, p.end))
+              }
+            case _ => st1
+          }
+          (pType, Some(attrT), st2)
         case None =>
           val inferredType = expectedParamTypes.lift(idx).getOrElse(CoreTypes.AnyT)
           (inferredType, None, acc.st)
@@ -477,7 +493,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
         disallowedSelfRefs = Set.empty
       )
     )
-    val (bodyAttr, s1) = checkPosExpression(body, lambdaScope, pRes.st)
+    val (bodyAttr, s1) = checkPosExpression(body, lambdaScope, pRes.st, expectedResultType)
     val s2 = expectedResultType match {
       case Some(expRes) if expRes.isGround =>
         if (typeUniverse.hierarchy.isSubtype(bodyAttr.properType, expRes)) {

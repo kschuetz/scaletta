@@ -74,6 +74,66 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
         res.properType shouldBe Type.Function(Vector(CoreTypes.IntT), CoreTypes.IntT)
       }
 
+      it("infers unannotated lambda parameter type from expected function type") {
+        val res = typeCheck("(x => x + 1): (Int => Int)").shouldSucceed
+        res.properType shouldBe Type.Function(Vector(CoreTypes.IntT), CoreTypes.IntT)
+        res.value match {
+          case TypedPhase.Typed(lambdaAttr, _) =>
+            lambdaAttr.properType shouldBe Type.Function(Vector(CoreTypes.IntT), CoreTypes.IntT)
+            lambdaAttr.value match {
+              case TypedPhase.Lambda(params, body) =>
+                params.size shouldBe 1
+                params.head.properType shouldBe CoreTypes.IntT
+                params.head.value.name.properType shouldBe CoreTypes.IntT
+                params.head.value.name.value match {
+                  case TypedInfo.Local(_, _, name, kind, tpe) =>
+                    name shouldBe "x"
+                    kind shouldBe LocalBindingKind.Parameter
+                    tpe shouldBe CoreTypes.IntT
+                  case other => fail(s"Expected TypedInfo.Local, got $other")
+                }
+                body.properType shouldBe CoreTypes.IntT
+              case other => fail(s"Expected Lambda, got $other")
+            }
+          case other => fail(s"Expected Typed, got $other")
+        }
+      }
+
+      it("infers unannotated multi-parameter lambda types from expected function type") {
+        val res = typeCheck("((a, b) => a + b): ((Int, Int) => Int)").shouldSucceed
+        res.properType shouldBe Type.Function(Vector(CoreTypes.IntT, CoreTypes.IntT), CoreTypes.IntT)
+        res.value match {
+          case TypedPhase.Typed(lambdaAttr, _) =>
+            lambdaAttr.properType shouldBe Type.Function(Vector(CoreTypes.IntT, CoreTypes.IntT), CoreTypes.IntT)
+            lambdaAttr.value match {
+              case TypedPhase.Lambda(params, _) =>
+                params.size shouldBe 2
+                params(0).properType shouldBe CoreTypes.IntT
+                params(1).properType shouldBe CoreTypes.IntT
+              case other => fail(s"Expected Lambda, got $other")
+            }
+          case other => fail(s"Expected Typed, got $other")
+        }
+      }
+
+      it("defaults unannotated lambda parameter to Any when no expected function type is present") {
+        val res = typeCheck("x => x").shouldSucceed
+        res.properType shouldBe Type.Function(Vector(CoreTypes.AnyT), CoreTypes.AnyT)
+      }
+
+      it("reports LambdaArityMismatch when parameter count differs from expected function type") {
+        typeCheck("((x, y) => x + y): (Int => Int)") should haveErrorOfType[SemanticError.LambdaArityMismatch]
+        typeCheck("(x => x): ((Int, Int) => Int)") should haveErrorOfType[SemanticError.LambdaArityMismatch]
+      }
+
+      it("reports TypeMismatch when lambda body return type does not match expected return type") {
+        typeCheck("((x: Int) => \"scaletta\"): (Int => Int)") should haveErrorOfType[SemanticError.TypeMismatch]
+      }
+
+      it("reports TypeMismatch when explicit lambda parameter type is incompatible with expected parameter type") {
+        typeCheck("((x: String) => 41): (Int => Int)") should haveErrorOfType[SemanticError.TypeMismatch]
+      }
+
       it("reports TypeResolution error on unknown lambda parameter type") {
         typeCheck("(x: UnknownType) => 41") should haveErrorOfType[SemanticError.TypeResolution]
       }
