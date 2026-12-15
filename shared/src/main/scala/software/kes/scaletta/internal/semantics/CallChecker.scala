@@ -1261,13 +1261,20 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
             }
             splatElemTypeOpt.fold(stExtras) { elemType =>
               if (!typeUniverse.hierarchy.isSubtype(elemType, v.tpe)) {
-                stExtras.addError(Pos(SemanticError.TypeMismatch(v.tpe, elemType), begin, end))
+                val (splatBegin, splatEnd) = argGroup.value.splat.fold((begin, end))(s => (s.begin, s.end))
+                stExtras.addError(Pos(SemanticError.TypeMismatch(v.tpe, elemType), splatBegin, splatEnd))
               } else {
                 stExtras
               }
             }
           case None =>
-            stAfterFixedSubtypes
+            argGroup.value.splat match {
+              case Some(_) =>
+                val allArgTypes = argsChecked.attrArgs.map(_.properType) ++ splatElemTypeOpt.toVector
+                stAfterFixedSubtypes.addError(Pos(SemanticError.NoSuchFunction(targetName, allArgTypes), begin, end))
+              case None =>
+                stAfterFixedSubtypes
+            }
         }
 
         val emittedFixedArgs = formalGroup.parameters.indices.toVector.flatMap { k =>

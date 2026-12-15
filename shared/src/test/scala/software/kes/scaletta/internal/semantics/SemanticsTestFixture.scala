@@ -171,6 +171,13 @@ object HofFixture {
       )
 
       setup.methodRegistry.addMethod(
+        MethodName(ReceiverType.Static(PackagePath.root), Name("sampleListString")),
+        Vector.empty,
+        listTc.applyAll(CoreTypes.StringT),
+        FunctionImpl.objectResult(_ => List("hello", "world"))
+      )
+
+      setup.methodRegistry.addMethod(
         MethodName(ReceiverType.Static(PackagePath.root), Name("fixedFunc")),
         Vector(FormalParameter(Name("x"), CoreTypes.IntT)),
         CoreTypes.IntT,

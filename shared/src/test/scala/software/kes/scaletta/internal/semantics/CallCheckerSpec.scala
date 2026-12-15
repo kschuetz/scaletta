@@ -392,6 +392,88 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
       }
     }
 
+    describe("sequence splatting and variadic call resolution") {
+      describe("native / host variadic functions with splats") {
+        it("succeeds when calling host variadic function with splatted Vector[Int]") {
+          val attributed = typeCheckHof("{ val xs = sampleVectorInt(); variadicVector(xs: _*) }").shouldSucceed
+          val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
+          attributed.properType shouldBe expectedVecInt
+          assertNoTypeVariables(attributed)
+        }
+
+        it("succeeds when calling host variadic function with splatted List[String]") {
+          val attributed = typeCheckHof("{ val xs = sampleListString(); variadicVector(xs: _*) }").shouldSucceed
+          val expectedVecString = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.StringT)
+          attributed.properType shouldBe expectedVecString
+          assertNoTypeVariables(attributed)
+        }
+
+        it("succeeds when calling host variadic function with mixed positional and splatted arguments") {
+          val attributed = typeCheckHof("{ val vec = sampleVectorInt(); concat(vec, vec: _*) }").shouldSucceed
+          val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
+          attributed.properType shouldBe expectedVecInt
+          assertNoTypeVariables(attributed)
+        }
+      }
+
+      describe("local function calls with splats") {
+        it("succeeds when calling local def with splatted collection") {
+          val attributed = typeCheckHof("{ def sum(xs: Int*): Int = 41; sum(sampleVectorInt(): _*) }").shouldSucceed
+          attributed.properType shouldBe CoreTypes.IntT
+          assertNoTypeVariables(attributed)
+        }
+
+        it("succeeds when calling local def with mixed positional and splatted arguments") {
+          val attributed = typeCheckHof("{ def formatList(prefix: String, xs: Int*): String = prefix; formatList(\"items\", sampleVectorInt(): _*) }").shouldSucceed
+          attributed.properType shouldBe CoreTypes.StringT
+          assertNoTypeVariables(attributed)
+        }
+      }
+
+      describe("non-collection splat expression errors") {
+        it("reports SplatNonCollection when passing an integer literal as splat") {
+          typeCheckHof("variadicVector(41: _*)") should haveErrorOfType[SemanticError.SplatNonCollection]
+        }
+
+        it("reports SplatNonCollection when passing a boolean literal as splat") {
+          typeCheckHof("variadicVector(true: _*)") should haveErrorOfType[SemanticError.SplatNonCollection]
+        }
+
+        it("reports SplatNonCollection when passing a string literal as splat") {
+          typeCheckHof("variadicVector(\"hello\": _*)") should haveErrorOfType[SemanticError.SplatNonCollection]
+        }
+      }
+
+      describe("element type mismatch errors") {
+        it("reports TypeMismatch when passing Seq[String] to a local function expecting Int* via splat") {
+          typeCheckHof("{ def sum(xs: Int*): Int = 41; sum(sampleVectorString(): _*) }") should haveErrorOfType[SemanticError.TypeMismatch]
+        }
+
+        it("reports TypeMismatch when passing Seq[String] to a local function with fixed and variadic parameters via splat") {
+          typeCheckHof("{ def formatList(prefix: Int, xs: Int*): Int = prefix; formatList(41, sampleVectorString(): _*) }") should haveErrorOfType[SemanticError.TypeMismatch]
+        }
+
+        it("reports NoSuchFunction when passing Seq[String] to an overloaded host function expecting Int* via splat") {
+          typeCheckHof("{ val ss = sampleVectorString(); concat(sampleVectorInt(), ss: _*) }") should haveErrorOfType[SemanticError.NoSuchFunction]
+        }
+      }
+
+      describe("non-variadic target rejection") {
+        it("reports NoSuchFunction when passing splat argument to a non-variadic local function") {
+          typeCheckHof("{ def g(x: Int, y: Int): Int = x + y; g(sampleVectorInt(): _*) }") should haveErrorOfType[SemanticError.NoSuchFunction]
+        }
+
+        it("reports NoSuchFunction when passing splat argument to a non-variadic host function") {
+          typeCheckHof("{ val xs = sampleVectorInt(); fixedFunc(xs: _*) }") should haveErrorOfType[SemanticError.NoSuchFunction]
+        }
+
+        it("reports NoSuchMethod when passing splat argument to a non-variadic method") {
+          typeCheckHof("{ val x = 41; x.toString(sampleVectorInt(): _*) }") should haveErrorOfType[SemanticError.NoSuchMethod]
+          typeCheckHof("{ val xs = sampleVectorInt(); 41.+(xs: _*) }") should haveErrorOfType[SemanticError.NoSuchMethod]
+        }
+      }
+    }
+
     describe("higher-order overload disambiguation") {
       describe("compatible higher-order overloads") {
         it("infers lambda parameter type and resolves to Int => String overload") {
