@@ -837,5 +837,67 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
         }
       }
     }
+
+    describe("polymorphic variadic inference and overload disambiguation") {
+      describe("polymorphic variadic instantiation and least upper bound") {
+        it("infers exact element type for homogeneous variadic calls (Vector(41, 43, 47))") {
+          val attributed = typeCheckHof("variadicVector(41, 43, 47)").shouldSucceed
+          val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
+          attributed.properType shouldBe expectedVecInt
+          assertNoTypeVariables(attributed)
+        }
+
+        it("infers least upper bound AnyVal for heterogeneous value type arguments (Vector(41, true))") {
+          val attributed = typeCheckHof("variadicVector(41, true)").shouldSucceed
+          val expectedVecAnyVal = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.AnyValT)
+          attributed.properType shouldBe expectedVecAnyVal
+          assertNoTypeVariables(attributed)
+        }
+
+        it("infers reference type for string elements (List(\"scaletta\", \"rocks\"))") {
+          val attributed = typeCheckHof("variadicList(\"scaletta\", \"rocks\")").shouldSucceed
+          val expectedListString = TypeApplier.fromNode(hofFixture.listT).applyAll(CoreTypes.StringT)
+          attributed.properType shouldBe expectedListString
+          assertNoTypeVariables(attributed)
+        }
+      }
+
+      describe("zero-argument grounding and bidirectional contextual type propagation") {
+        it("grounds zero-argument variadic calls to Nothing without contextual type (Vector())") {
+          val attributed = typeCheckHof("variadicVector()").shouldSucceed
+          val expectedVecNothing = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.NothingT)
+          attributed.properType shouldBe expectedVecNothing
+          assertNoTypeVariables(attributed)
+        }
+
+        it("grounds zero-argument variadic calls to contextual expected type ({ val xs: Vector[Int] = Vector(); xs })") {
+          val attributed = typeCheckHof("{ val xs: Vector[Int] = variadicVector(); xs }").shouldSucceed
+          val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
+          attributed.properType shouldBe expectedVecInt
+          assertNoTypeVariables(attributed)
+        }
+      }
+
+      describe("sequence splatting with polymorphic functions") {
+        it("infers type parameter from splatted sequence ({ val nums = sampleVectorInt(); Vector(nums: _*) })") {
+          val attributed = typeCheckHof("{ val nums = sampleVectorInt(); variadicVector(nums: _*) }").shouldSucceed
+          val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
+          attributed.properType shouldBe expectedVecInt
+          assertNoTypeVariables(attributed)
+        }
+      }
+
+      describe("overload disambiguation with variadics") {
+        it("resolves to fixed parameter signature over variadic signature for exact arity match in host functions") {
+          val attributed = typeCheckHof("fixedAndVarOverload(\"scaletta\")").shouldSucceed
+          attributed.properType shouldBe CoreTypes.StringT
+          assertNoTypeVariables(attributed)
+
+          val attributedVar = typeCheckHof("fixedAndVarOverload(\"scaletta\", \"rocks\")").shouldSucceed
+          attributedVar.properType shouldBe CoreTypes.IntT
+          assertNoTypeVariables(attributedVar)
+        }
+      }
+    }
   }
 }

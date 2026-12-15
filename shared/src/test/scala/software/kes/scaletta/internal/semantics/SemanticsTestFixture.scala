@@ -121,6 +121,14 @@ object HofFixture {
       )
 
       setup.methodRegistry.addVariadicMethod(
+        MethodName(ReceiverType.Static(PackagePath.root), Name("variadicList")),
+        Vector.empty,
+        VariadicParameter(Name("elements"), typeA),
+        listTc.applyAll(typeA),
+        FunctionImpl.objectResult(args => List(args.readObject(0)))
+      )
+
+      setup.methodRegistry.addVariadicMethod(
         MethodName(ReceiverType.Static(PackagePath.root), Name("concat")),
         Vector(FormalParameter(Name("a"), vectorTc.applyAll(typeA))),
         VariadicParameter(Name("bs"), typeA),
@@ -238,6 +246,21 @@ object HofFixture {
         Vector(FormalParameter(Name("f"), Type.Function(Vector(CoreTypes.DoubleT), CoreTypes.StringT))),
         CoreTypes.DoubleT,
         FunctionImpl.doubleResult(_ => 43.0)
+      )
+
+      val fixedAndVarOverloads = setup.methodRegistry.overloadRegistryFor(
+        MethodName(ReceiverType.Static(PackagePath.root), Name("fixedAndVarOverload"))
+      )
+      fixedAndVarOverloads.addOverload(
+        Vector(FormalParameter(Name("msg"), CoreTypes.StringT)),
+        CoreTypes.StringT,
+        FunctionImpl.objectResult(args => args.readObject(0))
+      )
+      fixedAndVarOverloads.addVariadicOverload(
+        Vector.empty,
+        VariadicParameter(Name("parts"), CoreTypes.StringT),
+        CoreTypes.IntT,
+        FunctionImpl.intResult(_ => 41)
       )
 
       setup.methodRegistry.pushSettings(_.requireContexts(RuntimeContextId(1)))

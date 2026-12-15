@@ -567,6 +567,66 @@ class OverloadTableSpec extends AnyFunSpec with Matchers {
       ))
     }
 
+    it("should ground zero-argument polymorphic variadic call to Nothing without expected return type") {
+      import software.kes.scaletta.internal.runtime.CoreTypes
+      val fnVariadic = NativeFunctionDefinition(
+        paramGroups = Vector(
+          ParameterGroup.variadic(
+            Vector.empty,
+            VariadicParameter(Name("elems"), Type.Variable(0, 0))
+          )
+        ),
+        returnType = vectorOf(Type.Variable(0, 0)),
+        pure = true,
+        nativeFunctionId = NativeFunctionId(169)
+      )
+
+      val res = OverloadTable.resolveFunctionCall(
+        universe,
+        Vector(fnVariadic),
+        Vector(Vector.empty)
+      )
+      res shouldBe Right(fnVariadic.copy(
+        paramGroups = Vector(
+          ParameterGroup.variadic(
+            Vector.empty,
+            VariadicParameter(Name("elems"), CoreTypes.NothingT)
+          )
+        ),
+        returnType = vectorOf(CoreTypes.NothingT)
+      ))
+    }
+
+    it("should instantiate zero-argument polymorphic variadic call using expected return type") {
+      val fnVariadic = NativeFunctionDefinition(
+        paramGroups = Vector(
+          ParameterGroup.variadic(
+            Vector.empty,
+            VariadicParameter(Name("elems"), Type.Variable(0, 0))
+          )
+        ),
+        returnType = vectorOf(Type.Variable(0, 0)),
+        pure = true,
+        nativeFunctionId = NativeFunctionId(171)
+      )
+
+      val res = OverloadTable.resolveFunctionCall(
+        universe,
+        Vector(fnVariadic),
+        Vector(Vector.empty),
+        expectedReturnType = Some(vectorOf(intT))
+      )
+      res shouldBe Right(fnVariadic.copy(
+        paramGroups = Vector(
+          ParameterGroup.variadic(
+            Vector.empty,
+            VariadicParameter(Name("elems"), intT)
+          )
+        ),
+        returnType = vectorOf(intT)
+      ))
+    }
+
     it("should detect symmetric ambiguity between polymorphic overloads") {
       val fnBar1 = NativeFunctionDefinition(
         paramGroups = ParameterGroup.single(
@@ -661,13 +721,13 @@ class OverloadTableSpec extends AnyFunSpec with Matchers {
     val intT: Type.Nominal[TypeId] = registry.addValueType(ns.qualify(Name("Int")), RuntimeTypeInfo.any)
     val stringT: Type.Nominal[TypeId] = registry.addRefType(ns.qualify(Name("String")), RuntimeTypeInfo.any)
 
-    val optionParam: TypeParameter[TypeId] = TypeParameter.invariant[TypeId]
+    val optionParam: TypeParameter[TypeId] = TypeParameter.covariant[TypeId]
     val optionCtor: Type.Constructor[TypeId] = registry.addTypeConstructor(ns.qualify(Name("Option")), NonEmptyVector(optionParam), RuntimeTypeInfo.any)
 
     def optionOf(t: Type[TypeId]): ProperType[TypeId] =
       Type.applied(optionCtor, TypeArgument(optionParam, t))
 
-    val vectorParam: TypeParameter[TypeId] = TypeParameter.invariant[TypeId]
+    val vectorParam: TypeParameter[TypeId] = TypeParameter.covariant[TypeId]
     val vectorCtor: Type.Constructor[TypeId] = registry.addTypeConstructor(ns.qualify(Name("Vector")), NonEmptyVector(vectorParam), RuntimeTypeInfo.any)
 
     def vectorOf(t: Type[TypeId]): ProperType[TypeId] =
