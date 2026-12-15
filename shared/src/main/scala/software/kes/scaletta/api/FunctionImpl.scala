@@ -115,6 +115,30 @@ object FunctionImpl {
   def higherOrderWithContext(body: (RuntimeContextReader, ArgumentReader) => NativeStep): FunctionImpl =
     HigherOrderWithContext(body)
 
+  /**
+   * Reads first argument as an object of type A.
+   * Returns an object (AnyRef) as a result. Does not require access to a runtime context.
+   */
+  def objectMethodObject[A <: AnyRef](body: A => AnyRef): FunctionImpl = ObjectResult { args =>
+    body(args.readObject(0).asInstanceOf[A])
+  }
+
+  /**
+   * Reads first argument as an object of type A.
+   * Returns an Int as a result. Does not require access to a runtime context.
+   */
+  def objectMethodInt[A <: AnyRef](body: A => Int): FunctionImpl = IntResult { args =>
+    body(args.readObject(0).asInstanceOf[A])
+  }
+
+  /**
+   * Reads first argument as an object of type A.
+   * Returns a Boolean as a result. Does not require access to a runtime context.
+   */
+  def objectMethodBoolean[A <: AnyRef](body: A => Boolean): FunctionImpl = BooleanResult { args =>
+    body(args.readObject(0).asInstanceOf[A])
+  }
+
   case class ObjectResult(body: ArgumentReader => AnyRef) extends FunctionImpl
 
   case class BooleanResult(body: ArgumentReader => Boolean) extends FunctionImpl

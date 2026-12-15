@@ -59,21 +59,6 @@ object MapStrategy extends CollectionStrategy {
     map - key
   }
 
-  def keysImpl(argumentReader: ArgumentReader): AnyRef = {
-    val map = argumentReader.readObject(0).asInstanceOf[Map[Any, Any]]
-    map.keys
-  }
-
-  def valuesImpl(argumentReader: ArgumentReader): AnyRef = {
-    val map = argumentReader.readObject(0).asInstanceOf[Map[Any, Any]]
-    map.values
-  }
-
-  def keySetImpl(argumentReader: ArgumentReader): AnyRef = {
-    val map = argumentReader.readObject(0).asInstanceOf[Map[Any, Any]]
-    map.keySet
-  }
-
   // --- Higher-Order Operations ---
 
   def mapValuesImpl(argumentReader: ArgumentReader): NativeStep = {

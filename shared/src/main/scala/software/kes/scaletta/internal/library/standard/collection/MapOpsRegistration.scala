@@ -74,7 +74,7 @@ object MapOpsRegistration {
       MethodName(receiverType, CommonMethodNames.keys),
       Vector.empty,
       keysT,
-      FunctionImpl.objectResult(MapStrategy.keysImpl)
+      FunctionImpl.objectMethodObject[Map[Any, Any]](_.keys)
     )
 
     // values: Iterable[V]
@@ -82,7 +82,7 @@ object MapOpsRegistration {
       MethodName(receiverType, CommonMethodNames.values),
       Vector.empty,
       valuesT,
-      FunctionImpl.objectResult(MapStrategy.valuesImpl)
+      FunctionImpl.objectMethodObject[Map[Any, Any]](_.values)
     )
 
     // keySet: Set[K]
@@ -90,7 +90,7 @@ object MapOpsRegistration {
       MethodName(receiverType, CommonMethodNames.keySet),
       Vector.empty,
       keySetT,
-      FunctionImpl.objectResult(MapStrategy.keySetImpl)
+      FunctionImpl.objectMethodObject[Map[Any, Any]](_.keySet)
     )
 
     // mapValues[W](f: V => W): Map[K, W]

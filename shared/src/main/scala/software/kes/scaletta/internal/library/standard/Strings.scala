@@ -29,28 +29,28 @@ object Strings {
       MethodName(receiverType, CommonMethodNames.length),
       Vector.empty,
       intT,
-      intResult(args => args.readObject(0).asInstanceOf[String].length)
+      objectMethodInt[String](_.length)
     )
 
     registry.addMethod(
       MethodName(receiverType, CommonMethodNames.size),
       Vector.empty,
       intT,
-      intResult(args => args.readObject(0).asInstanceOf[String].length)
+      objectMethodInt[String](_.length)
     )
 
     registry.addMethod(
       MethodName(receiverType, CommonMethodNames.isEmpty),
       Vector.empty,
       booleanT,
-      booleanResult(args => args.readObject(0).asInstanceOf[String].isEmpty)
+      objectMethodBoolean[String](_.isEmpty)
     )
 
     registry.addMethod(
       MethodName(receiverType, CommonMethodNames.nonEmpty),
       Vector.empty,
       booleanT,
-      booleanResult(args => args.readObject(0).asInstanceOf[String].nonEmpty)
+      objectMethodBoolean[String](_.nonEmpty)
     )
 
     registry.addMethod(
@@ -270,21 +270,21 @@ object Strings {
       MethodName(receiverType, CommonMethodNames.toLowerCase),
       Vector.empty,
       stringT,
-      objectResult(args => args.readObject(0).asInstanceOf[String].toLowerCase)
+      objectMethodObject[String](_.toLowerCase)
     )
 
     registry.addMethod(
       MethodName(receiverType, CommonMethodNames.toUpperCase),
       Vector.empty,
       stringT,
-      objectResult(args => args.readObject(0).asInstanceOf[String].toUpperCase)
+      objectMethodObject[String](_.toUpperCase)
     )
 
     registry.addMethod(
       MethodName(receiverType, CommonMethodNames.trim),
       Vector.empty,
       stringT,
-      objectResult(args => args.readObject(0).asInstanceOf[String].trim)
+      objectMethodObject[String](_.trim)
     )
 
     // --- Numeric & Boolean Parsing (Option-Safe) ---
@@ -292,49 +292,49 @@ object Strings {
       MethodName(receiverType, CommonMethodNames.toIntOption),
       Vector.empty,
       optionTc.applyAll(intT),
-      objectResult(args => args.readObject(0).asInstanceOf[String].toIntOption)
+      objectMethodObject[String](_.toIntOption)
     )
 
     registry.addMethod(
       MethodName(receiverType, CommonMethodNames.toLongOption),
       Vector.empty,
       optionTc.applyAll(standardTypes.LongT),
-      objectResult(args => args.readObject(0).asInstanceOf[String].toLongOption)
+      objectMethodObject[String](_.toLongOption)
     )
 
     registry.addMethod(
       MethodName(receiverType, CommonMethodNames.toDoubleOption),
       Vector.empty,
       optionTc.applyAll(standardTypes.DoubleT),
-      objectResult(args => args.readObject(0).asInstanceOf[String].toDoubleOption)
+      objectMethodObject[String](_.toDoubleOption)
     )
 
     registry.addMethod(
       MethodName(receiverType, CommonMethodNames.toFloatOption),
       Vector.empty,
       optionTc.applyAll(standardTypes.FloatT),
-      objectResult(args => args.readObject(0).asInstanceOf[String].toFloatOption)
+      objectMethodObject[String](_.toFloatOption)
     )
 
     registry.addMethod(
       MethodName(receiverType, CommonMethodNames.toBooleanOption),
       Vector.empty,
       optionTc.applyAll(booleanT),
-      objectResult(args => args.readObject(0).asInstanceOf[String].toBooleanOption)
+      objectMethodObject[String](_.toBooleanOption)
     )
 
     registry.addMethod(
       MethodName(receiverType, CommonMethodNames.toByteOption),
       Vector.empty,
       optionTc.applyAll(standardTypes.ByteT),
-      objectResult(args => args.readObject(0).asInstanceOf[String].toByteOption)
+      objectMethodObject[String](_.toByteOption)
     )
 
     registry.addMethod(
       MethodName(receiverType, CommonMethodNames.toShortOption),
       Vector.empty,
       optionTc.applyAll(standardTypes.ShortT),
-      objectResult(args => args.readObject(0).asInstanceOf[String].toShortOption)
+      objectMethodObject[String](_.toShortOption)
     )
   }
 
