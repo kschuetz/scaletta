@@ -54,13 +54,6 @@ object HofFixture {
       )
 
       setup.methodRegistry.addMethod(
-        MethodName(ReceiverType.instance(CoreTypes.StringT), Name("length")),
-        Vector.empty,
-        CoreTypes.IntT,
-        FunctionImpl.intResult(args => args.readObject(0).asInstanceOf[String].length)
-      )
-
-      setup.methodRegistry.addMethod(
         MethodName(ReceiverType.instance(CoreTypes.IntT), Name("toString")),
         Vector.empty,
         CoreTypes.StringT,

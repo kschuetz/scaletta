@@ -336,7 +336,7 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
         assertNoTypeVariables(res)
       }
 
-      ignore("propagates widened accumulator type in multi-parameter-group method (Vector(41, 43).foldLeft[String]... )") {
+      it("propagates widened accumulator type in multi-parameter-group method (Vector(41, 43).foldLeft[String]... )") {
         val res = typeCheckHof("Vector(41, 43).foldLeft[String](\"\")((acc, el) => acc + el.toString)").shouldSucceed
         res.properType shouldBe CoreTypes.StringT
         assertNoTypeVariables(res)

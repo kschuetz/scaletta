@@ -10,7 +10,8 @@ object StandardLibraryLookup {
       new DataTypesLookup(methodResolver),
       new EqualityOpsLookup(methodResolver),
       new LogicalOpsLookup(methodResolver),
-      new MathLookup(methodResolver))
+      new MathLookup(methodResolver),
+      new StringsLookup(methodResolver))
 }
 
 final class StandardLibraryLookup private(val arithmetic: ArithmeticOpsLookup,
@@ -19,4 +20,5 @@ final class StandardLibraryLookup private(val arithmetic: ArithmeticOpsLookup,
                                           val dataTypes: DataTypesLookup,
                                           val equality: EqualityOpsLookup,
                                           val logical: LogicalOpsLookup,
-                                          val math: MathLookup)
+                                          val math: MathLookup,
+                                          val strings: StringsLookup)
