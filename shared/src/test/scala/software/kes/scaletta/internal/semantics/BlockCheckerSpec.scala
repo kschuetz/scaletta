@@ -521,5 +521,133 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
         res should haveErrorOfType[SemanticError.TypeMismatch]
       }
     }
+
+    describe("local def currying and partial application") {
+      it("types multi-parameter group local def declarations and resolves full invocations") {
+        val attributed1 = typeCheck(
+          """{
+            |  def multiply(a: Int)(b: Int): Int = a * b;
+            |  multiply(41)(43)
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed1.properType shouldBe CoreTypes.IntT
+
+        val attributed2 = typeCheck(
+          """{
+            |  def format3(prefix: String)(value: Int)(suffix: String): String = prefix + value + suffix;
+            |  format3(">>")(47)("<<")
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed2.properType shouldBe CoreTypes.StringT
+      }
+
+      it("supports partial application of local def with remaining curried function type") {
+        val attributed1 = typeCheck(
+          """{
+            |  def multiply(a: Int)(b: Int): Int = a * b;
+            |  multiply(41)
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed1.properType shouldBe Type.Function(Vector(CoreTypes.IntT), CoreTypes.IntT)
+
+        val attributed2 = typeCheck(
+          """{
+            |  def multiply(a: Int)(b: Int): Int = a * b;
+            |  val times41 = multiply(41);
+            |  times41(43)
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed2.properType shouldBe CoreTypes.IntT
+
+        val attributed3 = typeCheck(
+          """{
+            |  def curried3(a: Int)(b: Int)(c: Int): Int = a + b + c;
+            |  val step1 = curried3(41);
+            |  val step2 = step1(43);
+            |  step2(47)
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed3.properType shouldBe CoreTypes.IntT
+      }
+
+      it("attributes unapplied local def references with the full curried function type") {
+        val attributed = typeCheck(
+          """{
+            |  def multiply(a: Int)(b: Int): Int = a * b;
+            |  val f = multiply;
+            |  f
+            |}""".stripMargin
+        ).shouldSucceed
+        val expectedType = Type.Function(Vector(CoreTypes.IntT), Type.Function(Vector(CoreTypes.IntT), CoreTypes.IntT))
+        attributed.properType shouldBe expectedType
+      }
+
+      it("allows passing unapplied curried local def to higher-order functions expecting curried function type") {
+        val attributed = typeCheck(
+          """{
+            |  def applyHOF(g: Int => Int => Int): Int = g(41)(43);
+            |  def multiply(a: Int)(b: Int): Int = a * b;
+            |  applyHOF(multiply)
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("types parameterless local def as base return type") {
+        val attributed = typeCheck(
+          """{
+            |  def answer: Int = 41;
+            |  answer
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("reports NotCallable when excess argument groups are applied to a non-function return value") {
+        val res = typeCheck(
+          """{
+            |  def multiply(a: Int)(b: Int): Int = a * b;
+            |  multiply(41)(43)(47)
+            |}""".stripMargin
+        )
+        res should haveErrorOfType[SemanticError.NotCallable]
+      }
+
+      it("reports TypeMismatch when arguments in any group do not match parameter types") {
+        val res1 = typeCheck(
+          """{
+            |  def multiply(a: Int)(b: Int): Int = a * b;
+            |  multiply("invalid")(43)
+            |}""".stripMargin
+        )
+        res1 should haveErrorOfType[SemanticError.TypeMismatch]
+
+        val res2 = typeCheck(
+          """{
+            |  def multiply(a: Int)(b: Int): Int = a * b;
+            |  multiply(41)("invalid")
+            |}""".stripMargin
+        )
+        res2 should haveErrorOfType[SemanticError.TypeMismatch]
+      }
+
+      it("reports arity errors when an argument group supplies wrong number of arguments") {
+        val res1 = typeCheck(
+          """{
+            |  def f(a: Int)(b: Int): Int = a + b;
+            |  f(41, 43)(47)
+            |}""".stripMargin
+        )
+        res1 should haveErrorOfType[SemanticError.TooManyArguments]
+
+        val res2 = typeCheck(
+          """{
+            |  def f(a: Int, b: Int)(c: Int): Int = a + b + c;
+            |  f(41)(43)
+            |}""".stripMargin
+        )
+        res2 should haveErrorOfType[SemanticError.MissingArgument]
+      }
+    }
   }
 }

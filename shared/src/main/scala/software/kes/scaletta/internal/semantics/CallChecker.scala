@@ -10,6 +10,8 @@ import software.kes.scaletta.internal.semantics.SemanticHelpers._
 import software.kes.scaletta.internal.symbols.{SignatureQuery, SignatureQueryParameter}
 import software.kes.scaletta.internal.types.{TypeUnification, TypeUniverse}
 
+import scala.annotation.tailrec
+
 private[semantics] object CallChecker {
   sealed trait CandidateExpectedTypeResult
 
@@ -1177,6 +1179,15 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
     )
   }
 
+  @tailrec
+  private def unwrapFunctionType(tpe: ProperType[TypeId], levels: Int): ProperType[TypeId] = {
+    if (levels <= 0) tpe
+    else tpe match {
+      case Type.Function(_, res) => unwrapFunctionType(res, levels - 1)
+      case other => other
+    }
+  }
+
   private def checkSignatureCall(attrTarget: Attributed[TypedPhase.Expression[Attributed]],
                                  targetType: Type.Function[TypeId],
                                  signature: CallSignature,
@@ -1186,121 +1197,95 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                  end: CharIndex,
                                  scope: UnifiedScope,
                                  state: TypeCheckerState,
-                                 targetName: String): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
-    if (args.size != signature.groups.size) {
-      val (attrArgs, argTypes, s2) = checkArgumentGroupsWithExpected(args, targetType.parameters, scope, state)
-      val flatArgTypes = argTypes.flatten
-      val s3 = s2.addError(Pos(SemanticError.NoSuchFunction(targetName, flatArgTypes), begin, end))
-      val attr = Attributed[TypedPhase.Expression[Attributed]](
-        TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs),
-        begin,
-        end,
-        targetType.result
-      )
-      (attr, s3)
-    } else {
-      final case class GroupsAcc(attrGroups: Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]],
-                                 st: TypeCheckerState)
+                                 targetName: String,
+                                 expectedType: Option[ProperType[TypeId]] = None): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
+    val formalGroups = signature.groups
+    val numFormalGroups = formalGroups.size
+    val numSuppliedGroups = args.size
 
-      val initGroupsAcc = GroupsAcc(Vector.empty, state)
+    val groupsToCheckCount = Math.min(numSuppliedGroups, numFormalGroups)
 
-      val checked = args.indices.foldLeft(initGroupsAcc) { (gAcc, groupIdx) =>
-        val argGroup = args(groupIdx)
-        val formalGroup = signature.groups(groupIdx)
+    final case class GroupsAcc(attrGroups: Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]],
+                               st: TypeCheckerState)
+    val initGroupsAcc = GroupsAcc(Vector.empty, state)
 
-        val alignment = alignArgumentGroup(argGroup, formalGroup, targetName, begin, end)
-        val stWithAlignmentErrors = alignment.errors.foldLeft(gAcc.st) { (st, err) =>
-          st.addError(err)
-        }
+    val checkedSigGroups = (0 until groupsToCheckCount).foldLeft(initGroupsAcc) { (gAcc, groupIdx) =>
+      val argGroup = args(groupIdx)
+      val formalGroup = formalGroups(groupIdx)
 
-        final case class ArgsAcc(attrArgs: Vector[Attributed[TypedPhase.Argument[Attributed]]],
-                                 st: TypeCheckerState)
-        val initArgsAcc = ArgsAcc(Vector.empty, stWithAlignmentErrors)
+      val alignment = alignArgumentGroup(argGroup, formalGroup, targetName, begin, end)
+      val stWithAlignmentErrors = alignment.errors.foldLeft(gAcc.st) { (st, err) =>
+        st.addError(err)
+      }
 
-        val argsChecked = argGroup.value.arguments.zipWithIndex.foldLeft(initArgsAcc) { case (aAcc, (arg, argIdx)) =>
-          val expType = alignment.expectedTypes(argIdx)
-          val (attrVal, nextSt) = checkArgumentWithExpected(arg.value.value, expType, scope, aAcc.st)
-          val attrArg = attrArgument(attrVal, arg.value.name, arg.begin, arg.end)
-          ArgsAcc(aAcc.attrArgs :+ attrArg, nextSt)
-        }
+      final case class ArgsAcc(attrArgs: Vector[Attributed[TypedPhase.Argument[Attributed]]],
+                               st: TypeCheckerState)
+      val initArgsAcc = ArgsAcc(Vector.empty, stWithAlignmentErrors)
 
-        val (attrSplatOpt, splatElemTypeOpt, stAfterSplat) = argGroup.value.splat match {
-          case Some(splat) =>
-            val (attrSplatArg, elemType, nextSt) = checkSplatArgument(splat, scope, argsChecked.st)
-            (Some(attrSplatArg), elemType, nextSt)
-          case None =>
-            (None, None, argsChecked.st)
-        }
+      val argsChecked = argGroup.value.arguments.zipWithIndex.foldLeft(initArgsAcc) { case (aAcc, (arg, argIdx)) =>
+        val expType = alignment.expectedTypes(argIdx)
+        val (attrVal, nextSt) = checkArgumentWithExpected(arg.value.value, expType, scope, aAcc.st)
+        val attrArg = attrArgument(attrVal, arg.value.name, arg.begin, arg.end)
+        ArgsAcc(aAcc.attrArgs :+ attrArg, nextSt)
+      }
 
-        val stAfterFixedSubtypes = formalGroup.parameters.indices.foldLeft(stAfterSplat) { (st, k) =>
-          alignment.winnerFixed(k) match {
-            case Some(argIdx) =>
-              val actualType = argsChecked.attrArgs(argIdx).properType
-              val expectedType = formalGroup.parameters(k).tpe
-              if (!typeUniverse.hierarchy.isSubtype(actualType, expectedType)) {
-                st.addError(Pos(SemanticError.TypeMismatch(expectedType, actualType), begin, end))
-              } else {
-                st
-              }
-            case None =>
+      val (attrSplatOpt, splatElemTypeOpt, stAfterSplat) = argGroup.value.splat match {
+        case Some(splat) =>
+          val (attrSplatArg, elemType, nextSt) = checkSplatArgument(splat, scope, argsChecked.st)
+          (Some(attrSplatArg), elemType, nextSt)
+        case None =>
+          (None, None, argsChecked.st)
+      }
+
+      val stAfterFixedSubtypes = formalGroup.parameters.indices.foldLeft(stAfterSplat) { (st, k) =>
+        alignment.winnerFixed(k) match {
+          case Some(argIdx) =>
+            val actualType = argsChecked.attrArgs(argIdx).properType
+            val expectedType = formalGroup.parameters(k).tpe
+            if (!typeUniverse.hierarchy.isSubtype(actualType, expectedType)) {
+              st.addError(Pos(SemanticError.TypeMismatch(expectedType, actualType), begin, end))
+            } else {
               st
-          }
-        }
-
-        val stAfterVariadicSubtypes = formalGroup.variadic match {
-          case Some(v) =>
-            val stExtras = alignment.variadicPositionalIndices.foldLeft(stAfterFixedSubtypes) { (st, argIdx) =>
-              val actualType = argsChecked.attrArgs(argIdx).properType
-              if (!typeUniverse.hierarchy.isSubtype(actualType, v.tpe)) {
-                st.addError(Pos(SemanticError.TypeMismatch(v.tpe, actualType), begin, end))
-              } else {
-                st
-              }
-            }
-            splatElemTypeOpt.fold(stExtras) { elemType =>
-              if (!typeUniverse.hierarchy.isSubtype(elemType, v.tpe)) {
-                val (splatBegin, splatEnd) = argGroup.value.splat.fold((begin, end))(s => (s.begin, s.end))
-                stExtras.addError(Pos(SemanticError.TypeMismatch(v.tpe, elemType), splatBegin, splatEnd))
-              } else {
-                stExtras
-              }
             }
           case None =>
-            argGroup.value.splat match {
-              case Some(_) =>
-                val allArgTypes = argsChecked.attrArgs.map(_.properType) ++ splatElemTypeOpt.toVector
-                stAfterFixedSubtypes.addError(Pos(SemanticError.NoSuchFunction(targetName, allArgTypes), begin, end))
-              case None =>
-                stAfterFixedSubtypes
+            st
+        }
+      }
+
+      val stAfterVariadicSubtypes = formalGroup.variadic match {
+        case Some(v) =>
+          val stExtras = alignment.variadicPositionalIndices.foldLeft(stAfterFixedSubtypes) { (st, argIdx) =>
+            val actualType = argsChecked.attrArgs(argIdx).properType
+            if (!typeUniverse.hierarchy.isSubtype(actualType, v.tpe)) {
+              st.addError(Pos(SemanticError.TypeMismatch(v.tpe, actualType), begin, end))
+            } else {
+              st
             }
-        }
-
-        val emittedFixedArgs = formalGroup.parameters.indices.toVector.flatMap { k =>
-          alignment.winnerFixed(k) match {
-            case Some(argIdx) =>
-              Vector(argsChecked.attrArgs(argIdx))
-            case None =>
-              formalGroup.parameters(k).default match {
-                case Some(defaultExpr) =>
-                  Vector(
-                    Attributed[TypedPhase.Argument[Attributed]](
-                      TypedPhase.Argument(defaultExpr, None),
-                      defaultExpr.begin,
-                      defaultExpr.end,
-                      defaultExpr.properType
-                    )
-                  )
-                case None =>
-                  Vector.empty
-              }
           }
-        }
+          splatElemTypeOpt.fold(stExtras) { elemType =>
+            if (!typeUniverse.hierarchy.isSubtype(elemType, v.tpe)) {
+              val (splatBegin, splatEnd) = argGroup.value.splat.fold((begin, end))(s => (s.begin, s.end))
+              stExtras.addError(Pos(SemanticError.TypeMismatch(v.tpe, elemType), splatBegin, splatEnd))
+            } else {
+              stExtras
+            }
+          }
+        case None =>
+          argGroup.value.splat match {
+            case Some(_) =>
+              val allArgTypes = argsChecked.attrArgs.map(_.properType) ++ splatElemTypeOpt.toVector
+              stAfterFixedSubtypes.addError(Pos(SemanticError.NoSuchFunction(targetName, allArgTypes), begin, end))
+            case None =>
+              stAfterFixedSubtypes
+          }
+      }
 
-        val emittedVariadicPositionalArgs = alignment.variadicPositionalIndices.map(argsChecked.attrArgs)
-
-        val emittedVariadicDefaultArgs =
-          if (alignment.variadicPositionalIndices.isEmpty && argGroup.value.splat.isEmpty) {
-            formalGroup.variadic.flatMap(_.default) match {
+      val emittedFixedArgs = formalGroup.parameters.indices.toVector.flatMap { k =>
+        alignment.winnerFixed(k) match {
+          case Some(argIdx) =>
+            Vector(argsChecked.attrArgs(argIdx))
+          case None =>
+            formalGroup.parameters(k).default match {
               case Some(defaultExpr) =>
                 Vector(
                   Attributed[TypedPhase.Argument[Attributed]](
@@ -1313,30 +1298,166 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
               case None =>
                 Vector.empty
             }
-          } else {
-            Vector.empty
-          }
-
-        val allEmittedArgs = emittedFixedArgs ++ emittedVariadicPositionalArgs ++ emittedVariadicDefaultArgs
-
-        val attrGroup = Attributed[TypedPhase.ArgumentGroup[Attributed]](
-          TypedPhase.ArgumentGroup(allEmittedArgs, attrSplatOpt),
-          argGroup.begin,
-          argGroup.end,
-          CoreTypes.UnitT
-        )
-
-        GroupsAcc(gAcc.attrGroups :+ attrGroup, stAfterVariadicSubtypes)
+        }
       }
 
+      val emittedVariadicPositionalArgs = alignment.variadicPositionalIndices.map(argsChecked.attrArgs)
+
+      val emittedVariadicDefaultArgs =
+        if (alignment.variadicPositionalIndices.isEmpty && argGroup.value.splat.isEmpty) {
+          formalGroup.variadic.flatMap(_.default) match {
+            case Some(defaultExpr) =>
+              Vector(
+                Attributed[TypedPhase.Argument[Attributed]](
+                  TypedPhase.Argument(defaultExpr, None),
+                  defaultExpr.begin,
+                  defaultExpr.end,
+                  defaultExpr.properType
+                )
+              )
+            case None =>
+              Vector.empty
+          }
+        } else {
+          Vector.empty
+        }
+
+      val allEmittedArgs = emittedFixedArgs ++ emittedVariadicPositionalArgs ++ emittedVariadicDefaultArgs
+
+      val attrGroup = Attributed[TypedPhase.ArgumentGroup[Attributed]](
+        TypedPhase.ArgumentGroup(allEmittedArgs, attrSplatOpt),
+        argGroup.begin,
+        argGroup.end,
+        CoreTypes.UnitT
+      )
+
+      GroupsAcc(gAcc.attrGroups :+ attrGroup, stAfterVariadicSubtypes)
+    }
+
+    if (numSuppliedGroups <= numFormalGroups) {
+      val resultType = unwrapFunctionType(targetType, numSuppliedGroups)
       val attr = Attributed[TypedPhase.Expression[Attributed]](
-        TypedPhase.Call.Standard(attrTarget, attrTypeArgs, checked.attrGroups),
+        TypedPhase.Call.Standard(attrTarget, attrTypeArgs, checkedSigGroups.attrGroups),
         begin,
         end,
-        targetType.result
+        resultType
       )
-      (attr, checked.st)
+      (attr, checkedSigGroups.st)
+    } else {
+      val intermediateType = unwrapFunctionType(targetType, numFormalGroups)
+      val excessGroups = args.drop(numFormalGroups)
+      val (excessAttrGroups, finalType, sExcess) = checkSignaturelessGroups(intermediateType, excessGroups, scope, checkedSigGroups.st, targetName, begin, end)
+      val allAttrGroups = checkedSigGroups.attrGroups ++ excessAttrGroups
+      val attr = Attributed[TypedPhase.Expression[Attributed]](
+        TypedPhase.Call.Standard(attrTarget, attrTypeArgs, allAttrGroups),
+        begin,
+        end,
+        finalType
+      )
+      (attr, sExcess)
     }
+  }
+
+  private def checkSingleSignaturelessGroup(group: Pos[LinkedPhase.ArgumentGroup[Pos]],
+                                            paramTypes: Vector[ProperType[TypeId]],
+                                            scope: UnifiedScope,
+                                            state: TypeCheckerState,
+                                            fnName: String,
+                                            callBegin: CharIndex,
+                                            callEnd: CharIndex): (Attributed[TypedPhase.ArgumentGroup[Attributed]], TypeCheckerState) = {
+    val args = group.value.arguments
+    val hasSplat = group.value.splat.isDefined
+    val count = args.size
+
+    final case class ArgsAcc(attrArgs: Vector[Attributed[TypedPhase.Argument[Attributed]]],
+                             st: TypeCheckerState)
+    val initArgsAcc = ArgsAcc(Vector.empty, state)
+
+    val argsChecked = args.zipWithIndex.foldLeft(initArgsAcc) { case (aAcc, (arg, argIdx)) =>
+      val expType = if (argIdx < paramTypes.size) Some(paramTypes(argIdx)) else None
+      val (attrVal, nextSt) = checkArgumentWithExpected(arg.value.value, expType, scope, aAcc.st)
+      val attrArg = attrArgument(attrVal, arg.value.name, arg.begin, arg.end)
+      ArgsAcc(aAcc.attrArgs :+ attrArg, nextSt)
+    }
+
+    val (attrSplatOpt, splatElemTypeOpt, stAfterSplat) = group.value.splat match {
+      case Some(splat) =>
+        val (attrSplatArg, elemType, nextSt) = checkSplatArgument(splat, scope, argsChecked.st)
+        (Some(attrSplatArg), elemType, nextSt)
+      case None =>
+        (None, None, argsChecked.st)
+    }
+
+    val sNamed = args.foldLeft(stAfterSplat) { (st, arg) =>
+      arg.value.name match {
+        case Some(nameIdent) =>
+          val paramName = extractIdentName(nameIdent.value)
+          st.addError(Pos(SemanticError.UnknownParameterName(paramName, fnName), arg.begin, arg.end))
+        case None =>
+          st
+      }
+    }
+
+    val argTypes = argsChecked.attrArgs.map(_.properType) ++ splatElemTypeOpt.toVector
+
+    val s3 = if (hasSplat) {
+      sNamed.addError(Pos(SemanticError.NoSuchFunction(fnName, argTypes), callBegin, callEnd))
+    } else if (count > paramTypes.size) {
+      val firstExcess = args(paramTypes.size)
+      sNamed.addError(Pos(SemanticError.TooManyArguments(fnName, paramTypes.size, count), firstExcess.begin, firstExcess.end))
+    } else if (count < paramTypes.size) {
+      sNamed.addError(Pos(SemanticError.NoSuchFunction(fnName, argTypes), callBegin, callEnd))
+    } else {
+      paramTypes.zip(argTypes).foldLeft(sNamed) { case (accSt, (expected, actual)) =>
+        if (!typeUniverse.hierarchy.isSubtype(actual, expected)) {
+          accSt.addError(Pos(SemanticError.TypeMismatch(expected, actual), callBegin, callEnd))
+        } else {
+          accSt
+        }
+      }
+    }
+
+    val attrGroup = Attributed[TypedPhase.ArgumentGroup[Attributed]](
+      TypedPhase.ArgumentGroup(argsChecked.attrArgs, attrSplatOpt),
+      group.begin,
+      group.end,
+      CoreTypes.UnitT
+    )
+    (attrGroup, s3)
+  }
+
+  private def checkSignaturelessGroups(initialType: ProperType[TypeId],
+                                       groups: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
+                                       scope: UnifiedScope,
+                                       state: TypeCheckerState,
+                                       fnName: String,
+                                       callBegin: CharIndex,
+                                       callEnd: CharIndex): (Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]], ProperType[TypeId], TypeCheckerState) = {
+    @tailrec
+    def go(currType: ProperType[TypeId],
+           remainingGroups: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
+           accAttrGroups: Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]],
+           st: TypeCheckerState): (Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]], ProperType[TypeId], TypeCheckerState) = {
+      if (remainingGroups.isEmpty) {
+        (accAttrGroups, currType, st)
+      } else {
+        val nextGroup = remainingGroups.head
+        val restGroups = remainingGroups.tail
+
+        currType match {
+          case Type.Function(paramTypes, resultType) =>
+            val (attrGroup, st1) = checkSingleSignaturelessGroup(nextGroup, paramTypes, scope, st, fnName, callBegin, callEnd)
+            go(resultType, restGroups, accAttrGroups :+ attrGroup, st1)
+
+          case nonCallable =>
+            val (attrRemaining, _, s2) = checkArgumentGroups(remainingGroups, scope, st)
+            val s3 = s2.addError(Pos(SemanticError.NotCallable(nonCallable), callBegin, callEnd))
+            (accAttrGroups ++ attrRemaining, CoreTypes.NothingT, s3)
+        }
+      }
+    }
+
+    go(initialType, groups, Vector.empty, state)
   }
 
   private def checkSignaturelessFunctionCall(attrTarget: Attributed[TypedPhase.Expression[Attributed]],
@@ -1348,48 +1469,14 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                              scope: UnifiedScope,
                                              state: TypeCheckerState,
                                              fnName: String): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
-    val paramTypes = targetType.parameters
-    val resultType = targetType.result
-    val (attrArgs, argTypes, s2) = checkArgumentGroupsWithExpected(args, paramTypes, scope, state)
-    val flatArgTypes = argTypes.flatten
-    val hasSplat = args.exists(_.value.splat.isDefined)
-    val flattenedArgs = args.flatMap(_.value.arguments)
-    val flattenedCount = flattenedArgs.size
-
-    val sNamed = flattenedArgs.foldLeft(s2) { (st, arg) =>
-      arg.value.name match {
-        case Some(nameIdent) =>
-          val paramName = extractIdentName(nameIdent.value)
-          st.addError(Pos(SemanticError.UnknownParameterName(paramName, fnName), arg.begin, arg.end))
-        case None =>
-          st
-      }
-    }
-
-    val s3 = if (hasSplat) {
-      sNamed.addError(Pos(SemanticError.NoSuchFunction(fnName, flatArgTypes), begin, end))
-    } else if (flattenedCount > paramTypes.size) {
-      val firstExcess = flattenedArgs(paramTypes.size)
-      sNamed.addError(Pos(SemanticError.TooManyArguments(fnName, paramTypes.size, flattenedCount), firstExcess.begin, firstExcess.end))
-    } else if (flattenedCount < paramTypes.size) {
-      sNamed.addError(Pos(SemanticError.NoSuchFunction(fnName, flatArgTypes), begin, end))
-    } else {
-      paramTypes.zip(flatArgTypes).foldLeft(sNamed) { case (accSt, (expected, actual)) =>
-        if (!typeUniverse.hierarchy.isSubtype(actual, expected)) {
-          accSt.addError(Pos(SemanticError.TypeMismatch(expected, actual), begin, end))
-        } else {
-          accSt
-        }
-      }
-    }
-
+    val (attrGroups, finalType, sFinal) = checkSignaturelessGroups(targetType, args, scope, state, fnName, begin, end)
     val attr = Attributed[TypedPhase.Expression[Attributed]](
-      TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrArgs),
+      TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrGroups),
       begin,
       end,
-      resultType
+      finalType
     )
-    (attr, s3)
+    (attr, sFinal)
   }
 
   private def checkFunctionValueCall(attrTarget: Attributed[TypedPhase.Expression[Attributed]],
@@ -1407,7 +1494,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
     case fnType@Type.Function(_, _) =>
       signatureOpt match {
         case Some(sig) =>
-          checkSignatureCall(attrTarget, fnType, sig, args, attrTypeArgs, begin, end, scope, state, fnName)
+          checkSignatureCall(attrTarget, fnType, sig, args, attrTypeArgs, begin, end, scope, state, fnName, expectedType)
         case None =>
           checkSignaturelessFunctionCall(attrTarget, fnType, args, attrTypeArgs, begin, end, scope, state, fnName)
       }

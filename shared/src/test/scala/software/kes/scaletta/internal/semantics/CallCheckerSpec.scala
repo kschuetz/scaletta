@@ -783,8 +783,9 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
       }
 
       describe("behavioral locks") {
-        it("reports NoSuchFunction when group count differs, not defaulting, and splices when empty group is supplied") {
-          typeCheck("{ def f(a: Int)(b: Int = 1): Int = a; f(1) }") should haveErrorOfType[SemanticError.NoSuchFunction]
+        it("supports partial application when fewer groups are supplied, and splices when empty group is supplied") {
+          val attributed1 = typeCheck("{ def f(a: Int)(b: Int = 1): Int = a; f(1) }").shouldSucceed
+          attributed1.properType shouldBe Type.Function(Vector(CoreTypes.IntT), CoreTypes.IntT)
 
           val attributed2 = typeCheck("{ def f(a: Int)(b: Int = 1): Int = a; f(1)() }").shouldSucceed
           attributed2.properType shouldBe CoreTypes.IntT
@@ -932,6 +933,68 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
           attributedVar.properType shouldBe CoreTypes.IntT
           assertNoTypeVariables(attributedVar)
         }
+      }
+    }
+
+    describe("curried function values and chained invocations") {
+      it("resolves chained argument groups on curried lambda values") {
+        val attributed = typeCheck(
+          """{
+            |  val curriedFn = (x: Int) => (y: Int) => x + y;
+            |  curriedFn(41)(43)
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("resolves chained invocations across three function layers") {
+        val attributed = typeCheck(
+          """{
+            |  val f3 = (x: Int) => (y: Int) => (z: Int) => x + y + z;
+            |  f3(41)(43)(47)
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("supports partial application on curried function values") {
+        val attributed = typeCheck(
+          """{
+            |  val f3 = (x: Int) => (y: Int) => (z: Int) => x + y + z;
+            |  val f2 = f3(41);
+            |  val f1 = f2(43);
+            |  f1(47)
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("reports NotCallable when excess argument groups are applied to a chained function value") {
+        val res = typeCheck(
+          """{
+            |  val curriedFn = (x: Int) => (y: Int) => x + y;
+            |  curriedFn(41)(43)(47)
+            |}""".stripMargin
+        )
+        res should haveErrorOfType[SemanticError.NotCallable]
+      }
+
+      it("reports TypeMismatch when arguments in chained function groups fail subtype checks") {
+        val res1 = typeCheck(
+          """{
+            |  val curriedFn = (x: Int) => (y: Int) => x + y;
+            |  curriedFn("invalid")(43)
+            |}""".stripMargin
+        )
+        res1 should haveErrorOfType[SemanticError.TypeMismatch]
+
+        val res2 = typeCheck(
+          """{
+            |  val curriedFn = (x: Int) => (y: Int) => x + y;
+            |  curriedFn(41)("invalid")
+            |}""".stripMargin
+        )
+        res2 should haveErrorOfType[SemanticError.TypeMismatch]
       }
     }
   }

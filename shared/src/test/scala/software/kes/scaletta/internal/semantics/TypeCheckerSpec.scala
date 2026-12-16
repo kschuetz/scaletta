@@ -791,5 +791,65 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
         typeCheckHof("hoDivergent(x => x)") should haveErrorOfType[SemanticError.AmbiguousCall]
       }
     }
+
+    describe("currying and multi-parameter group invocations") {
+      it("types multi-parameter group local def declarations and full invocations") {
+        val res = typeCheck(
+          """{
+            |  def multiply(a: Int)(b: Int): Int = a * b;
+            |  multiply(41)(43)
+            |}""".stripMargin
+        ).shouldSucceed
+        res.properType shouldBe CoreTypes.IntT
+        assertGroundTree(res)
+      }
+
+      it("types partial application of local def with remaining curried function type") {
+        val res = typeCheck(
+          """{
+            |  def multiply(a: Int)(b: Int): Int = a * b;
+            |  val times41 = multiply(41);
+            |  times41(43)
+            |}""".stripMargin
+        ).shouldSucceed
+        res.properType shouldBe CoreTypes.IntT
+        assertGroundTree(res)
+      }
+
+      it("attributes unapplied local def reference with full curried function type") {
+        val res = typeCheck(
+          """{
+            |  def format3(prefix: String)(value: Int)(suffix: String): String = prefix + value + suffix;
+            |  val f = format3;
+            |  f(">>")(47)("<<")
+            |}""".stripMargin
+        ).shouldSucceed
+        res.properType shouldBe CoreTypes.StringT
+        assertGroundTree(res)
+      }
+
+      it("supports passing curried local def to higher-order functions") {
+        val res = typeCheck(
+          """{
+            |  def applyCurried(f: Int => Int => Int, x: Int, y: Int): Int = f(x)(y);
+            |  def add(a: Int)(b: Int): Int = a + b;
+            |  applyCurried(add, 41, 43)
+            |}""".stripMargin
+        ).shouldSucceed
+        res.properType shouldBe CoreTypes.IntT
+        assertGroundTree(res)
+      }
+
+      it("supports chained invocations on nested lambda values") {
+        val res = typeCheck(
+          """{
+            |  val add3 = (a: Int) => (b: Int) => (c: Int) => a + b + c;
+            |  add3(41)(43)(47)
+            |}""".stripMargin
+        ).shouldSucceed
+        res.properType shouldBe CoreTypes.IntT
+        assertGroundTree(res)
+      }
+    }
   }
 }

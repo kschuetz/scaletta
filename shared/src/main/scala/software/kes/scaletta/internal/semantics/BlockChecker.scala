@@ -306,10 +306,10 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
 
   private def checkFormalParamGroups(groups: Vector[Pos[LinkedPhase.FormalParameterGroup[Pos]]],
                                      scope: UnifiedScope,
-                                     state: TypeCheckerState): (Vector[Attributed[TypedPhase.FormalParameterGroup[Attributed]]], Vector[UnifiedScopeBinding], Vector[ProperType[TypeId]], TypeCheckerState) = {
+                                     state: TypeCheckerState): (Vector[Attributed[TypedPhase.FormalParameterGroup[Attributed]]], Vector[UnifiedScopeBinding], Vector[Vector[ProperType[TypeId]]], TypeCheckerState) = {
     case class GroupAcc(attrGroups: Vector[Attributed[TypedPhase.FormalParameterGroup[Attributed]]],
                         bindings: Vector[UnifiedScopeBinding],
-                        types: Vector[ProperType[TypeId]],
+                        groupParamTypes: Vector[Vector[ProperType[TypeId]]],
                         st: TypeCheckerState)
     val initial = GroupAcc(Vector.empty, Vector.empty, Vector.empty, state)
     val res = groups.foldLeft(initial) { (acc, group) =>
@@ -345,11 +345,11 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
         CoreTypes.UnitT
       )
       val allBindings = acc.bindings ++ pRes.bindings ++ vBinding.toVector
-      val allTypes = acc.types ++ pRes.types ++ vType.toVector
-      GroupAcc(acc.attrGroups :+ attrGroup, allBindings, allTypes, st3)
+      val thisGroupTypes = pRes.types ++ vType.toVector
+      GroupAcc(acc.attrGroups :+ attrGroup, allBindings, acc.groupParamTypes :+ thisGroupTypes, st3)
     }
 
-    (res.attrGroups, res.bindings, res.types, res.st)
+    (res.attrGroups, res.bindings, res.groupParamTypes, res.st)
   }
 
   private def checkDefDeclarationCore(name: Pos[LinkedPhase.Ident],
@@ -363,7 +363,7 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
                                       declBegin: CharIndex,
                                       declEnd: CharIndex,
                                       state: TypeCheckerState): (Attributed[TypedPhase.Declaration[Attributed]], UnifiedScopeBinding, TypeCheckerState) = {
-    val (attrParamGroups, paramBindings, paramTypes, s1) = checkFormalParamGroups(paramGroups, outerScope, state)
+    val (attrParamGroups, paramBindings, paramGroupTypes, s1) = checkFormalParamGroups(paramGroups, outerScope, state)
     val defBodyScope = outerScope.pushFrame(
       ScopeFrame(
         bindings = paramBindings,
@@ -375,7 +375,9 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
     val (bodyAttr, s2) = checkExpr(body, defBodyScope, s1, expectedBodyType)
     val bodyType = bodyAttr.properType
     val (finalRetType, attrRetType, s3) = checkDefReturnType(returnType, bodyType, body.begin, body.end, s2)
-    val fnType = Type.Function(paramTypes, finalRetType)
+    val fnType: ProperType[TypeId] = paramGroupTypes.foldRight(finalRetType) { (groupTypes, accType) =>
+      Type.Function(groupTypes, accType)
+    }
 
     val (typedInfo, s4) = if (isDuplicate) {
       (TypedInfo.Error(SemanticError.DuplicateDefinition(defName)), s3.addError(Pos(SemanticError.DuplicateDefinition(defName), name.begin, name.end)))
