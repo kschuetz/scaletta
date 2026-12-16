@@ -6,6 +6,11 @@ import software.kes.scaletta.internal.reporting.Pos
 import software.kes.scaletta.internal.runtime.CoreTypes
 import software.kes.scaletta.internal.types.{TypeResolutionError, TypeUniverse}
 
+object PatternChecker {
+  def create(typeUniverse: TypeUniverse): PatternChecker =
+    new PatternChecker(typeUniverse)
+}
+
 final class PatternChecker private[scaletta](typeUniverse: TypeUniverse) {
   private val hierarchy = typeUniverse.hierarchy
   private val typeResolver = new PatternTypeResolver(typeUniverse)
@@ -30,6 +35,20 @@ final class PatternChecker private[scaletta](typeUniverse: TypeUniverse) {
   def analyzeMatchExhaustiveness(scrutineeType: ProperType[TypeId],
                                  cases: Vector[Pos[LinkedPhase.Case[Pos]]]): PatternAnalysisResult =
     exhaustiveness.analyze(scrutineeType, cases)
+
+  private[semantics] def productType(typeId: Either[TypeResolutionError, ProperType[TypeId]],
+                                     targetType: ProperType[TypeId]): Option[ProperType[TypeId]] =
+    typeResolver.productType(typeId, targetType)
+
+  private[semantics] def productFieldTypes(productType: ProperType[TypeId]): Option[Vector[ProperType[TypeId]]] =
+    patternTypeInfo(productType) match {
+      case Some(PatternTypeInfo.Product(fields)) =>
+        val arguments = typeArguments(productType)
+        Some(fields.foldLeft(Vector.empty[ProperType[TypeId]]) { (result, field) =>
+          result :+ field.substitute(arguments).asInstanceOf[ProperType[TypeId]]
+        })
+      case _ => None
+    }
 
   private def typePatternValue(pattern: LinkedPhase.Pattern[Pos],
                                targetType: ProperType[TypeId]): Either[SemanticError, Map[String, ProperType[TypeId]]] = pattern match {
@@ -225,20 +244,6 @@ final class PatternChecker private[scaletta](typeUniverse: TypeUniverse) {
     }
   }
 
-  private[semantics] def productType(typeId: Either[TypeResolutionError, ProperType[TypeId]],
-                                     targetType: ProperType[TypeId]): Option[ProperType[TypeId]] =
-    typeResolver.productType(typeId, targetType)
-
-  private[semantics] def productFieldTypes(productType: ProperType[TypeId]): Option[Vector[ProperType[TypeId]]] =
-    patternTypeInfo(productType) match {
-      case Some(PatternTypeInfo.Product(fields)) =>
-        val arguments = typeArguments(productType)
-        Some(fields.foldLeft(Vector.empty[ProperType[TypeId]]) { (result, field) =>
-          result :+ field.substitute(arguments).asInstanceOf[ProperType[TypeId]]
-        })
-      case _ => None
-    }
-
   private def patternTypeInfo(targetType: ProperType[TypeId]): Option[PatternTypeInfo] = targetType match {
     case Type.Nominal(typeId) => typeUniverse.getPatternTypeInfo(typeId)
     case Type.Applied(Type.Constructor(typeId, _), _) => typeUniverse.getPatternTypeInfo(typeId)
@@ -268,9 +273,4 @@ final class PatternChecker private[scaletta](typeUniverse: TypeUniverse) {
     case LinkedPhase.Literal.StringLiteral(value) => Some((CoreTypes.StringT, value))
     case LinkedPhase.Literal.UnitLiteral() => Some((CoreTypes.UnitT, ()))
   }
-}
-
-object PatternChecker {
-  def create(typeUniverse: TypeUniverse): PatternChecker =
-    new PatternChecker(typeUniverse)
 }

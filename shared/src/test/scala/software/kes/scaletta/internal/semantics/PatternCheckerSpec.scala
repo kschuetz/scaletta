@@ -39,6 +39,9 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
     pos(LinkedPhase.Pattern.Literal[Pos](pos(literal)))
   }
 
+  private def literalString(value: String): Pos[LinkedPhase.Pattern[Pos]] =
+    pos(LinkedPhase.Pattern.Literal[Pos](pos(LinkedPhase.Literal.StringLiteral[Pos](value))))
+
   private def typed(inner: Pos[LinkedPhase.Pattern[Pos]], target: ProperType[TypeId]): Pos[LinkedPhase.Pattern[Pos]] =
     pos(LinkedPhase.Pattern.Typed[Pos](inner, pos(Right(target))))
 
@@ -101,6 +104,65 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
         ))
       }
 
+      it("decomposes nested tuples and extracts variable bindings") {
+        val innerLeft = Type.tuple(CoreTypes.IntT, CoreTypes.StringT)
+        val innerRight = Type.tuple(CoreTypes.BooleanT, CoreTypes.LongT)
+        val nestedTupleType = Type.tuple(innerLeft, innerRight)
+
+        val nestedPattern: Pos[LinkedPhase.Pattern[Pos]] = pos(LinkedPhase.Pattern.Tuple[Pos](Vector(
+          pos(LinkedPhase.Pattern.Tuple[Pos](Vector(local("a"), local("b")))),
+          pos(LinkedPhase.Pattern.Tuple[Pos](Vector(local("c"), local("d"))))
+        )))
+
+        checker.typePattern(nestedPattern, nestedTupleType) shouldBe Right(Map(
+          "a" -> CoreTypes.IntT,
+          "b" -> CoreTypes.StringT,
+          "c" -> CoreTypes.BooleanT,
+          "d" -> CoreTypes.LongT
+        ))
+      }
+
+      it("supports nested as-pattern bindings") {
+        val tupleType = Type.tuple(CoreTypes.IntT, CoreTypes.StringT)
+        val innerAs: Pos[LinkedPhase.Pattern[Pos]] = pos(LinkedPhase.Pattern.As[Pos](
+          pos(LinkedInfo.Local(0, 0, "first", PatternBinding)),
+          local("left")
+        ))
+        val asPattern: Pos[LinkedPhase.Pattern[Pos]] = pos(LinkedPhase.Pattern.As[Pos](
+          pos(LinkedInfo.Local(0, 0, "whole", PatternBinding)),
+          pos(LinkedPhase.Pattern.Tuple[Pos](Vector(innerAs, local("right"))))
+        ))
+
+        checker.typePattern(asPattern, tupleType) shouldBe Right(Map(
+          "whole" -> tupleType,
+          "first" -> CoreTypes.IntT,
+          "left" -> CoreTypes.IntT,
+          "right" -> CoreTypes.StringT
+        ))
+      }
+
+      it("rejects duplicate variable bindings in patterns") {
+        val duplicateTuple: Pos[LinkedPhase.Pattern[Pos]] =
+          pos(LinkedPhase.Pattern.Tuple[Pos](Vector(local("x"), local("x"))))
+        checker.typePattern(duplicateTuple, Type.tuple(CoreTypes.IntT, CoreTypes.StringT)) shouldBe
+          Left(SemanticError.DuplicateDefinition("x"))
+
+        val duplicateAs: Pos[LinkedPhase.Pattern[Pos]] = pos(LinkedPhase.Pattern.As[Pos](
+          pos(LinkedInfo.Local(0, 0, "x", PatternBinding)),
+          pos(LinkedPhase.Pattern.Tuple[Pos](Vector(local("x"), local("y"))))
+        ))
+        checker.typePattern(duplicateAs, Type.tuple(CoreTypes.IntT, CoreTypes.StringT)) shouldBe
+          Left(SemanticError.DuplicateDefinition("x"))
+      }
+
+      it("rejects tuple patterns when arity does not match") {
+        val tupleType = Type.tuple(CoreTypes.IntT, CoreTypes.StringT, CoreTypes.BooleanT)
+        val pattern: Pos[LinkedPhase.Pattern[Pos]] =
+          pos(LinkedPhase.Pattern.Tuple[Pos](Vector(local("left"), local("right"))))
+
+        checker.typePattern(pattern, tupleType) shouldBe a[Left[_, _]]
+      }
+
       it("rejects tuple patterns when one union alternative is not a tuple") {
         val tupleType = Type.tuple(CoreTypes.IntT, CoreTypes.StringT)
         val targetType = Type.union(tupleType, CoreTypes.IntT)
@@ -113,12 +175,35 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
       it("narrows typed patterns and rejects disjoint patterns") {
         val pattern = typed(local("value"), CoreTypes.IntT)
         checker.typePattern(pattern, Type.Top) shouldBe Right(Map("value" -> CoreTypes.IntT))
+
+        val unionType = Type.union(CoreTypes.IntT, CoreTypes.StringT)
+        checker.typePattern(typed(local("v1"), CoreTypes.IntT), unionType) shouldBe Right(Map("v1" -> CoreTypes.IntT))
+        checker.typePattern(typed(local("v2"), CoreTypes.StringT), unionType) shouldBe Right(Map("v2" -> CoreTypes.StringT))
+
         checker.typePattern(typed(local("value"), CoreTypes.StringT), CoreTypes.IntT) shouldBe
           Left(SemanticError.TypeMismatch(CoreTypes.IntT, CoreTypes.StringT))
 
-        checker.typePattern(pos(LinkedPhase.Pattern.Literal[Pos](
-          pos(LinkedPhase.Literal.IntLiteral[Pos](41)))), CoreTypes.StringT) shouldBe
+        checker.typePattern(literalInt(41), CoreTypes.StringT) shouldBe
           Left(SemanticError.TypeMismatch(CoreTypes.StringT, CoreTypes.IntT))
+
+        checker.typePattern(literalString("scaletta"), CoreTypes.IntT) shouldBe
+          Left(SemanticError.TypeMismatch(CoreTypes.IntT, CoreTypes.StringT))
+
+        checker.typePattern(literalBoolean(true), CoreTypes.IntT) shouldBe
+          Left(SemanticError.TypeMismatch(CoreTypes.IntT, CoreTypes.BooleanT))
+      }
+
+      it("types product patterns and binds generic field types") {
+        val someCase = linkedCases("None match { case Some(value) => 1 }").head.value.pattern
+        checker.typePattern(someCase, optionType(CoreTypes.IntT)) shouldBe Right(Map("value" -> CoreTypes.IntT))
+        checker.typePattern(someCase, optionType(CoreTypes.StringT)) shouldBe Right(Map("value" -> CoreTypes.StringT))
+
+        val nestedCase = linkedCases("None match { case Some((a, b)) => 1 }").head.value.pattern
+        val tupleOpt = optionType(Type.tuple(CoreTypes.IntT, CoreTypes.BooleanT))
+        checker.typePattern(nestedCase, tupleOpt) shouldBe Right(Map(
+          "a" -> CoreTypes.IntT,
+          "b" -> CoreTypes.BooleanT
+        ))
       }
     }
 
