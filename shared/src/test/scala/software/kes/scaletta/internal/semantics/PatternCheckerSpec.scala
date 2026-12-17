@@ -42,6 +42,12 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
   private def literalString(value: String): Pos[LinkedPhase.Pattern[Pos]] =
     pos(LinkedPhase.Pattern.Literal[Pos](pos(LinkedPhase.Literal.StringLiteral[Pos](value))))
 
+  private def literalUnit: Pos[LinkedPhase.Pattern[Pos]] =
+    pos(LinkedPhase.Pattern.Literal[Pos](pos(LinkedPhase.Literal.UnitLiteral[Pos]())))
+
+  private def tuple(elements: Pos[LinkedPhase.Pattern[Pos]]*): Pos[LinkedPhase.Pattern[Pos]] =
+    pos(LinkedPhase.Pattern.Tuple[Pos](elements.toVector))
+
   private def typed(inner: Pos[LinkedPhase.Pattern[Pos]], target: ProperType[TypeId]): Pos[LinkedPhase.Pattern[Pos]] =
     pos(LinkedPhase.Pattern.Typed[Pos](inner, pos(Right(target))))
 
@@ -250,14 +256,23 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
           Vector(clause(literalBoolean(true)), clause(literalBoolean(false)))) shouldBe empty
         checker.checkMatchExhaustiveness(CoreTypes.BooleanT,
           Vector(clause(literalBoolean(true)))) should contain(SemanticError.InexhaustiveMatch("missing: false"))
+        checker.checkMatchExhaustiveness(CoreTypes.BooleanT,
+          Vector(clause(literalBoolean(false)))) should contain(SemanticError.InexhaustiveMatch("missing: true"))
       }
 
       it("uses typed slices to cover a union of types") {
-        val cases = Vector(
+        val complete = Vector(
           clause(typed(wildcard, CoreTypes.IntT)),
           clause(typed(wildcard, CoreTypes.StringT))
         )
-        checker.checkMatchExhaustiveness(Type.union(CoreTypes.IntT, CoreTypes.StringT), cases) shouldBe empty
+        checker.checkMatchExhaustiveness(Type.union(CoreTypes.IntT, CoreTypes.StringT), complete) shouldBe empty
+
+        val incomplete = Vector(
+          clause(typed(wildcard, CoreTypes.IntT))
+        )
+        checker.checkMatchExhaustiveness(Type.union(CoreTypes.IntT, CoreTypes.StringT), incomplete) should contain(
+          SemanticError.InexhaustiveMatch("missing: String")
+        )
       }
 
       it("covers Option constructors and reports a missing constructor") {
@@ -267,16 +282,60 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
           checker.checkMatchExhaustiveness(optionType(CoreTypes.IntT), complete) shouldBe empty
         }
 
-        val incomplete = linkedCases("None match { case Some(_) => 1 }")
-        checker.checkMatchExhaustiveness(optionType(CoreTypes.IntT), incomplete) should contain(
+        val missingNone = linkedCases("None match { case Some(_) => 1 }")
+        checker.checkMatchExhaustiveness(optionType(CoreTypes.IntT), missingNone) should contain(
           SemanticError.InexhaustiveMatch("missing: None")
+        )
+
+        val missingSome = Vector(clause(nonePattern))
+        checker.checkMatchExhaustiveness(optionType(CoreTypes.IntT), missingSome) should contain(
+          SemanticError.InexhaustiveMatch("missing: Some(_)")
         )
       }
 
       it("preserves nested constructor-field coverage") {
-        val someCases = linkedCases("None match { case Some(true) => 1; case Some(false) => 2 }")
-        val cases = someCases :+ clause(nonePattern)
-        checker.checkMatchExhaustiveness(optionType(CoreTypes.BooleanT), cases) shouldBe empty
+        val completeSomeCases = linkedCases("None match { case Some(true) => 1; case Some(false) => 2 }")
+        val complete = completeSomeCases :+ clause(nonePattern)
+        checker.checkMatchExhaustiveness(optionType(CoreTypes.BooleanT), complete) shouldBe empty
+
+        val incompleteSomeCases = linkedCases("None match { case Some(true) => 1 }")
+        val incomplete = incompleteSomeCases :+ clause(nonePattern)
+        checker.checkMatchExhaustiveness(optionType(CoreTypes.BooleanT), incomplete) should contain(
+          SemanticError.InexhaustiveMatch("missing: Some(false)")
+        )
+      }
+
+      it("handles tuple decomposition and synthesizes missing tuple component witnesses") {
+        val tupleType = Type.tuple(CoreTypes.BooleanT, CoreTypes.IntT)
+        val complete = Vector(
+          clause(tuple(literalBoolean(true), wildcard)),
+          clause(tuple(literalBoolean(false), wildcard))
+        )
+        checker.checkMatchExhaustiveness(tupleType, complete) shouldBe empty
+
+        val incomplete = Vector(
+          clause(tuple(literalBoolean(true), wildcard))
+        )
+        checker.checkMatchExhaustiveness(tupleType, incomplete) should contain(
+          SemanticError.InexhaustiveMatch("missing: (false, _)")
+        )
+      }
+
+      it("verifies open types require total fallback patterns and generates wildcard witnesses") {
+        val openCasesIncomplete = Vector(clause(literalInt(41)), clause(literalInt(43)))
+        checker.checkMatchExhaustiveness(CoreTypes.IntT, openCasesIncomplete) should contain(
+          SemanticError.InexhaustiveMatch("missing: _")
+        )
+
+        val openCasesComplete = Vector(clause(literalInt(41)), clause(wildcard))
+        checker.checkMatchExhaustiveness(CoreTypes.IntT, openCasesComplete) shouldBe empty
+      }
+
+      it("verifies Unit type coverage and reports missing Unit witness") {
+        checker.checkMatchExhaustiveness(CoreTypes.UnitT, Vector(clause(literalUnit))) shouldBe empty
+        checker.checkMatchExhaustiveness(CoreTypes.UnitT, Vector.empty) should contain(
+          SemanticError.InexhaustiveMatch("missing: ()")
+        )
       }
 
       it("reports redundant rows and does not let guarded rows cover") {

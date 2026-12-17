@@ -6,11 +6,7 @@ import software.kes.scaletta.internal.reporting.Pos
 import software.kes.scaletta.internal.runtime.CoreTypes
 import software.kes.scaletta.internal.types.TypeUniverse
 
-private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse) {
-  private val hierarchy = typeUniverse.hierarchy
-  private val typeResolver = new PatternTypeResolver(typeUniverse)
-  private val wildcard: LinkedPhase.Pattern[Pos] = LinkedPhase.Pattern.Wildcard()
-
+private[semantics] object PatternExhaustiveness {
   private sealed trait ConstructorKey
 
   private final case class LiteralKey(valueType: ProperType[TypeId], value: Any) extends ConstructorKey
@@ -25,6 +21,15 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
                                        argumentTypes: Vector[ProperType[TypeId]],
                                        matchedType: ProperType[TypeId],
                                        label: String)
+}
+
+private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse) {
+
+  import PatternExhaustiveness._
+
+  private val hierarchy = typeUniverse.hierarchy
+  private val typeResolver = new PatternTypeResolver(typeUniverse)
+  private val wildcard: LinkedPhase.Pattern[Pos] = LinkedPhase.Pattern.Wildcard()
 
   def analyze(scrutineeType: ProperType[TypeId],
               cases: Vector[Pos[LinkedPhase.Case[Pos]]]): PatternAnalysisResult = {
@@ -448,9 +453,27 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
   private def simpleTypeName(valueType: ProperType[TypeId]): String = valueType match {
     case Type.Singleton(symbol: TermSymbolId.Static) =>
       symbol.toString.split("[.$]").lastOption.getOrElse(symbol.toString)
-    case Type.Nominal(typeId) => typeId.toString
-    case Type.Applied(Type.Constructor(typeId, _), _) => typeId.toString
+    case Type.Nominal(typeId) =>
+      val allNames = typeUniverse.nameIndex.allNames
+      if (typeId.value >= 0 && typeId.value < allNames.size && allNames(typeId.value) != null) {
+        allNames(typeId.value).name.value
+      } else {
+        typeId.toString
+      }
+    case Type.Applied(Type.Constructor(typeId, _), _) =>
+      val allNames = typeUniverse.nameIndex.allNames
+      if (typeId.value >= 0 && typeId.value < allNames.size && allNames(typeId.value) != null) {
+        allNames(typeId.value).name.value
+      } else {
+        typeId.toString
+      }
     case Type.Tuple(_) => "tuple"
+    case Type.Unit => "Unit"
+    case Type.Top => "Any"
+    case Type.TopValue => "AnyVal"
+    case Type.TopRef => "AnyRef"
+    case Type.BottomRef => "Null"
+    case Type.Bottom => "Nothing"
     case _ => "_"
   }
 
