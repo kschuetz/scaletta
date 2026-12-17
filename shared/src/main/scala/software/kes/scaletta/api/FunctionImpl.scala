@@ -57,62 +57,62 @@ object FunctionImpl {
   /**
    * Returns an object as a result. Requires access to a runtime context.
    */
-  def objectResultWithContext(body: (RuntimeContextReader, ArgumentReader) => AnyRef): FunctionImpl =
+  def objectResultWithContext(body: (Environment, ArgumentReader) => AnyRef): FunctionImpl =
     ObjectResultWithContext(body)
 
   /**
    * Returns a Boolean as a result. Requires access to a runtime context.
    */
-  def booleanResultWithContext(body: (RuntimeContextReader, ArgumentReader) => Boolean): FunctionImpl =
+  def booleanResultWithContext(body: (Environment, ArgumentReader) => Boolean): FunctionImpl =
     BooleanResultWithContext(body)
 
   /**
    * Returns an Int as a result. Requires access to a runtime context.
    */
-  def intResultWithContext(body: (RuntimeContextReader, ArgumentReader) => Int): FunctionImpl =
+  def intResultWithContext(body: (Environment, ArgumentReader) => Int): FunctionImpl =
     IntResultWithContext(body)
 
   /**
    * Returns a Long as a result. Requires access to a runtime context.
    */
-  def longResultWithContext(body: (RuntimeContextReader, ArgumentReader) => Long): FunctionImpl =
+  def longResultWithContext(body: (Environment, ArgumentReader) => Long): FunctionImpl =
     LongResultWithContext(body)
 
   /**
    * Returns a Short as a result. Requires access to a runtime context.
    */
-  def shortResultWithContext(body: (RuntimeContextReader, ArgumentReader) => Short): FunctionImpl =
+  def shortResultWithContext(body: (Environment, ArgumentReader) => Short): FunctionImpl =
     ShortResultWithContext(body)
 
   /**
    * Returns a Byte as a result. Requires access to a runtime context.
    */
-  def byteResultWithContext(body: (RuntimeContextReader, ArgumentReader) => Byte): FunctionImpl =
+  def byteResultWithContext(body: (Environment, ArgumentReader) => Byte): FunctionImpl =
     ByteResultWithContext(body)
 
   /**
    * Returns a Char as a result. Requires access to a runtime context.
    */
-  def charResultWithContext(body: (RuntimeContextReader, ArgumentReader) => Char): FunctionImpl =
+  def charResultWithContext(body: (Environment, ArgumentReader) => Char): FunctionImpl =
     CharResultWithContext(body)
 
   /**
    * Returns a Double as a result. Requires access to a runtime context.
    */
-  def doubleResultWithContext(body: (RuntimeContextReader, ArgumentReader) => Double): FunctionImpl =
+  def doubleResultWithContext(body: (Environment, ArgumentReader) => Double): FunctionImpl =
     DoubleResultWithContext(body)
 
   /**
    * Returns a Float as a result. Requires access to a runtime context.
    */
-  def floatResultWithContext(body: (RuntimeContextReader, ArgumentReader) => Float): FunctionImpl =
+  def floatResultWithContext(body: (Environment, ArgumentReader) => Float): FunctionImpl =
     FloatResultWithContext(body)
 
   /**
    * Higher order function that returns a step for the interpreter to execute.
    * Requires access to a runtime context.
    */
-  def higherOrderWithContext(body: (RuntimeContextReader, ArgumentReader) => NativeStep): FunctionImpl =
+  def higherOrderWithContext(body: (Environment, ArgumentReader) => NativeStep): FunctionImpl =
     HigherOrderWithContext(body)
 
   /**
@@ -159,23 +159,23 @@ object FunctionImpl {
 
   case class HigherOrder(body: ArgumentReader => NativeStep) extends FunctionImpl
 
-  case class ObjectResultWithContext(body: (RuntimeContextReader, ArgumentReader) => AnyRef) extends FunctionImpl
+  case class ObjectResultWithContext(body: (Environment, ArgumentReader) => AnyRef) extends FunctionImpl
 
-  case class BooleanResultWithContext(body: (RuntimeContextReader, ArgumentReader) => Boolean) extends FunctionImpl
+  case class BooleanResultWithContext(body: (Environment, ArgumentReader) => Boolean) extends FunctionImpl
 
-  case class IntResultWithContext(body: (RuntimeContextReader, ArgumentReader) => Int) extends FunctionImpl
+  case class IntResultWithContext(body: (Environment, ArgumentReader) => Int) extends FunctionImpl
 
-  case class LongResultWithContext(body: (RuntimeContextReader, ArgumentReader) => Long) extends FunctionImpl
+  case class LongResultWithContext(body: (Environment, ArgumentReader) => Long) extends FunctionImpl
 
-  case class ShortResultWithContext(body: (RuntimeContextReader, ArgumentReader) => Short) extends FunctionImpl
+  case class ShortResultWithContext(body: (Environment, ArgumentReader) => Short) extends FunctionImpl
 
-  case class ByteResultWithContext(body: (RuntimeContextReader, ArgumentReader) => Byte) extends FunctionImpl
+  case class ByteResultWithContext(body: (Environment, ArgumentReader) => Byte) extends FunctionImpl
 
-  case class CharResultWithContext(body: (RuntimeContextReader, ArgumentReader) => Char) extends FunctionImpl
+  case class CharResultWithContext(body: (Environment, ArgumentReader) => Char) extends FunctionImpl
 
-  case class DoubleResultWithContext(body: (RuntimeContextReader, ArgumentReader) => Double) extends FunctionImpl
+  case class DoubleResultWithContext(body: (Environment, ArgumentReader) => Double) extends FunctionImpl
 
-  case class FloatResultWithContext(body: (RuntimeContextReader, ArgumentReader) => Float) extends FunctionImpl
+  case class FloatResultWithContext(body: (Environment, ArgumentReader) => Float) extends FunctionImpl
 
-  case class HigherOrderWithContext(body: (RuntimeContextReader, ArgumentReader) => NativeStep) extends FunctionImpl
+  case class HigherOrderWithContext(body: (Environment, ArgumentReader) => NativeStep) extends FunctionImpl
 }

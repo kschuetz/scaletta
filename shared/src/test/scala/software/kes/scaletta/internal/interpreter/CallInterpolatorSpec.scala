@@ -122,8 +122,8 @@ final class CallInterpolatorSpec extends AnyFunSpec with Matchers {
       val interpolatorId = InterpolatorId(4)
       val interpolator = CustomInterpolator(
         CoreTypes.StringT,
-        FunctionImpl.ObjectResultWithContext((ctx, args) => {
-          val prefix = ctx.readRuntimeContext[String](ctxId)
+        FunctionImpl.ObjectResultWithContext((env, args) => {
+          val prefix = env.runtimeContexts.readRuntimeContext[String](ctxId)
           val s0 = args.read(0).asInstanceOf[String]
           val v0 = args.read(1)
           val s1 = args.read(2).asInstanceOf[String]
@@ -153,7 +153,7 @@ final class CallInterpolatorSpec extends AnyFunSpec with Matchers {
           if (id == ctxId) "TEST_PREFIX".asInstanceOf[A]
           else throw new NoSuchElementException(s"Context $id not found")
       }
-      val result = interpreter.run(contextReader)
+      val result = interpreter.run(Environment(contextReader))
 
       result.value[String]() shouldBe "TEST_PREFIX: value=41!"
     }

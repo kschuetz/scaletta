@@ -707,8 +707,8 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
           MethodName(ReceiverType.Static(PackagePath.root), Name("formatWithContext")),
           Vector(FormalParameter(Name("value"), typeA)),
           CoreTypes.StringT,
-          FunctionImpl.objectResultWithContext((ctx, args) => {
-            val prefix = ctx.readRuntimeContext[String](ctxId)
+          FunctionImpl.objectResultWithContext((env, args) => {
+            val prefix = env.runtimeContexts.readRuntimeContext[String](ctxId)
             val v = args.readObject(0)
             s"$prefix: $v"
           })
@@ -721,8 +721,8 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
             FormalParameter(Name("f"), Type.Function(Vector(typeA), typeB))
           ),
           vectorTc.applyAll(typeB),
-          FunctionImpl.higherOrderWithContext { (ctx, args) =>
-            val extra = ctx.readRuntimeContext[String](ctxId)
+          FunctionImpl.higherOrderWithContext { (env, args) =>
+            val extra = env.runtimeContexts.readRuntimeContext[String](ctxId)
             val vec = args.readObject(0).asInstanceOf[Vector[Any]]
             val target = args.readObject(1).asInstanceOf[Callback]
 
@@ -748,8 +748,8 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
             ParameterGroup(Vector(FormalParameter(Name("b"), typeB)))
           ),
           CoreTypes.StringT,
-          FunctionImpl.objectResultWithContext((ctx, args) => {
-            val tag = ctx.readRuntimeContext[String](ctxId2)
+          FunctionImpl.objectResultWithContext((env, args) => {
+            val tag = env.runtimeContexts.readRuntimeContext[String](ctxId2)
             val a = args.readObject(0)
             val b = args.readObject(1)
             s"[$tag] $a & $b"
@@ -780,7 +780,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, contextualFunctions, contextualScaletta.universe)
-        val result = interpreter.run(new MapContextReader(Map(1 -> "TAG_A")))
+        val result = interpreter.run(Environment(new MapContextReader(Map(1 -> "TAG_A"))))
 
         result.value[String]() shouldBe "TAG_A: 41"
       }
@@ -809,7 +809,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, contextualFunctions, contextualScaletta.universe)
-        val result = interpreter.run(new MapContextReader(Map(1 -> "CTX_ENV")))
+        val result = interpreter.run(Environment(new MapContextReader(Map(1 -> "CTX_ENV"))))
 
         result.value[Vector[String]]() shouldBe Vector("item1-CTX_ENV", "item2-CTX_ENV")
       }
@@ -830,7 +830,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, contextualFunctions, contextualScaletta.universe)
-        val result = interpreter.run(new MapContextReader(Map(2 -> "DEBUG")))
+        val result = interpreter.run(Environment(new MapContextReader(Map(2 -> "DEBUG"))))
 
         result.value[String]() shouldBe "[DEBUG] 41 & prime"
       }

@@ -204,12 +204,12 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
       it("should see context in body and k") {
         val tableBuilder = NativeFunctionTable.builder()
         val hofContext = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT), BasicTypes.Int,
-          FunctionImpl.higherOrderWithContext { (ctx, args) =>
-            val multiplier = ctx.readRuntimeContext[Int](ctxId1)
+          FunctionImpl.higherOrderWithContext { (env, args) =>
+            val multiplier = env.runtimeContexts.readRuntimeContext[Int](ctxId1)
             val target = args.readObject(0).asInstanceOf[Callback]
             target.setArgument(0, 10)
             NativeStep.Call(target, res => {
-              val extra = ctx.readRuntimeContext[Int](ctxId1)
+              val extra = env.runtimeContexts.readRuntimeContext[Int](ctxId1)
               NativeStep.done(res.asInstanceOf[Int] * multiplier + extra)
             })
           }))
@@ -231,7 +231,7 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
         // ctx1 = 5
         // input = 10
         // k: 10 * 5 + 5 = 55
-        val result = interpreter.run(new MapContextReader(Map(1 -> 5)))
+        val result = interpreter.run(Environment(new MapContextReader(Map(1 -> 5))))
 
         result.intValue() shouldBe 55
       }

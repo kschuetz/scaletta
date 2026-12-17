@@ -39,7 +39,9 @@ final class Interpreter private(private val program: Program,
                                 private var instructionPointer: Int,
                                 private val capturedFramePool: CapturedFramePool,
                                 private[interpreter] val nativeContStack: ObjectStack) {
-  private var runtimeContexts: RuntimeContextReader = _
+  private var environment: Environment = _
+
+  private def runtimeContexts: RuntimeContextReader = environment.runtimeContexts
   private var evalResultContainer: EvalResultContainer = _
   private var currentFunction: UserFunction = _
   private var done: Boolean = true
@@ -51,11 +53,11 @@ final class Interpreter private(private val program: Program,
   /**
    * Initializes the interpreter and runs the program to completion.
    */
-  def run(runtimeContexts: RuntimeContextReader,
+  def run(environment: Environment = Environment.default,
           initializer: Initializer = Initializer.none,
           initialUserFunctionIndex: Int = 0): EvalResult = {
     try {
-      initialize(runtimeContexts, initializer, initialUserFunctionIndex)
+      initialize(environment, initializer, initialUserFunctionIndex)
       try {
         runUntilDone()
       } catch {
@@ -74,13 +76,13 @@ final class Interpreter private(private val program: Program,
    * This is only needed if you will be calling [[step]] or [[runUntilDone]] manually.
    * Calling [[run]] will automatically initialize the interpreter.
    */
-  def initialize(runtimeContexts: RuntimeContextReader,
+  def initialize(environment: Environment,
                  initializer: Initializer = Initializer.none,
                  initialUserFunctionIndex: Int = 0): Unit = {
     capturedFramePool.endRun()
     val targetFunction = program.functions(initialUserFunctionIndex)
     this.evalResultContainer = EvalResultContainer.create(targetFunction.returnType)
-    this.runtimeContexts = runtimeContexts
+    this.environment = environment
 
     reset(initializer, targetFunction)
     this.userFunctionIndex = initialUserFunctionIndex
@@ -303,43 +305,43 @@ final class Interpreter private(private val program: Program,
             operandStack.contract(nativeFunction.params)
             runHigherOrder(step, nativeFunction.returnType.toByte, userFunctionIndex, instructionPointer, nativeFunctionId.toString)
           case FunctionImpl.ObjectResultWithContext(body) =>
-            val result = body(runtimeContexts, argumentReader)
+            val result = body(environment, argumentReader)
             operandStack.contract(nativeFunction.params)
             operandStack.pushObject(result)
           case FunctionImpl.BooleanResultWithContext(body) =>
-            val result = body(runtimeContexts, argumentReader)
+            val result = body(environment, argumentReader)
             operandStack.contract(nativeFunction.params)
             operandStack.pushBoolean(result)
           case FunctionImpl.IntResultWithContext(body) =>
-            val result = body(runtimeContexts, argumentReader)
+            val result = body(environment, argumentReader)
             operandStack.contract(nativeFunction.params)
             operandStack.pushInt(result)
           case FunctionImpl.LongResultWithContext(body) =>
-            val result = body(runtimeContexts, argumentReader)
+            val result = body(environment, argumentReader)
             operandStack.contract(nativeFunction.params)
             operandStack.pushLong(result)
           case FunctionImpl.ShortResultWithContext(body) =>
-            val result = body(runtimeContexts, argumentReader)
+            val result = body(environment, argumentReader)
             operandStack.contract(nativeFunction.params)
             operandStack.pushShort(result)
           case FunctionImpl.ByteResultWithContext(body) =>
-            val result = body(runtimeContexts, argumentReader)
+            val result = body(environment, argumentReader)
             operandStack.contract(nativeFunction.params)
             operandStack.pushByte(result)
           case FunctionImpl.CharResultWithContext(body) =>
-            val result = body(runtimeContexts, argumentReader)
+            val result = body(environment, argumentReader)
             operandStack.contract(nativeFunction.params)
             operandStack.pushChar(result)
           case FunctionImpl.DoubleResultWithContext(body) =>
-            val result = body(runtimeContexts, argumentReader)
+            val result = body(environment, argumentReader)
             operandStack.contract(nativeFunction.params)
             operandStack.pushDouble(result)
           case FunctionImpl.FloatResultWithContext(body) =>
-            val result = body(runtimeContexts, argumentReader)
+            val result = body(environment, argumentReader)
             operandStack.contract(nativeFunction.params)
             operandStack.pushFloat(result)
           case FunctionImpl.HigherOrderWithContext(body) =>
-            val step = body(runtimeContexts, argumentReader)
+            val step = body(environment, argumentReader)
             val nativeFunctionId = NativeFunctionId(nativeId)
             operandStack.contract(nativeFunction.params)
             runHigherOrder(step, nativeFunction.returnType.toByte, userFunctionIndex, instructionPointer, nativeFunctionId.toString)
@@ -657,43 +659,43 @@ final class Interpreter private(private val program: Program,
             operandStack.contract(sig)
             runHigherOrder(step, BasicTypes.fromType(customInterpolator.returnType), userFunctionIndex, instructionPointer, id.toString)
           case FunctionImpl.ObjectResultWithContext(body) =>
-            val result = body(runtimeContexts, argumentReader)
+            val result = body(environment, argumentReader)
             operandStack.contract(sig)
             operandStack.pushObject(result)
           case FunctionImpl.BooleanResultWithContext(body) =>
-            val result = body(runtimeContexts, argumentReader)
+            val result = body(environment, argumentReader)
             operandStack.contract(sig)
             operandStack.pushBoolean(result)
           case FunctionImpl.IntResultWithContext(body) =>
-            val result = body(runtimeContexts, argumentReader)
+            val result = body(environment, argumentReader)
             operandStack.contract(sig)
             operandStack.pushInt(result)
           case FunctionImpl.LongResultWithContext(body) =>
-            val result = body(runtimeContexts, argumentReader)
+            val result = body(environment, argumentReader)
             operandStack.contract(sig)
             operandStack.pushLong(result)
           case FunctionImpl.ShortResultWithContext(body) =>
-            val result = body(runtimeContexts, argumentReader)
+            val result = body(environment, argumentReader)
             operandStack.contract(sig)
             operandStack.pushShort(result)
           case FunctionImpl.ByteResultWithContext(body) =>
-            val result = body(runtimeContexts, argumentReader)
+            val result = body(environment, argumentReader)
             operandStack.contract(sig)
             operandStack.pushByte(result)
           case FunctionImpl.CharResultWithContext(body) =>
-            val result = body(runtimeContexts, argumentReader)
+            val result = body(environment, argumentReader)
             operandStack.contract(sig)
             operandStack.pushChar(result)
           case FunctionImpl.DoubleResultWithContext(body) =>
-            val result = body(runtimeContexts, argumentReader)
+            val result = body(environment, argumentReader)
             operandStack.contract(sig)
             operandStack.pushDouble(result)
           case FunctionImpl.FloatResultWithContext(body) =>
-            val result = body(runtimeContexts, argumentReader)
+            val result = body(environment, argumentReader)
             operandStack.contract(sig)
             operandStack.pushFloat(result)
           case FunctionImpl.HigherOrderWithContext(body) =>
-            val step = body(runtimeContexts, argumentReader)
+            val step = body(environment, argumentReader)
             val id = InterpolatorId(interpolatorId)
             operandStack.contract(sig)
             runHigherOrder(step, BasicTypes.fromType(customInterpolator.returnType), userFunctionIndex, instructionPointer, id.toString)
