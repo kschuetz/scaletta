@@ -2,12 +2,11 @@ package software.kes.scaletta.internal.interpreter
 
 import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
-import software.kes.scaletta.api.Scaletta
+import software.kes.scaletta.api.{Environment, Scaletta}
 import software.kes.scaletta.common.BasicTypes
 import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.runtime.{UserFunctionSignature, VarSpaceSignature}
-import software.kes.scaletta.testsupport.emptyContextReader
 
 class StringConcatSpec extends AnyFunSpec with Matchers {
   private val scaletta = Scaletta.create().asInstanceOf[ScalettaFacade]
@@ -26,7 +25,7 @@ class StringConcatSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.value[String]() shouldBe "ABC"
     }
@@ -39,7 +38,7 @@ class StringConcatSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.value[String]() shouldBe ""
     }
@@ -53,7 +52,7 @@ class StringConcatSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.value[String]() shouldBe "Foo"
     }
@@ -68,7 +67,7 @@ class StringConcatSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.value[String]() shouldBe "Value: 41"
     }
@@ -85,7 +84,7 @@ class StringConcatSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.value[String]() shouldBe "ABC"
     }

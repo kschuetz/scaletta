@@ -7,10 +7,9 @@ object RuntimeContexts {
     contexts.foldLeft(empty)(_ overrideWith _)
 }
 
-final class RuntimeContexts private(private val contexts: Map[RuntimeContextId[Any], Any])
-  extends RuntimeContextReader {
+final class RuntimeContexts private(private val contexts: Map[RuntimeContextId[Any], Any]) {
 
-  def readRuntimeContext[A](id: RuntimeContextId[A]): A =
+  def get[A](id: RuntimeContextId[A]): A =
     contexts.get(id) match {
       case Some(value) => value.asInstanceOf[A]
       case None => throw new NoSuchElementException(s"Context $id not found")

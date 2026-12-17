@@ -8,7 +8,6 @@ import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.builtins.{NativeFunction, NativeFunctionTable}
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.runtime._
-import software.kes.scaletta.testsupport.emptyContextReader
 
 class HigherOrderNestingSpec extends AnyFunSpec with Matchers {
   private val interpreterFactory = TestInterpreterFactory.create()
@@ -65,7 +64,7 @@ class HigherOrderNestingSpec extends AnyFunSpec with Matchers {
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, tableWithAdd, scaletta.universe)
 
-      interpreter.run(emptyContextReader)
+      interpreter.run(Environment.default)
       interpreter.getResult.intValue() shouldBe 113
     }
 
@@ -127,7 +126,7 @@ class HigherOrderNestingSpec extends AnyFunSpec with Matchers {
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, table, scaletta.universe)
 
-      interpreter.run(emptyContextReader)
+      interpreter.run(Environment.default)
       interpreter.getResult.intValue() shouldBe (31 * 2 + 1)
     }
 
@@ -188,7 +187,7 @@ class HigherOrderNestingSpec extends AnyFunSpec with Matchers {
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, tableWithAdd, scaletta.universe)
 
-      interpreter.run(emptyContextReader)
+      interpreter.run(Environment.default)
       // (37 + 7) + (37 + 7) = 44 + 44 = 88
       interpreter.getResult.intValue() shouldBe 88
     }

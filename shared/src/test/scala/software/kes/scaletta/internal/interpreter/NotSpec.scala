@@ -7,7 +7,6 @@ import software.kes.scaletta.common.BasicTypes
 import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.runtime._
-import software.kes.scaletta.testsupport.emptyContextReader
 
 class NotSpec extends AnyFunSpec with Matchers {
   private val interpreterFactory = TestInterpreterFactory.create()
@@ -21,7 +20,7 @@ class NotSpec extends AnyFunSpec with Matchers {
     assembler.emitReturn()
     val program = builder.build()
     val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-    interpreter.run(emptyContextReader)
+    interpreter.run(Environment.default)
   }
 
   describe("Interpreter Not opcode") {

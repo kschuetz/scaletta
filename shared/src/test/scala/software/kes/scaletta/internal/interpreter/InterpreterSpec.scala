@@ -8,7 +8,6 @@ import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.library.standard.testsupport.StandardLibraryLookup
 import software.kes.scaletta.internal.runtime._
-import software.kes.scaletta.testsupport.emptyContextReader
 
 import scala.collection.immutable.ArraySeq
 
@@ -22,11 +21,6 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
   private val nativeFunctions = scaletta.universe.methodUniverse.dispatchTable
 
-  final class MapContextReader(contexts: Map[Int, Any]) extends RuntimeContextReader {
-    def readRuntimeContext[A](id: RuntimeContextId[A]): A =
-      contexts.get(id.value).fold(throw new NoSuchElementException(s"Context $id not found"))(_.asInstanceOf[A])
-  }
-
   describe("Interpreter") {
     it("should execute a program that returns a constant integer") {
       val builder = ProgramBuilder.create(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Int, 0))
@@ -36,7 +30,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.intValue() shouldBe 43
     }
@@ -52,7 +46,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.intValue() shouldBe 23
     }
@@ -72,7 +66,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.intValue() shouldBe 23
     }
@@ -93,7 +87,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
       program.mainFunction.frameSignature.intCount shouldBe 1
 
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      interpreter.run(emptyContextReader)
+      interpreter.run(Environment.default)
 
       val vars = interpreter.readAllVariables()
       vars(0) shouldBe 41
@@ -113,7 +107,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
       program.constantPool.longs should not be empty
 
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.longValue() shouldBe (11L + largeLong)
     }
@@ -128,7 +122,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.intValue() shouldBe 43
     }
@@ -143,7 +137,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.value[java.lang.Integer]() shouldBe java.lang.Integer.valueOf(47)
     }
@@ -158,7 +152,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.longValue() shouldBe 53L
     }
@@ -173,7 +167,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.intValue() shouldBe 0
     }
@@ -189,7 +183,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
-      val result = interpreter.run(emptyContextReader, (vars: VarSpace) => {
+      val result = interpreter.run(Environment.default, (vars: VarSpace) => {
         // Offset 0 in VarSpace corresponds to stack offset 0 in IntStack (which is top).
         // Since FrameSignature.of(IntT) assigns offset 0 to the Int, this is correct.
         vars.unsafeWriteInt(0, 41)
@@ -213,7 +207,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
-      val result = interpreter.run(emptyContextReader, (vars: VarSpace) => {
+      val result = interpreter.run(Environment.default, (vars: VarSpace) => {
         // stack.unsafeWrite(0, v) is TOP.
         // If size is 2, elements(1) is top (offset 0), elements(0) is below top (offset 1).
         // var 0 is offset 0 (TOP), var 1 is offset 1 (BOTTOM).
@@ -239,7 +233,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
       val testString = "Scaletta"
-      val result = interpreter.run(emptyContextReader, (vars: VarSpace) => {
+      val result = interpreter.run(Environment.default, (vars: VarSpace) => {
         vars.unsafeWriteInt(0, 41)
         vars.unsafeWriteLong(1, 43L)
         vars.unsafeWriteObject(2, testString)
@@ -263,7 +257,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
-      val result = interpreter.run(emptyContextReader, (vars: VarSpace) => {
+      val result = interpreter.run(Environment.default, (vars: VarSpace) => {
         vars.unsafeWriteInt(0, 13)
         vars.unsafeWriteInt(1, 17)
       })
@@ -284,10 +278,10 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
-      val result0 = interpreter.run(emptyContextReader, initialUserFunctionIndex = 0)
+      val result0 = interpreter.run(Environment.default, initialUserFunctionIndex = 0)
       result0.intValue() shouldBe 1
 
-      val result1 = interpreter.run(emptyContextReader, initialUserFunctionIndex = 1)
+      val result1 = interpreter.run(Environment.default, initialUserFunctionIndex = 1)
       result1.intValue() shouldBe 47
     }
 
@@ -309,7 +303,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.intValue() shouldBe 41
     }
@@ -340,7 +334,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.intValue() shouldBe 41
     }
@@ -363,7 +357,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.booleanValue() shouldBe true
     }
@@ -385,7 +379,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      interpreter.run(emptyContextReader)
+      interpreter.run(Environment.default)
 
       val vars = interpreter.readAllVariables()
       vars(0) shouldBe 43
@@ -411,7 +405,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      interpreter.run(emptyContextReader)
+      interpreter.run(Environment.default)
 
       val vars = interpreter.readAllVariables()
       vars.length should be > 65536
@@ -451,7 +445,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      interpreter.run(emptyContextReader)
+      interpreter.run(Environment.default)
 
       val vars = interpreter.readAllVariables()
       vars(0) shouldBe true
@@ -509,7 +503,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
         val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
         // Sum of numbers from 1 to 5 = 15
-        val result = interpreter.run(emptyContextReader)
+        val result = interpreter.run(Environment.default)
 
         result.intValue() shouldBe 15
       }
@@ -534,7 +528,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-        val result = interpreter.run(emptyContextReader)
+        val result = interpreter.run(Environment.default)
 
         result.intValue() shouldBe 44
       }
@@ -574,7 +568,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
         val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
         // Run with a large number of iterations to ensure no stack overflow
-        val result = interpreter.run(emptyContextReader)
+        val result = interpreter.run(Environment.default)
 
         result.intValue() shouldBe 0
       }
@@ -607,7 +601,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      interpreter.run(emptyContextReader)
+      interpreter.run(Environment.default)
 
       val vars = interpreter.readAllVariables()
       vars(17) shouldBe 43
@@ -629,7 +623,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      interpreter.run(emptyContextReader)
+      interpreter.run(Environment.default)
 
       val vars = interpreter.readAllVariables()
       vars(17) shouldBe "SmallIndexObject"
@@ -646,7 +640,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      interpreter.initialize(emptyContextReader)
+      interpreter.initialize(Environment.default)
 
       interpreter.isDone shouldBe false
 
@@ -679,7 +673,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      interpreter.initialize(emptyContextReader)
+      interpreter.initialize(Environment.default)
 
       // Step 2 instructions at once
       interpreter.step(2) shouldBe true
@@ -708,7 +702,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
           Vector(FormalParameter(Name("value"), typeA)),
           CoreTypes.StringT,
           FunctionImpl.objectResultWithContext((env, args) => {
-            val prefix = env.runtimeContexts.readRuntimeContext[String](ctxId)
+            val prefix = env.runtimeContexts.get[String](ctxId)
             val v = args.readObject(0)
             s"$prefix: $v"
           })
@@ -722,7 +716,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
           ),
           vectorTc.applyAll(typeB),
           FunctionImpl.higherOrderWithContext { (env, args) =>
-            val extra = env.runtimeContexts.readRuntimeContext[String](ctxId)
+            val extra = env.runtimeContexts.get[String](ctxId)
             val vec = args.readObject(0).asInstanceOf[Vector[Any]]
             val target = args.readObject(1).asInstanceOf[Callback]
 
@@ -749,7 +743,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
           ),
           CoreTypes.StringT,
           FunctionImpl.objectResultWithContext((env, args) => {
-            val tag = env.runtimeContexts.readRuntimeContext[String](ctxId2)
+            val tag = env.runtimeContexts.get[String](ctxId2)
             val a = args.readObject(0)
             val b = args.readObject(1)
             s"[$tag] $a & $b"
@@ -780,7 +774,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, contextualFunctions, contextualScaletta.universe)
-        val result = interpreter.run(Environment(new MapContextReader(Map(1 -> "TAG_A"))))
+        val result = interpreter.run(Environment(RuntimeContexts.empty.add(ctxId, "TAG_A")))
 
         result.value[String]() shouldBe "TAG_A: 41"
       }
@@ -809,7 +803,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, contextualFunctions, contextualScaletta.universe)
-        val result = interpreter.run(Environment(new MapContextReader(Map(1 -> "CTX_ENV"))))
+        val result = interpreter.run(Environment(RuntimeContexts.empty.add(ctxId, "CTX_ENV")))
 
         result.value[Vector[String]]() shouldBe Vector("item1-CTX_ENV", "item2-CTX_ENV")
       }
@@ -830,7 +824,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, contextualFunctions, contextualScaletta.universe)
-        val result = interpreter.run(Environment(new MapContextReader(Map(2 -> "DEBUG"))))
+        val result = interpreter.run(Environment(RuntimeContexts.empty.add(ctxId2, "DEBUG")))
 
         result.value[String]() shouldBe "[DEBUG] 41 & prime"
       }
@@ -852,7 +846,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
         val interpreter = interpreterFactory.create(program, contextualFunctions, contextualScaletta.universe)
 
         assertThrows[NoSuchElementException] {
-          interpreter.run(emptyContextReader)
+          interpreter.run(Environment.default)
         }
       }
     }

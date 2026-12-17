@@ -8,7 +8,6 @@ import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.library.standard.testsupport.StandardLibraryLookup
 import software.kes.scaletta.internal.runtime._
-import software.kes.scaletta.testsupport.emptyContextReader
 
 import scala.collection.immutable.ArraySeq
 
@@ -63,7 +62,7 @@ class RuntimeClosureSpec extends AnyFunSuite with Matchers {
 
     val program = builder.build()
     val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-    val result = interpreter.run(emptyContextReader)
+    val result = interpreter.run(Environment.default)
     result.intValue() shouldBe 60 // 47 + 13
   }
 
@@ -98,7 +97,7 @@ class RuntimeClosureSpec extends AnyFunSuite with Matchers {
 
     val program = builder.build()
     val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-    val result = interpreter.run(emptyContextReader)
+    val result = interpreter.run(Environment.default)
     result.value[AnyRef]() shouldBe testString
   }
 }

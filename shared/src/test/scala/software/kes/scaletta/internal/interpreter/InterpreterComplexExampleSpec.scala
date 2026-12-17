@@ -2,13 +2,12 @@ package software.kes.scaletta.internal.interpreter
 
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
-import software.kes.scaletta.api.Scaletta
+import software.kes.scaletta.api.{Environment, Scaletta}
 import software.kes.scaletta.common.BasicTypes
 import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.library.standard.testsupport.StandardLibraryLookup
 import software.kes.scaletta.internal.runtime.{CoreTypes, FrameSignature, UserFunctionSignature, VarSpaceSignature}
-import software.kes.scaletta.testsupport.emptyContextReader
 
 class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
   private val interpreterFactory = TestInterpreterFactory.create()
@@ -89,7 +88,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
       val initializer = Initializer { vs =>
         vs.unsafeWriteInt(nVar, input)
       }
-      val result = interpreter.run(emptyContextReader, initializer)
+      val result = interpreter.run(Environment.default, initializer)
       result.intValue() shouldBe expected
     }
   }
@@ -151,14 +150,14 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     // Test Case: sqrt(25.0)
-    val result1 = interpreter.run(emptyContextReader, Initializer { vs =>
+    val result1 = interpreter.run(Environment.default, Initializer { vs =>
       vs.unsafeWriteDouble(nVar, 25.0)
     })
     val d1 = result1.doubleValue()
     d1 shouldBe 5.0 +- 1e-8
 
     // Test Case: sqrt(2.0)
-    val result2 = interpreter.run(emptyContextReader, Initializer { vs =>
+    val result2 = interpreter.run(Environment.default, Initializer { vs =>
       vs.unsafeWriteDouble(nVar, 2.0)
     })
     val d2 = result2.doubleValue()
@@ -198,15 +197,15 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     // Test Case: x = 0 should return false and NOT throw ArithmeticException
-    val result = interpreter.run(emptyContextReader, Initializer(_.unsafeWriteInt(xVar, 0)))
+    val result = interpreter.run(Environment.default, Initializer(_.unsafeWriteInt(xVar, 0)))
     result.booleanValue() shouldBe false
 
     // Test Case: x = 2 should return true (2 > 0 && (10 / 2) > 2)
-    val result2 = interpreter.run(emptyContextReader, Initializer(_.unsafeWriteInt(xVar, 2)))
+    val result2 = interpreter.run(Environment.default, Initializer(_.unsafeWriteInt(xVar, 2)))
     result2.booleanValue() shouldBe true
 
     // Test Case: x = 5 should return false (5 > 0 && (10 / 5) > 2)
-    val result3 = interpreter.run(emptyContextReader, Initializer(_.unsafeWriteInt(xVar, 5)))
+    val result3 = interpreter.run(Environment.default, Initializer(_.unsafeWriteInt(xVar, 5)))
     result3.booleanValue() shouldBe false
   }
 
@@ -243,15 +242,15 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     // Case 1: x = 0 should return true and NOT throw ArithmeticException
-    val result1 = interpreter.run(emptyContextReader, Initializer(_.unsafeWriteInt(xVar, 0)))
+    val result1 = interpreter.run(Environment.default, Initializer(_.unsafeWriteInt(xVar, 0)))
     result1.booleanValue() shouldBe true
 
     // Case 2: x = 5. (5 < 1) is false. (10 / 5) = 2. 2 < 5 is true. Result true.
-    val result2 = interpreter.run(emptyContextReader, Initializer(_.unsafeWriteInt(xVar, 5)))
+    val result2 = interpreter.run(Environment.default, Initializer(_.unsafeWriteInt(xVar, 5)))
     result2.booleanValue() shouldBe true
 
     // Case 3: x = 2. (2 < 1) is false. (10 / 2) = 5. 5 < 5 is false. Result false.
-    val result3 = interpreter.run(emptyContextReader, Initializer(_.unsafeWriteInt(xVar, 2)))
+    val result3 = interpreter.run(Environment.default, Initializer(_.unsafeWriteInt(xVar, 2)))
     result3.booleanValue() shouldBe false
   }
 
@@ -341,7 +340,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
       val initializer = Initializer { vs =>
         vs.unsafeWriteInt(nVar, input)
       }
-      val result = interpreter.run(emptyContextReader, initializer)
+      val result = interpreter.run(Environment.default, initializer)
       result.intValue() shouldBe expected
     }
   }
@@ -444,7 +443,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
         vs.unsafeWriteInt(baseVar, base)
         vs.unsafeWriteInt(expVar, exp)
       }
-      val result = interpreter.run(emptyContextReader, initializer)
+      val result = interpreter.run(Environment.default, initializer)
       result.intValue() shouldBe expected
     }
   }
@@ -501,7 +500,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     )
 
     testCases.foreach { case ((a, b), expected) =>
-      val result = interpreter.run(emptyContextReader, Initializer { vs =>
+      val result = interpreter.run(Environment.default, Initializer { vs =>
         vs.unsafeWriteInt(aVar, a)
         vs.unsafeWriteInt(bVar, b)
       })
@@ -558,7 +557,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
 
     // Test Case: x^2 - 5x + 6 = 0 -> roots are 2 and 3. Positive root from formula is 3.
     // a=1, b=-5, c=6
-    val result = interpreter.run(emptyContextReader, Initializer { vs =>
+    val result = interpreter.run(Environment.default, Initializer { vs =>
       vs.unsafeWriteDouble(aVar, 1.0)
       vs.unsafeWriteDouble(bVar, -5.0)
       vs.unsafeWriteDouble(cVar, 6.0)
@@ -641,7 +640,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     )
 
     testCases.foreach { case ((m, n), expected) =>
-      val result = interpreter.run(emptyContextReader, Initializer { vs =>
+      val result = interpreter.run(Environment.default, Initializer { vs =>
         vs.unsafeWriteInt(mVar, m)
         vs.unsafeWriteInt(nVar, n)
       })
@@ -782,7 +781,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
     }
     val finalExpected = expected.toLong
 
-    val result = interpreter.run(emptyContextReader, initializer)
+    val result = interpreter.run(Environment.default, initializer)
     result.longValue() shouldBe finalExpected
   }
 
@@ -846,7 +845,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
       val initializer = Initializer { vs =>
         vs.unsafeWriteInt(0, n)
       }
-      val result = interpreter.run(emptyContextReader, initializer)
+      val result = interpreter.run(Environment.default, initializer)
       result.booleanValue() shouldBe expected
     }
   }
@@ -909,7 +908,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
       vs.unsafeWriteInt(nVarHigh, valHigh)
     }
 
-    val result = interpreter.run(emptyContextReader, initializer)
+    val result = interpreter.run(Environment.default, initializer)
     result.longValue() shouldBe expected
   }
 
@@ -948,7 +947,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
       vs.unsafeWriteInt(bVar, b)
     }
 
-    val result = interpreter.run(emptyContextReader, initializer)
+    val result = interpreter.run(Environment.default, initializer)
     result.intValue() shouldBe expected
   }
 
@@ -992,7 +991,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
       vs.unsafeWriteInt(zVar, z)
     }
 
-    val result = interpreter.run(emptyContextReader, initializer)
+    val result = interpreter.run(Environment.default, initializer)
     result.intValue() shouldBe expected
   }
 
@@ -1033,7 +1032,7 @@ class InterpreterComplexExampleSpec extends AnyFunSuite with Matchers {
       vs.unsafeWriteInt(2, c)
     }
 
-    val result = interpreter.run(emptyContextReader, initializer)
+    val result = interpreter.run(Environment.default, initializer)
     result.intValue() shouldBe expected
   }
 }

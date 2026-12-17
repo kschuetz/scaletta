@@ -2,7 +2,7 @@ package software.kes.scaletta.internal.intermediate
 
 import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
-import software.kes.scaletta.api.Scaletta
+import software.kes.scaletta.api.{Environment, Scaletta}
 import software.kes.scaletta.common.BasicTypes
 import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.intermediate.IntermediateExpression.Value._
@@ -10,7 +10,6 @@ import software.kes.scaletta.internal.intermediate.IntermediateExpression._
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.library.standard.testsupport.StandardLibraryLookup
 import software.kes.scaletta.internal.runtime.{CoreTypes, FrameSignature, UserFunctionSignature, VarSpaceSignature}
-import software.kes.scaletta.testsupport.emptyContextReader
 import software.kes.scaletta.util.NonEmptyVector
 
 final class IntermediateExpressionCompilerThunkSpec extends AnyFunSpec with Matchers {
@@ -52,7 +51,7 @@ final class IntermediateExpressionCompilerThunkSpec extends AnyFunSpec with Matc
       )))
       val program = compiler.compile(UserFunctionSignature(mainSig, BasicTypes.Int, 0), expr)
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      interpreter.run(emptyContextReader).intValue() shouldBe 41
+      interpreter.run(Environment.default).intValue() shouldBe 41
     }
 
     it("should support thunk creation and forcing within match case branches") {
@@ -78,7 +77,7 @@ final class IntermediateExpressionCompilerThunkSpec extends AnyFunSpec with Matc
       val mainSig = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT)))
       val program = compiler.compile(UserFunctionSignature(mainSig, BasicTypes.Int, 0), expr)
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      interpreter.run(emptyContextReader).intValue() shouldBe 53
+      interpreter.run(Environment.default).intValue() shouldBe 53
     }
 
     it("should pass thunks as arguments to user-defined functions") {
@@ -101,7 +100,7 @@ final class IntermediateExpressionCompilerThunkSpec extends AnyFunSpec with Matc
       val mainSig = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.AnyRefT, CoreTypes.AnyRefT)))
       val program = compiler.compile(UserFunctionSignature(mainSig, BasicTypes.Int, 0), expr)
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      interpreter.run(emptyContextReader).intValue() shouldBe 29
+      interpreter.run(Environment.default).intValue() shouldBe 29
     }
   }
 }

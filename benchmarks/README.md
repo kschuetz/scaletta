@@ -34,5 +34,5 @@
 #### Build Configuration Details
 
 - The benchmarks project depends on `scaletta`'s `compile` and `test` scopes to allow reusing test support code (like
-  `StandardLibraryLookup` and `emptyContextReader`).
+  `StandardLibraryLookup` and `Environment.default`).
 - `scalatest` is included as a compile dependency for the benchmarks project to support the hybrid trait.

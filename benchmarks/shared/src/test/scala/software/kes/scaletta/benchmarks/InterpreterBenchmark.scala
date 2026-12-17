@@ -1,6 +1,6 @@
 package software.kes.scaletta.benchmarks
 
-import software.kes.scaletta.api.Scaletta
+import software.kes.scaletta.api.{Environment, Scaletta}
 import software.kes.scaletta.common.BasicTypes
 import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.builtins.NativeFunctionTable
@@ -8,7 +8,6 @@ import software.kes.scaletta.internal.interpreter._
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.library.standard.testsupport.StandardLibraryLookup
 import software.kes.scaletta.internal.runtime._
-import software.kes.scaletta.testsupport.emptyContextReader
 
 class InterpreterBenchmark extends ScalettaBenchmark {
   private val interpreterFactory = TestInterpreterFactory.create()
@@ -46,7 +45,7 @@ class InterpreterBenchmark extends ScalettaBenchmark {
   test("simple addition") {
     runBenchmark("simple addition") {
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
       result.intValue()
     }
   }

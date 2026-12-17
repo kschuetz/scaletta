@@ -8,7 +8,6 @@ import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.library.standard.testsupport.StandardLibraryLookup
 import software.kes.scaletta.internal.runtime.{CoreTypes, FrameSignature, UserFunctionSignature, VarSpaceSignature}
-import software.kes.scaletta.testsupport.emptyContextReader
 
 class InterpreterNodeTraversalExampleSpec extends AnyFunSuite with Matchers {
   private val interpreterFactory = TestInterpreterFactory.create()
@@ -108,7 +107,7 @@ class InterpreterNodeTraversalExampleSpec extends AnyFunSuite with Matchers {
       vs.unsafeWriteObject(nodeVar, listStructure)
     }
 
-    val result = interpreter.run(emptyContextReader, initializer)
+    val result = interpreter.run(Environment.default, initializer)
     result.intValue() shouldBe 131 // 41 + 43 + 47
   }
 

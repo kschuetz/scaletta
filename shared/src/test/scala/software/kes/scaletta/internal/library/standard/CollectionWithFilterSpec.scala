@@ -13,7 +13,6 @@ import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFac
 import software.kes.scaletta.internal.library.standard.collection.{ListWithFilter, VectorWithFilter}
 import software.kes.scaletta.internal.library.standard.testsupport.StandardLibraryLookup
 import software.kes.scaletta.internal.runtime.{CoreTypes, FrameSignature, UserFunctionSignature, VarSpaceSignature}
-import software.kes.scaletta.testsupport.emptyContextReader
 
 final class CollectionWithFilterSpec extends AnyFunSpec with Matchers {
   private val interpreterFactory = TestInterpreterFactory.create()
@@ -28,7 +27,7 @@ final class CollectionWithFilterSpec extends AnyFunSpec with Matchers {
   private def runExpression(expr: IntermediateExpression): Any = {
     val program = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Object, 0), expr)
     val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-    interpreter.run(emptyContextReader).value[Any]()
+    interpreter.run(Environment.default).value[Any]()
   }
 
   /**
@@ -233,7 +232,7 @@ final class CollectionWithFilterSpec extends AnyFunSpec with Matchers {
             expr
           )
           val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-          interpreter.run(emptyContextReader).value[Any]() shouldBe List(39, 57, 87)
+          interpreter.run(Environment.default).value[Any]() shouldBe List(39, 57, 87)
         }
 
         it("should filter and transform elements when chaining multiple predicates") {
@@ -367,7 +366,7 @@ final class CollectionWithFilterSpec extends AnyFunSpec with Matchers {
             expr
           )
           val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-          interpreter.run(emptyContextReader).value[Any]() shouldBe List(61, 67, 61, 67)
+          interpreter.run(Environment.default).value[Any]() shouldBe List(61, 67, 61, 67)
         }
 
         it("should filter and expand elements when chaining multiple predicates") {
@@ -547,7 +546,7 @@ final class CollectionWithFilterSpec extends AnyFunSpec with Matchers {
             expr
           )
           val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-          interpreter.run(emptyContextReader).value[Any]() shouldBe Vector(39, 57, 87)
+          interpreter.run(Environment.default).value[Any]() shouldBe Vector(39, 57, 87)
         }
 
         it("should filter and transform elements when chaining multiple predicates") {
@@ -681,7 +680,7 @@ final class CollectionWithFilterSpec extends AnyFunSpec with Matchers {
             expr
           )
           val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-          interpreter.run(emptyContextReader).value[Any]() shouldBe Vector(61, 67, 61, 67)
+          interpreter.run(Environment.default).value[Any]() shouldBe Vector(61, 67, 61, 67)
         }
 
         it("should filter and expand elements when chaining multiple predicates") {

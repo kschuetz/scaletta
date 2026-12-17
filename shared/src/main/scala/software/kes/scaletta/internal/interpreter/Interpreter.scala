@@ -41,13 +41,12 @@ final class Interpreter private(private val program: Program,
                                 private[interpreter] val nativeContStack: ObjectStack) {
   private var environment: Environment = _
 
-  private def runtimeContexts: RuntimeContextReader = environment.runtimeContexts
   private var evalResultContainer: EvalResultContainer = _
   private var currentFunction: UserFunction = _
   private var done: Boolean = true
   private val argumentReader = new OperandStackArgumentReader(operandStack, ParamsSignature.empty, closure => {
     val function = program.functions(closure.functionIndex)
-    new RuntimeCallback(closure, function.parameterCount, runtimeContexts)
+    new RuntimeCallback(closure, function.parameterCount)
   })
 
   /**
@@ -588,7 +587,7 @@ final class Interpreter private(private val program: Program,
         val strategy = operandStack.unsafePopObject().asInstanceOf[UnapplyStrategy]
         val argCount = operandStack.unsafePopInt()
         val value = operandStack.pop()
-        val result = strategy.tryUnapply(runtimeContexts, argCount, value)
+        val result = strategy.tryUnapply(environment, argCount, value)
         result match {
           case UnapplyResult.Success(extractedValues) =>
             val it = extractedValues.iterator

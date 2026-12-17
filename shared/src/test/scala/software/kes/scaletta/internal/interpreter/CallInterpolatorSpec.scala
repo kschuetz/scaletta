@@ -8,7 +8,6 @@ import software.kes.scaletta.internal.builtins.NativeFunctionTable
 import software.kes.scaletta.internal.interpolators.CustomInterpolatorLookup
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.runtime._
-import software.kes.scaletta.testsupport.emptyContextReader
 
 final class CallInterpolatorSpec extends AnyFunSpec with Matchers {
   private val interpreterFactory = TestInterpreterFactory.create()
@@ -40,7 +39,7 @@ final class CallInterpolatorSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, emptyFunctionTable, lookup)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.value[String]() shouldBe "HELLO"
     }
@@ -74,7 +73,7 @@ final class CallInterpolatorSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, emptyFunctionTable, lookup)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.value[String]() shouldBe "count = <43> items"
     }
@@ -112,7 +111,7 @@ final class CallInterpolatorSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, emptyFunctionTable, lookup)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.intValue() shouldBe (1 + 11 + 2 + 31 + 3)
     }
@@ -123,7 +122,7 @@ final class CallInterpolatorSpec extends AnyFunSpec with Matchers {
       val interpolator = CustomInterpolator(
         CoreTypes.StringT,
         FunctionImpl.ObjectResultWithContext((env, args) => {
-          val prefix = env.runtimeContexts.readRuntimeContext[String](ctxId)
+          val prefix = env.runtimeContexts.get[String](ctxId)
           val s0 = args.read(0).asInstanceOf[String]
           val v0 = args.read(1)
           val s1 = args.read(2).asInstanceOf[String]
@@ -148,12 +147,8 @@ final class CallInterpolatorSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, emptyFunctionTable, lookup)
-      val contextReader = new RuntimeContextReader {
-        def readRuntimeContext[A](id: RuntimeContextId[A]): A =
-          if (id == ctxId) "TEST_PREFIX".asInstanceOf[A]
-          else throw new NoSuchElementException(s"Context $id not found")
-      }
-      val result = interpreter.run(Environment(contextReader))
+      val contexts = RuntimeContexts.empty.add(ctxId, "TEST_PREFIX")
+      val result = interpreter.run(Environment(contexts))
 
       result.value[String]() shouldBe "TEST_PREFIX: value=41!"
     }
@@ -189,7 +184,7 @@ final class CallInterpolatorSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, emptyFunctionTable, lookup)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.intValue() shouldBe 43
     }

@@ -8,7 +8,6 @@ import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.builtins.{NativeFunction, NativeFunctionTable}
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.runtime._
-import software.kes.scaletta.testsupport.emptyContextReader
 
 import scala.collection.immutable.ArraySeq
 
@@ -32,7 +31,7 @@ class ThunkSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, emptyTable, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.intValue() shouldBe 43
     }
@@ -61,7 +60,7 @@ class ThunkSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, emptyTable, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.intValue() shouldBe 43
     }
@@ -84,7 +83,7 @@ class ThunkSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, emptyTable, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.intValue() shouldBe 47
     }
@@ -115,7 +114,7 @@ class ThunkSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, table, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.intValue() shouldBe 43
     }

@@ -9,7 +9,6 @@ import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.builtins.MethodUniverseBuilder
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.runtime._
-import software.kes.scaletta.testsupport.emptyContextReader
 
 import scala.collection.immutable.ArraySeq
 
@@ -54,7 +53,7 @@ final class ByNameNativeExecutionSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, universe.dispatchTable, scaletta.universe)
-        val result = interpreter.run(emptyContextReader)
+        val result = interpreter.run(Environment.default)
 
         result.intValue() shouldBe 43
       }
@@ -87,7 +86,7 @@ final class ByNameNativeExecutionSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, universe.dispatchTable, scaletta.universe)
-        val result = interpreter.run(emptyContextReader)
+        val result = interpreter.run(Environment.default)
 
         result.intValue() shouldBe 42
       }
@@ -120,7 +119,7 @@ final class ByNameNativeExecutionSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, universe.dispatchTable, scaletta.universe)
-        val result = interpreter.run(emptyContextReader)
+        val result = interpreter.run(Environment.default)
 
         result.booleanValue() shouldBe false
       }
@@ -191,7 +190,7 @@ final class ByNameNativeExecutionSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, universe.dispatchTable, scaletta.universe)
-        val result = interpreter.run(emptyContextReader)
+        val result = interpreter.run(Environment.default)
 
         result.intValue() shouldBe 100
         thenBranchEvaluated shouldBe true
@@ -262,7 +261,7 @@ final class ByNameNativeExecutionSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, universe.dispatchTable, scaletta.universe)
-        val result = interpreter.run(emptyContextReader)
+        val result = interpreter.run(Environment.default)
 
         result.intValue() shouldBe 200
         thenBranchEvaluated shouldBe false
@@ -309,7 +308,7 @@ final class ByNameNativeExecutionSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, universe.dispatchTable, scaletta.universe)
-        val result = interpreter.run(emptyContextReader)
+        val result = interpreter.run(Environment.default)
 
         result.value[String]() shouldBe "123:777:scaletta"
       }
@@ -362,7 +361,7 @@ final class ByNameNativeExecutionSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, universe.dispatchTable, scaletta.universe)
-        val result = interpreter.run(emptyContextReader)
+        val result = interpreter.run(Environment.default)
 
         result.value[String]() shouldBe "10-9876543210-lazy-true"
       }
@@ -402,7 +401,7 @@ final class ByNameNativeExecutionSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, universe.dispatchTable, scaletta.universe)
-        val result = interpreter.run(emptyContextReader)
+        val result = interpreter.run(Environment.default)
 
         result.intValue() shouldBe 43
       }
@@ -459,7 +458,7 @@ final class ByNameNativeExecutionSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, universe.dispatchTable, scaletta.universe)
-        val result = interpreter.run(emptyContextReader)
+        val result = interpreter.run(Environment.default)
 
         result.value[String]() shouldBe "[1,5,test,false]"
       }
@@ -503,7 +502,7 @@ final class ByNameNativeExecutionSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, universe.dispatchTable, scaletta.universe)
-        val result = interpreter.run(emptyContextReader)
+        val result = interpreter.run(Environment.default)
 
         result.booleanValue() shouldBe true
       }
@@ -554,7 +553,7 @@ final class ByNameNativeExecutionSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, universe.dispatchTable, scaletta.universe)
-        val result = interpreter.run(emptyContextReader)
+        val result = interpreter.run(Environment.default)
 
         // First evaluation: tick -> 1
         // Second evaluation: tick -> 2
@@ -609,7 +608,7 @@ final class ByNameNativeExecutionSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, universe.dispatchTable, scaletta.universe)
-        val result = interpreter.run(emptyContextReader)
+        val result = interpreter.run(Environment.default)
 
         // (7 + 5) * 10 = 120
         result.intValue() shouldBe 120

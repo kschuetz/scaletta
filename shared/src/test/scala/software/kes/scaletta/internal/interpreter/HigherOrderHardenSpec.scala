@@ -8,17 +8,11 @@ import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.builtins.{NativeFunction, NativeFunctionTable}
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.runtime._
-import software.kes.scaletta.testsupport.emptyContextReader
 
 class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
   private val interpreterFactory = TestInterpreterFactory.create()
   private val scaletta = Scaletta.create().asInstanceOf[ScalettaFacade]
   val ctxId1 = RuntimeContextId(1)
-
-  final class MapContextReader(contexts: Map[Int, Any]) extends RuntimeContextReader {
-    def readRuntimeContext[A](id: RuntimeContextId[A]): A =
-      contexts.get(id.value).map(_.asInstanceOf[A]).getOrElse(throw new NoSuchElementException(s"Context $id not found"))
-  }
 
   describe("Higher-order hardening") {
     describe("1. Synthetic 'Done-only' HOFs") {
@@ -56,7 +50,7 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
 
           val program = builder.build()
           val interpreter = interpreterFactory.create(program, table, scaletta.universe)
-          val result = interpreter.run(emptyContextReader)
+          val result = interpreter.run(Environment.default)
 
           expectedType match {
             case BasicTypes.Int => result.intValue() shouldBe expectedValue
@@ -113,7 +107,7 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, tableBuilder.result(), scaletta.universe)
-        val result = interpreter.run(emptyContextReader)
+        val result = interpreter.run(Environment.default)
 
         result.intValue() shouldBe 44 // 41 + 1 (callback) + 2 (k)
       }
@@ -141,7 +135,7 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, table, scaletta.universe)
-        val result = interpreter.run(emptyContextReader)
+        val result = interpreter.run(Environment.default)
 
         result.value[String]() shouldBe "hello world"
       }
@@ -188,7 +182,7 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
 
           val program = builder.build()
           val interpreter = interpreterFactory.create(program, tableBuilder.result(), scaletta.universe)
-          val result = interpreter.run(emptyContextReader)
+          val result = interpreter.run(Environment.default)
 
           result.intValue() shouldBe expected
         }
@@ -205,11 +199,11 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
         val tableBuilder = NativeFunctionTable.builder()
         val hofContext = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT), BasicTypes.Int,
           FunctionImpl.higherOrderWithContext { (env, args) =>
-            val multiplier = env.runtimeContexts.readRuntimeContext[Int](ctxId1)
+            val multiplier = env.runtimeContexts.get[Int](ctxId1)
             val target = args.readObject(0).asInstanceOf[Callback]
             target.setArgument(0, 10)
             NativeStep.Call(target, res => {
-              val extra = env.runtimeContexts.readRuntimeContext[Int](ctxId1)
+              val extra = env.runtimeContexts.get[Int](ctxId1)
               NativeStep.done(res.asInstanceOf[Int] * multiplier + extra)
             })
           }))
@@ -231,7 +225,7 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
         // ctx1 = 5
         // input = 10
         // k: 10 * 5 + 5 = 55
-        val result = interpreter.run(Environment(new MapContextReader(Map(1 -> 5))))
+        val result = interpreter.run(Environment(RuntimeContexts.empty.add(ctxId1, 5)))
 
         result.intValue() shouldBe 55
       }
@@ -263,7 +257,7 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
         val interpreter = interpreterFactory.create(program, table, scaletta.universe)
 
         intercept[IndexOutOfBoundsException] {
-          interpreter.run(emptyContextReader)
+          interpreter.run(Environment.default)
         }
       }
 
@@ -295,7 +289,7 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
         val interpreter = interpreterFactory.create(program, table, scaletta.universe)
 
         val ex = intercept[IllegalArgumentException] {
-          interpreter.run(emptyContextReader)
+          interpreter.run(Environment.default)
         }
         ex.getMessage should include("Type mismatch")
         ex.getMessage should include("Int")
@@ -352,7 +346,7 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, tableBuilder.result(), scaletta.universe)
-        val result = interpreter.run(emptyContextReader)
+        val result = interpreter.run(Environment.default)
 
         result.value[List[List[Int]]]() shouldBe List(List(2, 4), List(6, 8))
       }
@@ -376,7 +370,7 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, table, scaletta.universe)
-        interpreter.run(emptyContextReader)
+        interpreter.run(Environment.default)
 
         // EvalResultContainer.loadFromOperandStack pops the result, so it should be 0 now
         interpreter.operandStack.size() shouldBe 0

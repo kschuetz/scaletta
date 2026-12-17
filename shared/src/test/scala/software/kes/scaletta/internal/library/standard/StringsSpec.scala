@@ -12,7 +12,6 @@ import software.kes.scaletta.internal.intermediate._
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.library.standard.testsupport.StandardLibraryLookup
 import software.kes.scaletta.internal.runtime.{UserFunctionSignature, VarSpaceSignature}
-import software.kes.scaletta.testsupport.emptyContextReader
 
 final class StringsSpec extends AnyFunSpec with Matchers {
   private val interpreterFactory = TestInterpreterFactory.create()
@@ -24,7 +23,7 @@ final class StringsSpec extends AnyFunSpec with Matchers {
   private def runExpression(expr: IntermediateExpression): Any = {
     val program = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Object, 0), expr)
     val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-    interpreter.run(emptyContextReader).value[Any]()
+    interpreter.run(Environment.default).value[Any]()
   }
 
   describe("Strings standard library") {

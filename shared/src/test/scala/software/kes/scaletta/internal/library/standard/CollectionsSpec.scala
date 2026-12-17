@@ -12,7 +12,6 @@ import software.kes.scaletta.internal.intermediate._
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.library.standard.testsupport.StandardLibraryLookup
 import software.kes.scaletta.internal.runtime.{CoreTypes, FrameSignature, UserFunctionSignature, VarSpaceSignature}
-import software.kes.scaletta.testsupport.emptyContextReader
 
 final class CollectionsSpec extends AnyFunSpec with Matchers {
   private val interpreterFactory = TestInterpreterFactory.create()
@@ -27,7 +26,7 @@ final class CollectionsSpec extends AnyFunSpec with Matchers {
   private def runExpression(expr: IntermediateExpression): Any = {
     val program = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Object, 0), expr)
     val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-    interpreter.run(emptyContextReader).value[Any]()
+    interpreter.run(Environment.default).value[Any]()
   }
 
   /**
@@ -135,7 +134,7 @@ final class CollectionsSpec extends AnyFunSpec with Matchers {
             expr
           )
           val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-          interpreter.run(emptyContextReader).value[Any]() shouldBe List(21, 33, 39)
+          interpreter.run(Environment.default).value[Any]() shouldBe List(21, 33, 39)
         }
       }
 
@@ -210,7 +209,7 @@ final class CollectionsSpec extends AnyFunSpec with Matchers {
             expr
           )
           val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-          interpreter.run(emptyContextReader).value[Any]() shouldBe List(61, 67, 61, 67)
+          interpreter.run(Environment.default).value[Any]() shouldBe List(61, 67, 61, 67)
         }
       }
 
@@ -277,7 +276,7 @@ final class CollectionsSpec extends AnyFunSpec with Matchers {
             expr
           )
           val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-          interpreter.run(emptyContextReader).value[Any]() shouldBe List(43, 61)
+          interpreter.run(Environment.default).value[Any]() shouldBe List(43, 61)
         }
       }
 
@@ -361,7 +360,7 @@ final class CollectionsSpec extends AnyFunSpec with Matchers {
             expr
           )
           val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-          interpreter.run(emptyContextReader).value[Any]() shouldBe Vector(21, 33, 39)
+          interpreter.run(Environment.default).value[Any]() shouldBe Vector(21, 33, 39)
         }
       }
 
@@ -436,7 +435,7 @@ final class CollectionsSpec extends AnyFunSpec with Matchers {
             expr
           )
           val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-          interpreter.run(emptyContextReader).value[Any]() shouldBe Vector(61, 67, 61, 67)
+          interpreter.run(Environment.default).value[Any]() shouldBe Vector(61, 67, 61, 67)
         }
       }
 
@@ -503,7 +502,7 @@ final class CollectionsSpec extends AnyFunSpec with Matchers {
             expr
           )
           val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-          interpreter.run(emptyContextReader).value[Any]() shouldBe Vector(43, 61)
+          interpreter.run(Environment.default).value[Any]() shouldBe Vector(43, 61)
         }
       }
 

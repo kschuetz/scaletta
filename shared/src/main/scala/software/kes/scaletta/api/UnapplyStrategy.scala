@@ -1,7 +1,7 @@
 package software.kes.scaletta.api
 
 trait UnapplyStrategy {
-  def tryUnapply(runtimeContextReader: RuntimeContextReader,
+  def tryUnapply(environment: Environment,
                  argCount: Int,
                  value: Any): UnapplyResult
 }
@@ -25,39 +25,39 @@ object UnapplyStrategy {
     new UnapplySeq(fn)
 
   private object NoUnapply extends UnapplyStrategy {
-    def tryUnapply(runtimeContextReader: RuntimeContextReader,
+    def tryUnapply(environment: Environment,
                    argCount: Int, value: Any): UnapplyResult =
       UnapplyResult.failure
   }
 
   private class UnapplyZero(fn: Any => Boolean) extends UnapplyStrategy {
-    def tryUnapply(runtimeContextReader: RuntimeContextReader,
+    def tryUnapply(environment: Environment,
                    argCount: Int, value: Any): UnapplyResult =
       if (argCount == 0 && fn(value)) UnapplyResult.success0 else UnapplyResult.failure
   }
 
   private class UnapplyOne(fn: Any => UnapplyResult) extends UnapplyStrategy {
-    def tryUnapply(runtimeContextReader: RuntimeContextReader,
+    def tryUnapply(environment: Environment,
                    argCount: Int,
                    value: Any): UnapplyResult =
       if (argCount == 1) fn(value) else UnapplyResult.failure
   }
 
   private class UnapplyTwo(fn: Any => UnapplyResult) extends UnapplyStrategy {
-    def tryUnapply(runtimeContextReader: RuntimeContextReader,
+    def tryUnapply(environment: Environment,
                    argCount: Int,
                    value: Any): UnapplyResult =
       if (argCount == 2) fn(value) else UnapplyResult.failure
   }
 
   private class UnapplyN(fn: (Int, Any) => UnapplyResult) extends UnapplyStrategy {
-    def tryUnapply(runtimeContextReader: RuntimeContextReader,
+    def tryUnapply(environment: Environment,
                    argCount: Int,
                    value: Any): UnapplyResult = fn(argCount, value)
   }
 
   private class UnapplySeq(fn: Seq[_] => Boolean) extends UnapplyStrategy {
-    def tryUnapply(runtimeContextReader: RuntimeContextReader,
+    def tryUnapply(environment: Environment,
                    argCount: Int,
                    value: Any): UnapplyResult =
       value match {

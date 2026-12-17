@@ -15,16 +15,11 @@ class HigherOrderWithContextSpec extends AnyFunSpec with Matchers {
   val ctxId1 = RuntimeContextId(1)
   val ctxId2 = RuntimeContextId(2)
 
-  class MapContextReader(contexts: Map[Int, Any]) extends RuntimeContextReader {
-    def readRuntimeContext[A](id: RuntimeContextId[A]): A =
-      contexts.get(id.value).map(_.asInstanceOf[A]).getOrElse(throw new NoSuchElementException(s"Context $id not found"))
-  }
-
   describe("Higher-order with context natives") {
     it("should read a context value and immediately return Done") {
       val tableBuilder = NativeFunctionTable.builder()
       val nativeId = tableBuilder.add(NativeFunction(ParamsSignature.empty, BasicTypes.Int, FunctionImpl.higherOrderWithContext { (env, _) =>
-        val value = env.runtimeContexts.readRuntimeContext[Int](ctxId1)
+        val value = env.runtimeContexts.get[Int](ctxId1)
         NativeStep.Done(value + 1)
       }))
       val table = tableBuilder.result()
@@ -36,7 +31,7 @@ class HigherOrderWithContextSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, table, scaletta.universe)
-      val result = interpreter.run(Environment(new MapContextReader(Map(1 -> 41))))
+      val result = interpreter.run(Environment(RuntimeContexts.empty.add(ctxId1, 41)))
 
       result.intValue() shouldBe 42
     }
@@ -47,7 +42,7 @@ class HigherOrderWithContextSpec extends AnyFunSpec with Matchers {
         val target = args.readObject(0).asInstanceOf[Callback]
         target.setArgument(0, 10)
         NativeStep.Call(target, res => {
-          val factor = env.runtimeContexts.readRuntimeContext[Int](ctxId1)
+          val factor = env.runtimeContexts.get[Int](ctxId1)
           NativeStep.Done(res.asInstanceOf[Int] * factor)
         })
       }))
@@ -65,7 +60,7 @@ class HigherOrderWithContextSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, table, scaletta.universe)
-      val result = interpreter.run(Environment(new MapContextReader(Map(1 -> 3))))
+      val result = interpreter.run(Environment(RuntimeContexts.empty.add(ctxId1, 3)))
 
       result.intValue() shouldBe 30
     }
@@ -80,7 +75,7 @@ class HigherOrderWithContextSpec extends AnyFunSpec with Matchers {
           remaining match {
             case Nil => NativeStep.Done(acc.toList)
             case head :: tail =>
-              val cutoff = env.runtimeContexts.readRuntimeContext[Int](ctxId1)
+              val cutoff = env.runtimeContexts.get[Int](ctxId1)
               if (head < cutoff) {
                 target.setArgument(0, head)
                 NativeStep.Call(target, res => go(tail, acc :+ res.asInstanceOf[Int]))
@@ -122,20 +117,20 @@ class HigherOrderWithContextSpec extends AnyFunSpec with Matchers {
       val program = builder2.build()
       val interpreter = interpreterFactory.create(program, table2, scaletta.universe)
       // Cutoff is 4, so it should keep 1, 2, 3 and double them -> 2, 4, 6
-      val result = interpreter.run(Environment(new MapContextReader(Map(1 -> 4))))
+      val result = interpreter.run(Environment(RuntimeContexts.empty.add(ctxId1, 4)))
 
       result.value[List[Int]]() shouldBe List(2, 4, 6)
     }
 
     it("should handle mixed usage: context-aware HOF calling context-aware natives") {
       val tableBuilder = NativeFunctionTable.builder()
-      val getFactor = tableBuilder.add(NativeFunction(ParamsSignature.empty, BasicTypes.Int, FunctionImpl.intResultWithContext((env, _) => env.runtimeContexts.readRuntimeContext[Int](ctxId1))))
+      val getFactor = tableBuilder.add(NativeFunction(ParamsSignature.empty, BasicTypes.Int, FunctionImpl.intResultWithContext((env, _) => env.runtimeContexts.get[Int](ctxId1))))
 
       val nativeId = tableBuilder.add(NativeFunction(ParamsSignature.of(CoreTypes.AnyRefT), BasicTypes.Int, FunctionImpl.higherOrderWithContext { (env, args) =>
         val target = args.readObject(0).asInstanceOf[Callback]
         target.setArgument(0, 7)
         NativeStep.Call(target, res => {
-          val extra = env.runtimeContexts.readRuntimeContext[Int](ctxId2)
+          val extra = env.runtimeContexts.get[Int](ctxId2)
           NativeStep.Done(res.asInstanceOf[Int] + extra)
         })
       }))
@@ -163,7 +158,10 @@ class HigherOrderWithContextSpec extends AnyFunSpec with Matchers {
       // input = 7
       // callback: 7 + 10 = 17
       // HOF: 17 + 5 = 22
-      val result = interpreter.run(Environment(new MapContextReader(Map(1 -> 10, 2 -> 5))))
+      val contexts = RuntimeContexts.empty
+        .add(ctxId1, 10)
+        .add(ctxId2, 5)
+      val result = interpreter.run(Environment(contexts))
 
       result.intValue() shouldBe 22
     }

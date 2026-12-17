@@ -8,7 +8,6 @@ import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.builtins.{NativeFunction, NativeFunctionTable}
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.runtime._
-import software.kes.scaletta.testsupport.emptyContextReader
 
 class HigherOrderUnwindingSpec extends AnyFunSpec with Matchers {
   private val interpreterFactory = TestInterpreterFactory.create()
@@ -40,7 +39,7 @@ class HigherOrderUnwindingSpec extends AnyFunSpec with Matchers {
       val interpreter = interpreterFactory.create(program, table, scaletta.universe)
 
       val ex = intercept[IllegalArgumentException] {
-        interpreter.run(emptyContextReader)
+        interpreter.run(Environment.default)
       }
       ex.getMessage should include("Type mismatch")
 
@@ -77,7 +76,7 @@ class HigherOrderUnwindingSpec extends AnyFunSpec with Matchers {
       val interpreter = interpreterFactory.create(program, table, scaletta.universe)
 
       intercept[Throwable] {
-        interpreter.run(emptyContextReader)
+        interpreter.run(Environment.default)
       }
 
       // Verify that stacks ARE empty
@@ -125,7 +124,7 @@ class HigherOrderUnwindingSpec extends AnyFunSpec with Matchers {
       val interpreter = interpreterFactory.create(program, table, scaletta.universe)
 
       intercept[Throwable] {
-        interpreter.run(emptyContextReader)
+        interpreter.run(Environment.default)
       }
 
       interpreter.nativeContStack.size() shouldBe 0

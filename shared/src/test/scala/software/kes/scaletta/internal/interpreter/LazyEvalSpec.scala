@@ -2,13 +2,12 @@ package software.kes.scaletta.internal.interpreter
 
 import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
-import software.kes.scaletta.api.Scaletta
+import software.kes.scaletta.api.{Environment, Scaletta}
 import software.kes.scaletta.common.BasicTypes
 import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.library.standard.testsupport.StandardLibraryLookup
 import software.kes.scaletta.internal.runtime.{CoreTypes, FrameSignature, UserFunctionSignature, VarSpaceSignature}
-import software.kes.scaletta.testsupport.emptyContextReader
 
 class LazyEvalSpec extends AnyFunSpec with Matchers {
   private val interpreterFactory = TestInterpreterFactory.create()
@@ -39,7 +38,7 @@ class LazyEvalSpec extends AnyFunSpec with Matchers {
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
-      interpreter.initialize(emptyContextReader)
+      interpreter.initialize(Environment.default)
 
       // Run until the first lazy evaluation is complete
       while (!interpreter.isDone && (interpreter.readAllVariables().length == 0 || interpreter.readAllVariables()(lazyVarIdx) == null || !interpreter.readAllVariables()(lazyVarIdx).asInstanceOf[LazyCell].evaluated)) {
@@ -87,7 +86,7 @@ class LazyEvalSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.value[String]() shouldBe "Hello"
 
@@ -126,7 +125,7 @@ class LazyEvalSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.intValue() shouldBe 42
     }
@@ -160,7 +159,7 @@ class LazyEvalSpec extends AnyFunSpec with Matchers {
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
       val exception = intercept[RuntimeException] {
-        interpreter.run(emptyContextReader)
+        interpreter.run(Environment.default)
       }
       exception.getMessage should include("Circular dependency detected")
     }

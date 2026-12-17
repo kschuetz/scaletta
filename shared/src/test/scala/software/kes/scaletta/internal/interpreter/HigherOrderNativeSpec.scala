@@ -8,7 +8,6 @@ import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.builtins.{NativeFunction, NativeFunctionTable}
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.runtime._
-import software.kes.scaletta.testsupport.emptyContextReader
 
 class HigherOrderNativeSpec extends AnyFunSpec with Matchers {
   private val interpreterFactory = TestInterpreterFactory.create()
@@ -32,7 +31,7 @@ class HigherOrderNativeSpec extends AnyFunSpec with Matchers {
 
         val program = builder.build()
         val interpreter = interpreterFactory.create(program, table, scaletta.universe)
-        val result = interpreter.run(emptyContextReader)
+        val result = interpreter.run(Environment.default)
 
         expectedType match {
           case BasicTypes.Int => result.intValue() shouldBe expectedValue
@@ -67,7 +66,7 @@ class HigherOrderNativeSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, table, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.intValue() shouldBe 23
     }
@@ -97,7 +96,7 @@ class HigherOrderNativeSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, table, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.intValue() shouldBe 43
     }
@@ -126,7 +125,7 @@ class HigherOrderNativeSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, table, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.intValue() shouldBe 46 // 41 + 2 + 3
     }
@@ -167,7 +166,7 @@ class HigherOrderNativeSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, table, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.value[List[Int]]() shouldBe List(2, 4, 6, 10, 14)
     }
@@ -214,7 +213,7 @@ class HigherOrderNativeSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, table, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.value[List[Int]]() shouldBe List(2, 4, 6)
     }
@@ -258,7 +257,7 @@ class HigherOrderNativeSpec extends AnyFunSpec with Matchers {
 
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, table, scaletta.universe)
-      val result = interpreter.run(emptyContextReader)
+      val result = interpreter.run(Environment.default)
 
       result.intValue() shouldBe 22
     }
@@ -277,7 +276,7 @@ class HigherOrderNativeSpec extends AnyFunSpec with Matchers {
       val interpreter = interpreterFactory.create(program, table, scaletta.universe)
 
       val ex = intercept[IllegalArgumentException] {
-        interpreter.run(emptyContextReader)
+        interpreter.run(Environment.default)
       }
       ex.getMessage should include("NativeFunctionId(0)")
       ex.getMessage should include("Int")

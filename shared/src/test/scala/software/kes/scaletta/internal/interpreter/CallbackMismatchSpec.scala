@@ -8,7 +8,6 @@ import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.builtins.{NativeFunction, NativeFunctionTable}
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.runtime._
-import software.kes.scaletta.testsupport.emptyContextReader
 
 class CallbackMismatchSpec extends AnyFunSpec with Matchers {
   private val interpreterFactory = TestInterpreterFactory.create()
@@ -56,7 +55,7 @@ class CallbackMismatchSpec extends AnyFunSpec with Matchers {
       val interpreter = interpreterFactory.create(program, tableWithAdd, scaletta.universe)
 
       val exception = intercept[IndexOutOfBoundsException] {
-        interpreter.run(emptyContextReader)
+        interpreter.run(Environment.default)
       }
     }
 
@@ -101,7 +100,7 @@ class CallbackMismatchSpec extends AnyFunSpec with Matchers {
       val interpreter = interpreterFactory.create(program, tableWithAdd, scaletta.universe)
 
       val exception = intercept[IllegalArgumentException] {
-        interpreter.run(emptyContextReader)
+        interpreter.run(Environment.default)
       }
       exception.getMessage should include("Type mismatch")
       exception.getMessage should include("expected Int")
@@ -147,7 +146,7 @@ class CallbackMismatchSpec extends AnyFunSpec with Matchers {
       val interpreter = interpreterFactory.create(program, table, scaletta.universe)
 
       val exception = intercept[IllegalArgumentException] {
-        interpreter.run(emptyContextReader)
+        interpreter.run(Environment.default)
       }
       exception.getMessage should include("Type mismatch")
       exception.getMessage should include("expected Int")

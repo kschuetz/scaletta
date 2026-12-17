@@ -2,14 +2,13 @@ package software.kes.scaletta.internal.interpreter
 
 import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
-import software.kes.scaletta.api.{RuntimeFormattingException, Scaletta, ValueFormatterErrorHandler}
+import software.kes.scaletta.api.{Environment, RuntimeFormattingException, Scaletta, ValueFormatterErrorHandler}
 import software.kes.scaletta.common.BasicTypes
 import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.format.FormatSpecifier
 import software.kes.scaletta.internal.format.FormatSpecifier._
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.runtime._
-import software.kes.scaletta.testsupport.emptyContextReader
 
 final class FormatSpec extends AnyFunSpec with Matchers {
   private val baseInterpreterFactory = TestInterpreterFactory.create()
@@ -101,7 +100,7 @@ final class FormatSpec extends AnyFunSpec with Matchers {
     val program = builder.build()
     val factory = baseInterpreterFactory.withValueFormatterErrorHandler(errorHandler)
     val interpreter = factory.create(program, nativeFunctions, scaletta.universe)
-    val result = interpreter.run(emptyContextReader)
+    val result = interpreter.run(Environment.default)
 
     result.value[String]()
   }

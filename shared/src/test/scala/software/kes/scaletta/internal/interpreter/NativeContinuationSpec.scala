@@ -2,13 +2,12 @@ package software.kes.scaletta.internal.interpreter
 
 import org.scalatest.funspec.AnyFunSpec
 import org.scalatest.matchers.should.Matchers
-import software.kes.scaletta.api.{NativeStep, Scaletta}
+import software.kes.scaletta.api.{Environment, NativeStep, Scaletta}
 import software.kes.scaletta.common.BasicTypes
 import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.builtins.NativeFunctionTable
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.runtime.{UserFunctionSignature, VarSpaceSignature}
-import software.kes.scaletta.testsupport.emptyContextReader
 
 class NativeContinuationSpec extends AnyFunSpec with Matchers {
   private val interpreterFactory = TestInterpreterFactory.create()
@@ -63,7 +62,7 @@ class NativeContinuationSpec extends AnyFunSpec with Matchers {
       interpreter.pushNativeCont(k, BasicTypes.Int, -100, -200)
       interpreter.hasPendingNativeCont shouldBe true
 
-      interpreter.initialize(emptyContextReader)
+      interpreter.initialize(Environment.default)
 
       interpreter.hasPendingNativeCont shouldBe false
     }
@@ -76,7 +75,7 @@ class NativeContinuationSpec extends AnyFunSpec with Matchers {
       val program2 = builder2.build()
 
       val interpreter = interpreterFactory.create(program2, nativeFunctions, scaletta.universe)
-      interpreter.initialize(emptyContextReader)
+      interpreter.initialize(Environment.default)
 
       interpreter.runUntilDone()
       interpreter.isDone shouldBe true

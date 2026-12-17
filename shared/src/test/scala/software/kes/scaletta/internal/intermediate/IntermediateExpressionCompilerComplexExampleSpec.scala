@@ -2,13 +2,12 @@ package software.kes.scaletta.internal.intermediate
 
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
-import software.kes.scaletta.api.Scaletta
+import software.kes.scaletta.api.{Environment, Scaletta}
 import software.kes.scaletta.common.BasicTypes
 import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.library.standard.testsupport.StandardLibraryLookup
 import software.kes.scaletta.internal.runtime.{CoreTypes, FrameSignature, UserFunctionSignature, VarSpaceSignature}
-import software.kes.scaletta.testsupport.emptyContextReader
 import software.kes.scaletta.util.{NonEmptyVector, VectorTwoPlus}
 
 class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with Matchers {
@@ -71,7 +70,7 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
     )
 
     testCases.foreach { case (input, expected) =>
-      val result = interpreter.run(emptyContextReader, vs => vs.unsafeWriteInt(0, input))
+      val result = interpreter.run(Environment.default, vs => vs.unsafeWriteInt(0, input))
       result.intValue() shouldBe expected
     }
   }
@@ -134,7 +133,7 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
     // taxRate = 0.05
     // basePrice <= 100.0
     // result = 50.0 * (1.0 + 0.05) = 52.5
-    val testCase1 = interpreter.run(emptyContextReader, vs => {
+    val testCase1 = interpreter.run(Environment.default, vs => {
       vs.unsafeWriteDouble(0, 50.0)
       vs.unsafeWriteInt(1, 1)
       vs.unsafeWriteInt(2, 1)
@@ -146,7 +145,7 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
     // discount = 10.0
     // basePrice > 100.0
     // result = (150.0 - 10.0) * (1.0 + 0.10) = 140.0 * 1.1 = 154.0
-    val testCase2 = interpreter.run(emptyContextReader, vs => {
+    val testCase2 = interpreter.run(Environment.default, vs => {
       vs.unsafeWriteDouble(0, 150.0)
       vs.unsafeWriteInt(1, 2)
       vs.unsafeWriteInt(2, 1)
@@ -184,7 +183,7 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
     val program = compiler.compile(signature, body)
     val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
-    val result = interpreter.run(emptyContextReader, vs => vs.unsafeWriteInt(0, 10))
+    val result = interpreter.run(Environment.default, vs => vs.unsafeWriteInt(0, 10))
     // a = 11, b = 22
     result.intValue() shouldBe 22
   }
@@ -224,7 +223,7 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
     )
 
     testCases.foreach { case ((isVip, totalSpent, hasCoupon), expected) =>
-      val result = interpreter.run(emptyContextReader, vs => {
+      val result = interpreter.run(Environment.default, vs => {
         vs.unsafeWriteBoolean(0, isVip)
         vs.unsafeWriteDouble(1, totalSpent)
         vs.unsafeWriteBoolean(2, hasCoupon)
@@ -293,7 +292,7 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
     val program = compiler.compile(signature, body)
     val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
-    val result = interpreter.run(emptyContextReader, vs => vs.unsafeWriteInt(0, 1))
+    val result = interpreter.run(Environment.default, vs => vs.unsafeWriteInt(0, 1))
     result.intValue() shouldBe 53
   }
 
@@ -330,7 +329,7 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
     val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     val input = List(1, 2, 3)
-    val result = interpreter.run(emptyContextReader, vs => vs.unsafeWriteObject(0, input))
+    val result = interpreter.run(Environment.default, vs => vs.unsafeWriteObject(0, input))
     result.value[Any]() shouldBe List(2, 3, 4)
   }
 
@@ -371,7 +370,7 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
     val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     val input = List(5, 11, 15, 2)
-    val result = interpreter.run(emptyContextReader, vs => vs.unsafeWriteObject(0, input))
+    val result = interpreter.run(Environment.default, vs => vs.unsafeWriteObject(0, input))
     result.value[Any]() shouldBe List("low", "high", "high", "low")
   }
 
@@ -472,7 +471,7 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
     )
 
     testCases.foreach { case (input, expected) =>
-      val result = interpreter.run(emptyContextReader, vs => vs.unsafeWriteObject(0, input.asInstanceOf[AnyRef]))
+      val result = interpreter.run(Environment.default, vs => vs.unsafeWriteObject(0, input.asInstanceOf[AnyRef]))
       result.intValue() shouldBe expected
     }
   }
@@ -527,7 +526,7 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
     val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
 
     val input = Vector(1, 2, 3, 41, 43)
-    val result = interpreter.run(emptyContextReader, vs => vs.unsafeWriteObject(0, input))
+    val result = interpreter.run(Environment.default, vs => vs.unsafeWriteObject(0, input))
     result.intValue() shouldBe 174
   }
 
@@ -591,7 +590,7 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
 
     val xs = Vector(1, 2, 3)
     val ys = Vector(41, 43)
-    val result = interpreter.run(emptyContextReader, vs => {
+    val result = interpreter.run(Environment.default, vs => {
       vs.unsafeWriteObject(0, xs)
       vs.unsafeWriteObject(1, ys)
     })
