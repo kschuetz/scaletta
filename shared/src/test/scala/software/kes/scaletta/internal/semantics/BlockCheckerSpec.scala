@@ -159,8 +159,32 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
       it("reports RefutableValPattern for refutable literal and compound patterns in val declarations") {
         typeCheck("{ val 41 = 43; 47 }") should haveErrorOfType[SemanticError.RefutableValPattern]
         typeCheck("{ val (x, 41) = (43, 47); x }") should haveErrorOfType[SemanticError.RefutableValPattern]
+        typeCheckHof("{ val Some(x) = Some(41); x }") should haveErrorOfType[SemanticError.RefutableValPattern]
+        typeCheck("{ val x: Int = 41: Any; x }") should haveErrorOfType[SemanticError.RefutableValPattern]
         typeCheck("{ lazy val 41 = 43; 47 }") should haveErrorOfType[SemanticError.RefutableValPattern]
         typeCheck("{ lazy val (x, 41) = (43, 47); x }") should haveErrorOfType[SemanticError.RefutableValPattern]
+        typeCheckHof("{ lazy val Some(x) = Some(41); x }") should haveErrorOfType[SemanticError.RefutableValPattern]
+        typeCheck("{ lazy val x: Int = 41: Any; x }") should haveErrorOfType[SemanticError.RefutableValPattern]
+      }
+
+      it("accepts total patterns in val and lazy val declarations") {
+        val res1 = typeCheck("{ val (a, b) = (41, 43); a + b }").shouldSucceed
+        res1.properType shouldBe CoreTypes.IntT
+
+        val res2 = typeCheck("{ val x @ (a, b) = (41, 43); a + b }").shouldSucceed
+        res2.properType shouldBe CoreTypes.IntT
+
+        val res3 = typeCheck("{ val x: Any = 41; x }").shouldSucceed
+        res3.properType shouldBe CoreTypes.IntT
+
+        val res4 = typeCheck("{ lazy val (a, b) = (41, 43); a + b }").shouldSucceed
+        res4.properType shouldBe CoreTypes.IntT
+
+        val res5 = typeCheck("{ lazy val x @ (a, b) = (41, 43); a + b }").shouldSucceed
+        res5.properType shouldBe CoreTypes.IntT
+
+        val res6 = typeCheck("{ lazy val x: Any = 41; x }").shouldSucceed
+        res6.properType shouldBe CoreTypes.IntT
       }
 
       it("reports DuplicateDefinition for duplicate bindings in pattern destructuring") {

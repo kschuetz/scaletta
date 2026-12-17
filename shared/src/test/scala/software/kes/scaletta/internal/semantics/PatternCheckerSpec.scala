@@ -226,6 +226,11 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
         checker.checkValPatternIrrefutable(typed(local("value"), CoreTypes.IntT), Type.Top) should not be empty
       }
 
+      it("accepts total typed patterns when target type is a subtype of ascribed type") {
+        checker.checkValPatternIrrefutable(typed(local("value"), Type.Top), CoreTypes.IntT) shouldBe None
+        checker.checkValPatternIrrefutable(typed(local("value"), CoreTypes.IntT), CoreTypes.IntT) shouldBe None
+      }
+
       it("rejects a constructor pattern on Option") {
         val cases = linkedCases("None match { case Some(value) => 1; case _ => 0 }")
         checker.checkValPatternIrrefutable(cases.head.value.pattern, optionType(CoreTypes.IntT)) should not be empty
