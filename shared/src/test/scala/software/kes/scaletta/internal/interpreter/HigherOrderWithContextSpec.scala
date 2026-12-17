@@ -16,7 +16,7 @@ class HigherOrderWithContextSpec extends AnyFunSpec with Matchers {
   val ctxId2 = RuntimeContextId(2)
 
   class MapContextReader(contexts: Map[Int, Any]) extends RuntimeContextReader {
-    override def readRuntimeContext[A](id: RuntimeContextId): A =
+    def readRuntimeContext[A](id: RuntimeContextId[A]): A =
       contexts.get(id.value).map(_.asInstanceOf[A]).getOrElse(throw new NoSuchElementException(s"Context $id not found"))
   }
 

@@ -85,7 +85,7 @@ object ScalettaModule {
   /**
    * Create a module that registers a new runtime context type
    */
-  lazy val newRuntimeContext: ScalettaModule[RuntimeContextId] =
+  def newRuntimeContext[A]: ScalettaModule[RuntimeContextId[A]] =
     ScalettaModule {
       _.runtimeContextRegistry.createRuntimeContextType()
     }
@@ -102,7 +102,7 @@ object ScalettaModule {
    * Declares that the underlying module requires the specified runtime contexts
    * as a default.
    */
-  def requireContexts[A](contexts: RuntimeContextId*)
+  def requireContexts[A](contexts: RuntimeContextId[Any]*)
                         (underlying: ScalettaModule[A]): ScalettaModule[A] =
     withMethodRegistrySettings(_.requireContexts(contexts: _*))(underlying)
 

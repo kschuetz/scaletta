@@ -25,7 +25,7 @@ object MockSetup {
       TypeId(id)
     }
 
-    private def getNextRuntimeContextId(): RuntimeContextId = {
+    private def getNextRuntimeContextId[A](): RuntimeContextId[A] = {
       val id = nextRuntimeContextId
       nextRuntimeContextId += 1
       RuntimeContextId(id)
@@ -107,8 +107,10 @@ object MockSetup {
       def registerPatternTypeInfo(typeId: TypeId, info: PatternTypeInfo): Unit = ()
     }
 
-    val runtimeContextRegistry: RuntimeContextRegistry = () => getNextRuntimeContextId()
-
+    val runtimeContextRegistry: RuntimeContextRegistry = new RuntimeContextRegistry {
+      def createRuntimeContextType[A](): RuntimeContextId[A] = getNextRuntimeContextId[A]()
+    }
+    
     val interpolatorRegistry: InterpolatorRegistry = (_, _) => ()
 
     val standardTypes: StandardTypes = new StandardTypesImpl(typeRegistry)

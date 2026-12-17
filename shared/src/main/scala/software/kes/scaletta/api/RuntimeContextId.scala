@@ -1,9 +1,9 @@
 package software.kes.scaletta.api
 
 object RuntimeContextId {
-  def apply(value: Int): RuntimeContextId = new RuntimeContextId(value)
+  def apply[A](value: Int): RuntimeContextId[A] = new RuntimeContextId(value)
 }
 
-final class RuntimeContextId(val value: Int) extends AnyVal {
+final class RuntimeContextId[+A](val value: Int) extends AnyVal {
   override def toString = s"RuntimeContextId($value)"
 }

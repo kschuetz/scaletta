@@ -6,6 +6,6 @@ import software.kes.scaletta.internal.reporting.Pos
 
 final case class TypeCheckingResult(attributed: Attributed[TypedPhase.Expression[Attributed]],
                                     errors: Vector[Pos[SemanticError]],
-                                    requiredContexts: Set[RuntimeContextId]) {
+                                    requiredContexts: Set[RuntimeContextId[Any]]) {
   def hasErrors: Boolean = errors.nonEmpty
 }

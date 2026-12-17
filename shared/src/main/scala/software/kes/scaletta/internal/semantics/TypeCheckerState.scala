@@ -8,13 +8,13 @@ private[semantics] object TypeCheckerState {
 }
 
 final case class TypeCheckerState private[semantics](errors: Vector[Pos[SemanticError]],
-                                                     requiredContexts: Set[RuntimeContextId]) {
+                                                     requiredContexts: Set[RuntimeContextId[Any]]) {
   def addError(err: Pos[SemanticError]): TypeCheckerState =
     copy(errors = errors :+ err)
 
   def addErrors(errs: Vector[Pos[SemanticError]]): TypeCheckerState =
     copy(errors = errors ++ errs)
 
-  def addContexts(contexts: Set[RuntimeContextId]): TypeCheckerState =
+  def addContexts(contexts: Set[RuntimeContextId[Any]]): TypeCheckerState =
     copy(requiredContexts = requiredContexts ++ contexts)
 }

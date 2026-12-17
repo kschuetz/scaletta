@@ -1,5 +1,5 @@
 package software.kes.scaletta.api
 
 trait RuntimeContextRegistry {
-  def createRuntimeContextType(): RuntimeContextId
+  def createRuntimeContextType[A](): RuntimeContextId[A]
 }

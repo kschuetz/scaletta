@@ -16,7 +16,7 @@ class HigherOrderHardenSpec extends AnyFunSpec with Matchers {
   val ctxId1 = RuntimeContextId(1)
 
   final class MapContextReader(contexts: Map[Int, Any]) extends RuntimeContextReader {
-    def readRuntimeContext[A](id: RuntimeContextId): A =
+    def readRuntimeContext[A](id: RuntimeContextId[A]): A =
       contexts.get(id.value).map(_.asInstanceOf[A]).getOrElse(throw new NoSuchElementException(s"Context $id not found"))
   }
 

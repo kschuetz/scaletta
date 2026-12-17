@@ -149,7 +149,7 @@ final class CallInterpolatorSpec extends AnyFunSpec with Matchers {
       val program = builder.build()
       val interpreter = interpreterFactory.create(program, emptyFunctionTable, lookup)
       val contextReader = new RuntimeContextReader {
-        def readRuntimeContext[A](id: RuntimeContextId): A =
+        def readRuntimeContext[A](id: RuntimeContextId[A]): A =
           if (id == ctxId) "TEST_PREFIX".asInstanceOf[A]
           else throw new NoSuchElementException(s"Context $id not found")
       }

@@ -4,11 +4,11 @@ import software.kes.scaletta.api.MethodRegistry.Settings
 
 object MethodRegistry {
   case class Settings(pureHint: Boolean = false,
-                      requireRuntimeContexts: Set[RuntimeContextId] = Set.empty) {
+                      requireRuntimeContexts: Set[RuntimeContextId[Any]] = Set.empty) {
     def withPureHint(value: Boolean): Settings =
       if (value == pureHint) this else copy(pureHint = value)
 
-    def requireContexts(contexts: RuntimeContextId*): Settings =
+    def requireContexts(contexts: RuntimeContextId[Any]*): Settings =
       copy(requireRuntimeContexts = requireRuntimeContexts ++ contexts)
   }
 }

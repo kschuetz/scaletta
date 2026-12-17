@@ -23,7 +23,7 @@ final class InterpreterSpec extends AnyFunSpec with Matchers {
   private val nativeFunctions = scaletta.universe.methodUniverse.dispatchTable
 
   final class MapContextReader(contexts: Map[Int, Any]) extends RuntimeContextReader {
-    def readRuntimeContext[A](id: RuntimeContextId): A =
+    def readRuntimeContext[A](id: RuntimeContextId[A]): A =
       contexts.get(id.value).fold(throw new NoSuchElementException(s"Context $id not found"))(_.asInstanceOf[A])
   }
 
