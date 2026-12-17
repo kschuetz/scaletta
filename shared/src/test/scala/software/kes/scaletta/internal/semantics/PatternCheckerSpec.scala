@@ -347,6 +347,18 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
           SemanticError.UnreachableCase()
         )
 
+        checker.checkMatchExhaustiveness(CoreTypes.BooleanT,
+          Vector(clause(literalBoolean(true)), clause(literalBoolean(false)), clause(wildcard))) should contain(
+          SemanticError.UnreachableCase()
+        )
+
+        val someCase1 = linkedCases("None match { case Some(x) => 1 }").head
+        val someCase2 = linkedCases("None match { case Some(y) => 2 }").head
+        checker.checkMatchExhaustiveness(optionType(CoreTypes.IntT),
+          Vector(someCase1, someCase2, clause(nonePattern))) should contain(
+          SemanticError.UnreachableCase()
+        )
+
         val guard: Pos[LinkedPhase.Expression[Pos]] = pos(LinkedPhase.Literal.True[Pos]())
         checker.checkMatchExhaustiveness(CoreTypes.BooleanT,
           Vector(clause(literalBoolean(true), Some(guard)), clause(literalBoolean(false)))) should contain(

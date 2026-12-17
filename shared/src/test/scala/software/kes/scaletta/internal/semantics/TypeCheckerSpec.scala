@@ -268,6 +268,63 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
             |}""".stripMargin
         ) should haveErrorOfType[SemanticError.UnreachableCase]
       }
+
+      it("binds pattern variables into scope for both guard and body expressions") {
+        val res = typeCheck(
+          """41 match {
+            |  case x if x > 0 => x + 1
+            |  case _ => 0
+            |}""".stripMargin
+        ).shouldSucceed
+        res.properType shouldBe CoreTypes.IntT
+      }
+
+      it("reports ConditionNotBoolean when a pattern guard is not Boolean") {
+        typeCheck(
+          """41 match {
+            |  case x if 43 => x
+            |  case _ => 0
+            |}""".stripMargin
+        ) should haveErrorOfType[SemanticError.ConditionNotBoolean]
+      }
+
+      it("does not let guarded cases shadow subsequent cases or satisfy exhaustiveness") {
+        val res = typeCheck(
+          """41 match {
+            |  case _ if true => "guarded"
+            |  case _ => "fallback"
+            |}""".stripMargin
+        ).shouldSucceed
+        res.properType shouldBe CoreTypes.StringT
+
+        typeCheck(
+          """true match {
+            |  case true if true => 1
+            |  case false => 2
+            |}""".stripMargin
+        ) should haveErrorOfType[SemanticError.InexhaustiveMatch]
+      }
+
+      it("computes least upper bound of diverse case body types") {
+        val res = typeCheck(
+          """41 match {
+            |  case 41 => 43
+            |  case _ => "scaletta"
+            |}""".stripMargin
+        ).shouldSucceed
+        val lub = defaultScaletta.universe.typeUniverse.hierarchy.leastUpperBound(CoreTypes.IntT, CoreTypes.StringT)
+        res.properType shouldBe lub
+      }
+
+      it("propagates expected type into case bodies") {
+        val res = typeCheck(
+          """(41 match {
+            |  case 41 => (x => x + 1)
+            |  case _ => (x => x + 2)
+            |}): (Int => Int)""".stripMargin
+        ).shouldSucceed
+        res.properType shouldBe Type.Function(Vector(CoreTypes.IntT), CoreTypes.IntT)
+      }
     }
 
     describe("bidirectional type flow for closures") {
