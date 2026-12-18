@@ -1,5 +1,7 @@
 package software.kes.scaletta.api
 
+import scala.runtime.BoxedUnit
+
 sealed trait FunctionImpl
 
 object FunctionImpl {
@@ -107,6 +109,15 @@ object FunctionImpl {
    */
   def floatResultWithContext(body: (Environment, ArgumentReader) => Float): FunctionImpl =
     FloatResultWithContext(body)
+
+  /**
+   * Returns a Unit as a result. Requires access to a runtime context.
+   */
+  def unitResultWithContext(body: (Environment, ArgumentReader) => Unit): FunctionImpl =
+    objectResultWithContext { (env, args) =>
+      body(env, args)
+      BoxedUnit.UNIT
+    }
 
   /**
    * Higher order function that returns a step for the interpreter to execute.

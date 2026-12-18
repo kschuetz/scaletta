@@ -17,29 +17,6 @@ final class ConsoleOpsSpec extends AnyFunSpec with Matchers {
   private val interpreterFactory = TestInterpreterFactory.create()
   private val scaletta: ScalettaFacade = Scaletta.create().asInstanceOf[ScalettaFacade]
   private val nativeFunctions: NativeFunctionTable = scaletta.universe.methodUniverse.dispatchTable
-  private val compiler: IntermediateExpressionCompiler = scaletta.universe.compiler
-
-  final class MockConsole extends Console {
-    private val buffer = new StringBuilder()
-
-    def output: String = buffer.toString()
-
-    def print(s: Any): Unit = {
-      buffer.append(String.valueOf(s))
-      ()
-    }
-
-    def println(s: Any): Unit = {
-      buffer.append(String.valueOf(s)).append("\n")
-      ()
-    }
-  }
-
-  private def runExpression(expr: IntermediateExpression, env: Environment): Any = {
-    val program = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Object, 0), expr)
-    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
-    interpreter.run(env).value[Any]()
-  }
 
   describe("ConsoleOps") {
     it("should compile print and println calls successfully") {
@@ -84,5 +61,29 @@ final class ConsoleOpsSpec extends AnyFunSpec with Matchers {
 
       mockConsole.output shouldBe "Hello, 41\nNext line with \n43\n"
     }
+  }
+
+  final class MockConsole extends Console {
+    private val buffer = new StringBuilder()
+
+    def output: String = buffer.toString()
+
+    def print(s: Any): Unit = {
+      buffer.append(String.valueOf(s))
+      ()
+    }
+
+    def println(s: Any): Unit = {
+      buffer.append(String.valueOf(s)).append("\n")
+      ()
+    }
+  }
+
+  private lazy val compiler: IntermediateExpressionCompiler = scaletta.universe.compiler
+
+  private def runExpression(expr: IntermediateExpression, env: Environment): Any = {
+    val program = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Object, 0), expr)
+    val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
+    interpreter.run(env).value[Any]()
   }
 }
