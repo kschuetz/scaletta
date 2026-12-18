@@ -468,6 +468,9 @@ final class Desugarer private() {
 
   private def desugarDeclaration(decl: ParsedPhase.Declaration[Pos]): DesugaredPhase.Declaration[Pos] =
     decl match {
+      case ParsedPhase.Declaration.UnboundExpression(expr) =>
+        DesugaredPhase.Declaration.UnboundExpression(desugarPosExpression(expr))
+
       case ParsedPhase.Declaration.Val(pattern, rhs) =>
         DesugaredPhase.Declaration.Val(desugarPosPattern(pattern), desugarPosExpression(rhs))
 

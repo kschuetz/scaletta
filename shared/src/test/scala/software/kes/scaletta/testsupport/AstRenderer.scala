@@ -267,6 +267,8 @@ private class AstRenderer(settings: Settings,
       }
       write(" = ")
       render(body)
+    case Declaration.UnboundExpression(expr) =>
+      render(expr)
     case Declaration.Error(_) =>
       write("<error>")
   }

@@ -259,6 +259,9 @@ trait CorePhase {
   }
 
   object Declaration {
+    def unboundExpression[F[_]](expression: F[Expression[F]]): Declaration[F] =
+      UnboundExpression(expression)
+
     def val_[F[_]](pattern: F[Pattern[F]], rhs: F[Expression[F]]): Declaration[F] =
       Val(pattern, rhs)
 
@@ -270,6 +273,11 @@ trait CorePhase {
                    returnType: Option[F[TypeIdent[F]]],
                    body: F[Expression[F]]): Declaration[F] =
       Def(name, params, returnType, body)
+
+    case class UnboundExpression[F[_]](expression: F[Expression[F]]) extends Declaration[F] {
+      def mapK[G[_]](phi: F ~> G)(implicit F: Functor[F]): UnboundExpression[G] =
+        UnboundExpression(phi(F.map(expression)(_.mapK(phi))))
+    }
 
     case class Val[F[_]](pattern: F[Pattern[F]],
                          rhs: F[Expression[F]]) extends Declaration[F] {

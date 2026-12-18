@@ -127,6 +127,9 @@ object AstBuilders {
   def valDecl(pattern: Pattern[Id], rhs: Expression[Id]): Declaration[Id] =
     Declaration.val_[Id](pattern, rhs)
 
+  def unboundExpr(expr: Expression[Id]): Declaration[Id] =
+    Declaration.unboundExpression[Id](expr)
+
   def valId(name: String, rhs: Expression[Id]): Declaration[Id] =
     valDecl(pId(name), rhs)
 

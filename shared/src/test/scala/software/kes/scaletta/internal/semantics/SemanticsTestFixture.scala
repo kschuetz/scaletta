@@ -502,6 +502,8 @@ object SemanticsTestFixture {
                   rt.value.toOption.foreach(checkType)
                 }
                 checkExpression(body)
+              case TypedPhase.Declaration.UnboundExpression(expr) =>
+                checkExpression(expr)
               case TypedPhase.Declaration.Error(_) => ()
             }
           }

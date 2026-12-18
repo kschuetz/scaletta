@@ -539,6 +539,74 @@ class ParserSpec extends AnyFunSpec with Matchers with TableDrivenPropertyChecks
       it("should require a separator between declarations") {
         "{ val x = 1 val y = 2; x + y }" shouldFailWith containErrorOfType[ParseError.ExpectedToken]
       }
+
+      describe("Unbound Expressions") {
+        it("should parse a single unbound expression before result") {
+          "{ expr1; result }" shouldParseTo block(ref("result"), unboundExpr(ref("expr1")))
+        }
+
+        it("should parse multiple unbound expressions") {
+          "{ expr1; expr2; expr3; result }" shouldParseTo block(
+            ref("result"),
+            unboundExpr(ref("expr1")),
+            unboundExpr(ref("expr2")),
+            unboundExpr(ref("expr3"))
+          )
+        }
+
+        it("should parse interleaved declarations and unbound expressions") {
+          "{ val a = 1; println(a); val b = 2; println(b); b }" shouldParseTo block(
+            ref("b"),
+            valId("a", lit(1)),
+            unboundExpr(callSimple(ref("println"), ref("a"))),
+            valId("b", lit(2)),
+            unboundExpr(callSimple(ref("println"), ref("b")))
+          )
+        }
+
+        it("should parse statements separated by newlines within braces") {
+          """{
+            |  expr1
+            |  result
+            |}""".stripMargin shouldParseTo block(ref("result"), unboundExpr(ref("expr1")))
+        }
+
+        it("should parse statements separated by explicit semicolons") {
+          "{ expr1; result }" shouldParseTo block(ref("result"), unboundExpr(ref("expr1")))
+        }
+
+        it("should parse trailing semicolon after the block result") {
+          "{ expr1; expr2; }" shouldParseTo block(ref("expr2"), unboundExpr(ref("expr1")))
+        }
+
+        it("should parse trailing newline after the block result") {
+          """{
+            |  expr1
+            |  expr2
+            |
+            |}""".stripMargin shouldParseTo block(ref("expr2"), unboundExpr(ref("expr1")))
+        }
+
+        describe("Complex Expressions as Unbound Statements") {
+          it("should parse infix calls as unbound expressions") {
+            "{ a + b; c }" shouldParseTo block(ref("c"), unboundExpr(infix(ref("a"), "+", ref("b"))))
+          }
+
+          it("should parse method calls as unbound expressions") {
+            "{ list.foreach(x => println(x)); list.size }" shouldParseTo block(
+              select(ref("list"), "size"),
+              unboundExpr(callSimple(select(ref("list"), "foreach"), lambda(callSimple(ref("println"), ref("x")), lambdaParam("x"))))
+            )
+          }
+
+          it("should parse conditionals as unbound expressions") {
+            "{ if (cond) println(1) else println(2); 0 }" shouldParseTo block(
+              lit(0),
+              unboundExpr(cond(ref("cond"), callSimple(ref("println"), lit(1)), callSimple(ref("println"), lit(2))))
+            )
+          }
+        }
+      }
     }
   }
 

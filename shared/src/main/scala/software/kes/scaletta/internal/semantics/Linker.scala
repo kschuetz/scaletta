@@ -647,6 +647,14 @@ final class Linker private(methodResolver: MethodResolver,
             f.copy(futureInBlock = f.futureInBlock -- declNames)
           }
           BlockAcc(nextScope, acc.linkedDecls :+ Pos(newDecl, decl.begin, decl.end))
+
+        case DesugaredPhase.Declaration.UnboundExpression(expr) =>
+          val linkedExpr = linkPosExpression(expr, acc.currentScope)
+          val newDecl: LinkedPhase.Declaration[Pos] = LinkedPhase.Declaration.UnboundExpression(linkedExpr)
+          val nextScope = acc.currentScope.modifyCurrentFrame { f =>
+            f.copy(futureInBlock = f.futureInBlock -- declNames)
+          }
+          BlockAcc(nextScope, acc.linkedDecls :+ Pos(newDecl, decl.begin, decl.end))
       }
     }
 

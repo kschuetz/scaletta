@@ -272,6 +272,9 @@ final class SemanticDiagnostics private(lineMap: LineMap) {
         val rhsDiagnostics = collectFromPosExpression(rhs)
         nameDiagnostics ++ paramDiagnostics ++ returnDiagnostics ++ rhsDiagnostics
 
+      case Declaration.UnboundExpression(expr) =>
+        collectFromPosExpression(expr)
+
       case Declaration.Error(_) =>
         Vector.empty
     }

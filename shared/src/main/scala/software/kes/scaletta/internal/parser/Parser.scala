@@ -363,6 +363,7 @@ final class Parser private() {
 
     private def parseBlock(token: Pos[Token]): ExprResult[Pos] = {
       val declarations = Vector.newBuilder[Pos[Declaration[Pos]]]
+      var resultExpr: Option[Pos[Expression[Pos]]] = None
 
       def isAtDeclarationStart: Boolean = {
         scanner.peek(1).value match {
@@ -371,47 +372,81 @@ final class Parser private() {
         }
       }
 
-      while (isAtDeclarationStart) {
-        val declResult = parseDeclaration()
-        declResult.value match {
-          case Some(d) =>
-            declarations += d
-            // Semicolon check moved here to ensure it's checked after a successful declaration
-            if (scanner.peek(1).value != Token.RBrace) {
-              val nextToken = scanner.peek(1)
-              nextToken.value match {
-                case Token.Semicolon | Token.Newline =>
-                  scanner.get()
-                case _ =>
-                  if (isAtDeclarationStart) {
-                    reportError(Pos(ParseError.ExpectedToken(Token.Semicolon, nextToken.value, "block"), nextToken.begin, nextToken.end))
-                  } else if (!isStructuralBoundary(nextToken.value)) {
-                    reportError(Pos(ParseError.ExpectedToken(Token.Semicolon, nextToken.value, "block"), nextToken.begin, nextToken.end))
-                    if (synchronizeToNextDeclaration()) {
-                      val lastError = diagnostics.errors.last.value
-                      val resultExpr = ParseResult.create[Pos, Pos[Expression[Pos]]](syntheticExpression(lastError, nextToken.begin, nextToken.end))
-                      return finalizeBlock(token, declarations.result(), resultExpr)
+      while (resultExpr.isEmpty && scanner.peek(1).value != Token.RBrace && scanner.peek(1).value != Token.EndOfInput) {
+        if (isAtDeclarationStart) {
+          val declResult = parseDeclaration()
+          declResult.value match {
+            case Some(d) =>
+              declarations += d
+              // Semicolon check moved here to ensure it's checked after a successful declaration
+              if (scanner.peek(1).value != Token.RBrace) {
+                val nextToken = scanner.peek(1)
+                nextToken.value match {
+                  case Token.Semicolon | Token.Newline =>
+                    scanner.get()
+                  case _ =>
+                    if (isAtDeclarationStart) {
+                      reportError(Pos(ParseError.ExpectedToken(Token.Semicolon, nextToken.value, "block"), nextToken.begin, nextToken.end))
+                    } else if (!isStructuralBoundary(nextToken.value)) {
+                      reportError(Pos(ParseError.ExpectedToken(Token.Semicolon, nextToken.value, "block"), nextToken.begin, nextToken.end))
+                      if (synchronizeToNextDeclaration()) {
+                        val lastError = diagnostics.errors.last.value
+                        val synthExpr = ParseResult.create[Pos, Pos[Expression[Pos]]](syntheticExpression(lastError, nextToken.begin, nextToken.end))
+                        return finalizeBlock(token, declarations.result(), synthExpr)
+                      }
                     }
-                  }
+                }
               }
+            case None =>
+              // If parseDeclaration returned None, it must have already reported an error.
+              // We'll create a synthetic error declaration to keep the block complete.
+              val lastError = diagnostics.errors.lastOption.map(_.value).getOrElse(ParseError.Message("unknown error in declaration"))
+              val nextToken = scanner.peek(1)
+              declarations += syntheticDeclaration(lastError, nextToken.begin, nextToken.end)
+              val syncResult = synchronizeToNextDeclaration()
+              if (syncResult && scanner.peek(1).value == Token.RBrace) {
+                // Return early if we hit a structural boundary (like Token.RBrace handled below)
+                val synthExpr = ParseResult.create[Pos, Pos[Expression[Pos]]](syntheticExpression(lastError, nextToken.begin, nextToken.end))
+                return finalizeBlock(token, declarations.result(), synthExpr)
+              }
+          }
+        } else {
+          val exprResult = parseExpression(BindingPower.Minimum)
+          val expr = exprResult.value match {
+            case Some(e) => e
+            case None =>
+              val lastError = if (diagnostics.hasErrors) diagnostics.errors.last.value else ParseError.MissingExpression("expression")
+              val nextToken = scanner.peek(1)
+              syntheticExpression(lastError, nextToken.begin, nextToken.end)
+          }
+
+          val nextToken = scanner.peek(1)
+          if (nextToken.value == Token.RBrace || nextToken.value == Token.EndOfInput) {
+            resultExpr = Some(expr)
+          } else if (nextToken.value == Token.Semicolon || nextToken.value == Token.Newline) {
+            scanner.get()
+            if (scanner.peek(1).value == Token.RBrace || scanner.peek(1).value == Token.EndOfInput) {
+              resultExpr = Some(expr)
+            } else {
+              declarations += Pos(Declaration.UnboundExpression(expr), expr.begin, expr.end)
             }
-          case None =>
-            // If parseDeclaration returned None, it must have already reported an error.
-            // We'll create a synthetic error declaration to keep the block complete.
-            val lastError = diagnostics.errors.lastOption.map(_.value).getOrElse(ParseError.Message("unknown error in declaration"))
-            val nextToken = scanner.peek(1)
-            declarations += syntheticDeclaration(lastError, nextToken.begin, nextToken.end)
-            val syncResult = synchronizeToNextDeclaration()
-            if (syncResult && scanner.peek(1).value == Token.RBrace) {
-              // Return early if we hit a structural boundary (like Token.RBrace handled below)
-              val resultExpr = ParseResult.create[Pos, Pos[Expression[Pos]]](syntheticExpression(lastError, nextToken.begin, nextToken.end))
-              return finalizeBlock(token, declarations.result(), resultExpr)
+          } else {
+            reportError(Pos(ParseError.ExpectedToken(Token.Semicolon, nextToken.value, "block"), nextToken.begin, nextToken.end))
+            if (synchronizeToNextDeclaration()) {
+              val lastError = diagnostics.errors.last.value
+              val synthExpr = ParseResult.create[Pos, Pos[Expression[Pos]]](syntheticExpression(lastError, nextToken.begin, nextToken.end))
+              return finalizeBlock(token, declarations.result(), synthExpr)
+            } else if (scanner.peek(1).value == Token.RBrace || scanner.peek(1).value == Token.EndOfInput) {
+              resultExpr = Some(expr)
+            } else {
+              declarations += Pos(Declaration.UnboundExpression(expr), expr.begin, expr.end)
             }
+          }
         }
       }
 
-      val resultExpr = parseExpression(BindingPower.Minimum)
-      finalizeBlock(token, declarations.result(), resultExpr)
+      val finalResultExpr: ExprResult[Pos] = resultExpr.fold[ExprResult[Pos]](ParseResult.empty)(e => ParseResult.create(e))
+      finalizeBlock(token, declarations.result(), finalResultExpr)
     }
 
     private def finalizeBlock(token: Pos[Token], declarations: Vector[Pos[Declaration[Pos]]], resultExpr: ExprResult[Pos]): ExprResult[Pos] = {

@@ -97,6 +97,17 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
 
         case DesugaredPhase.Declaration.Error(err) =>
           BlockAcc(acc.currentScope, acc.attrDecls :+ attrErrorDecl(err, decl.begin, decl.end), acc.st)
+
+        case DesugaredPhase.Declaration.UnboundExpression(expr) =>
+          val linkedExpr = linker.linkPosExpression(expr, acc.currentScope)
+          val (attrExpr, s1) = checkExpr(linkedExpr, acc.currentScope, acc.st, None)
+          val attrDecl = Attributed[TypedPhase.Declaration[Attributed]](
+            TypedPhase.Declaration.UnboundExpression(attrExpr),
+            decl.begin,
+            decl.end,
+            attrExpr.properType
+          )
+          BlockAcc(acc.currentScope, acc.attrDecls :+ attrDecl, s1)
       }
     }
 
@@ -155,6 +166,16 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
 
         case LinkedPhase.Declaration.Error(err) =>
           BlockAcc(acc.currentScope, acc.attrDecls :+ attrErrorDecl(err, decl.begin, decl.end), acc.st)
+
+        case LinkedPhase.Declaration.UnboundExpression(expr) =>
+          val (attrExpr, s1) = checkExpr(expr, acc.currentScope, acc.st, None)
+          val attrDecl = Attributed[TypedPhase.Declaration[Attributed]](
+            TypedPhase.Declaration.UnboundExpression(attrExpr),
+            decl.begin,
+            decl.end,
+            attrExpr.properType
+          )
+          BlockAcc(acc.currentScope, acc.attrDecls :+ attrDecl, s1)
       }
     }
     val (resultAttr, sFinal) = checkExpr(result, blockRes.currentScope, blockRes.st, expectedType)

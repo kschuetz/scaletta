@@ -115,6 +115,8 @@ private[semantics] object SemanticHelpers {
         extractPatternVarNames(pattern).toSet
       case DesugaredPhase.Declaration.Def(name, _, _, _) =>
         Set(name.value.name)
+      case DesugaredPhase.Declaration.UnboundExpression(_) =>
+        Set.empty
       case DesugaredPhase.Declaration.Error(_) =>
         Set.empty
     }

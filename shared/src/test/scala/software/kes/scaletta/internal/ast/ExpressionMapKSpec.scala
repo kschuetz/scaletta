@@ -195,6 +195,12 @@ final class ExpressionMapKSpec extends AnyFunSpec with Matchers {
       val result = expr.mapK(idToOption)
       result shouldBe Declaration.LazyVal[Option](Some(Pattern.Wildcard[Option]()), Some(Literal.IntLiteral[Option](1)))
     }
+
+    it("should transform UnboundExpression") {
+      val expr = Declaration.unboundExpression[Id](Literal.IntLiteral[Id](43))
+      val result = expr.mapK(idToOption)
+      result shouldBe Declaration.UnboundExpression[Option](Some(Literal.IntLiteral[Option](43)))
+    }
   }
 
   describe("Pattern.mapK") {
