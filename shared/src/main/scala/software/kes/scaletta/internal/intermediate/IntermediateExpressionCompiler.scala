@@ -1,6 +1,6 @@
 package software.kes.scaletta.internal.intermediate
 
-import software.kes.scaletta.api.{UnapplyResult, UnapplyStrategy}
+import software.kes.scaletta.api.{RuntimeContextId, UnapplyResult, UnapplyStrategy}
 import software.kes.scaletta.common.BasicTypes
 import software.kes.scaletta.internal.builtins.NativeFunctionTable
 import software.kes.scaletta.internal.intermediate.IntermediateExpression.Value
@@ -25,7 +25,7 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
     val emitter = new Emitter(programBuilder)
     emitter.emitMain(expression, mainSignature)
     emitter.emitDiscoveredFunctions()
-    programBuilder.build()
+    programBuilder.build(emitter.requiredContexts)
   }
 
   private def findMaxCaptureIndex(expr: IntermediateExpression, parameterCount: Int): Int = {
@@ -95,6 +95,9 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
 
   private final class Emitter(programBuilder: ProgramBuilder) {
     private val workQueue = mutable.Queue[(IntermediateExpression, UserFunctionSignature, CompileEnv, Assembler)]()
+    private val requiredContextsSet = mutable.Set.empty[RuntimeContextId[Any]]
+
+    def requiredContexts: Set[RuntimeContextId[Any]] = requiredContextsSet.toSet
 
     def emitMain(expression: IntermediateExpression, signature: UserFunctionSignature): Unit = {
       val assembler = programBuilder.mainAssembler()
@@ -160,6 +163,8 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
             case Some(intrinsicFunction) =>
               emitIntrinsicFunction(intrinsicFunction, arguments, env, signature, assembler, onStack)
             case None =>
+              val definition = nativeFunctionTable.getDefinition(target)
+              requiredContextsSet ++= definition.requiredContexts
               val nativeFunction = nativeFunctionTable.get(target)
               if (arguments.isEmpty) onStack.foreach(_ => assembler.pop())
               arguments.zipWithIndex.foreach { case (arg, index) =>

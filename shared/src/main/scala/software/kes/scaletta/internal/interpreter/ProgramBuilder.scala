@@ -1,5 +1,6 @@
 package software.kes.scaletta.internal.interpreter
 
+import software.kes.scaletta.api.RuntimeContextId
 import software.kes.scaletta.internal.runtime.UserFunctionSignature
 import software.kes.scaletta.util.NonEmptyVector
 
@@ -40,11 +41,11 @@ final class ProgramBuilder private(private val constantPoolBuilder: ConstantPool
    *
    * @return The constructed Program instance.
    */
-  def build(): Program = {
+  def build(requiredContexts: Set[RuntimeContextId[Any]] = Set.empty): Program = {
     val functions = NonEmptyVector(
       mainFunctionBuilder.build(),
       additionalFunctions.toSeq.map(_.build()): _*
     )
-    Program(constantPoolBuilder.build(), functions)
+    Program(constantPoolBuilder.build(), functions, requiredContexts)
   }
 }

@@ -6,4 +6,4 @@ case class NativeFunctionDefinition(paramGroups: Vector[ParameterGroup],
                                     returnType: Type[TypeId],
                                     pure: Boolean,
                                     nativeFunctionId: NativeFunctionId,
-                                    requireRuntimeContexts: Set[RuntimeContextId[Any]] = Set.empty)
+                                    requiredContexts: Set[RuntimeContextId[Any]] = Set.empty)

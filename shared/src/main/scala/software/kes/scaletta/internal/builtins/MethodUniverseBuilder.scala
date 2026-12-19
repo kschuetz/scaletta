@@ -62,7 +62,7 @@ final class MethodUniverseBuilder private(private val functionSymbolTableBuilder
         returnType = returnType,
         pure = currentSettings.pureHint,
         nativeFunctionId = id,
-        requireRuntimeContexts = currentSettings.requireRuntimeContexts
+        requiredContexts = currentSettings.requireRuntimeContexts
       )
     )
 

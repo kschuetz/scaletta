@@ -861,5 +861,87 @@ class IntermediateExpressionCompilerSpec extends AnyFunSpec with Matchers {
         trace shouldBe Seq("outer-start", "inner-start", "inner-end", "outer-end")
       }
     }
+
+    describe("requiredContexts") {
+      val ctx1 = RuntimeContextId[Int](1)
+      val ctx2 = RuntimeContextId[String](2)
+      val ctx3 = RuntimeContextId[Double](3)
+
+      var needsCtx1Id: NativeFunctionId = NativeFunctionId(-1)
+      var needsCtx2Id: NativeFunctionId = NativeFunctionId(-1)
+      var needsCtx3Id: NativeFunctionId = NativeFunctionId(-1)
+
+      val contextModule = ScalettaModule { setup =>
+        setup.methodRegistry.pushSettings(_.requireContexts(ctx1))
+        needsCtx1Id = setup.methodRegistry.addMethod(
+          MethodName(ReceiverType.Static(PackagePath.root), Name("needsCtx1")),
+          Vector.empty,
+          CoreTypes.IntT,
+          FunctionImpl.intResultWithContext((env, _) => env.runtimeContexts.get[Int](ctx1))
+        )
+        setup.methodRegistry.popSettings()
+
+        setup.methodRegistry.pushSettings(_.requireContexts(ctx2))
+        needsCtx2Id = setup.methodRegistry.addMethod(
+          MethodName(ReceiverType.Static(PackagePath.root), Name("needsCtx2")),
+          Vector.empty,
+          CoreTypes.StringT,
+          FunctionImpl.objectResultWithContext((env, _) => env.runtimeContexts.get[String](ctx2))
+        )
+        setup.methodRegistry.popSettings()
+
+        setup.methodRegistry.pushSettings(_.requireContexts(ctx3))
+        needsCtx3Id = setup.methodRegistry.addMethod(
+          MethodName(ReceiverType.Static(PackagePath.root), Name("needsCtx3")),
+          Vector.empty,
+          CoreTypes.DoubleT,
+          FunctionImpl.doubleResultWithContext((env, _) => env.runtimeContexts.get[Double](ctx3))
+        )
+        setup.methodRegistry.popSettings()
+      }
+
+      val contextScaletta = Scaletta.create(Scaletta.addModule(contextModule)).asInstanceOf[ScalettaFacade]
+      val ctxCompiler = contextScaletta.universe.compiler
+
+      it("should be empty for pure expressions without context-requiring native calls") {
+        val expr = NativeCall(stdLib.arithmetic.int.add.int, Vector(int(41), int(43)))
+        val program = ctxCompiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Int, 0), expr)
+        program.requiredContexts shouldBe Set.empty
+      }
+
+      it("should be empty for intrinsic functions") {
+        val expr = NativeCall(stdLib.logical.and, Vector(boolean(true), boolean(false)))
+        val program = ctxCompiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Boolean, 0), expr)
+        program.requiredContexts shouldBe Set.empty
+      }
+
+      it("should contain required context for direct native call") {
+        val expr = NativeCall(needsCtx1Id, Vector.empty)
+        val program = ctxCompiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Int, 0), expr)
+        program.requiredContexts shouldBe Set(ctx1)
+      }
+
+      it("should collect contexts across defs, lazy vals, and nested expressions") {
+        val defSig = UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Int, 0)
+        val expr = WithBindings(
+          Vector(
+            Binding.Def(defSig, NativeCall(needsCtx1Id, Vector.empty)),
+            Binding.LazyVal(NativeCall(needsCtx2Id, Vector.empty)),
+            Binding.Val(NativeCall(needsCtx3Id, Vector.empty))
+          ),
+          LocalCall(0, 0, Vector.empty)
+        )
+        val sig = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.StringT, CoreTypes.DoubleT)))
+        val program = ctxCompiler.compile(UserFunctionSignature(sig, BasicTypes.Int, 0), expr)
+        program.requiredContexts shouldBe Set(ctx1, ctx2, ctx3)
+      }
+
+      it("should collect contexts from lambda bodies") {
+        val lambdaSig = UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Int, 0)
+        val expr = Lambda(lambdaSig, Vector.empty, NativeCall(needsCtx1Id, Vector.empty))
+        val program = ctxCompiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Object, 0), expr)
+        program.requiredContexts shouldBe Set(ctx1)
+      }
+    }
   }
 }

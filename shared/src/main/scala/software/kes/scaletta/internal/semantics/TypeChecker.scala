@@ -181,7 +181,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
         OverloadResolver.resolveFunctionCall(typeUniverse, candidates, Vector.empty, Map.empty, expectedType) match {
           case Right(fnDef) =>
             val retType = fnDef.returnType.asInstanceOf[ProperType[TypeId]]
-            val s1 = state.addContexts(fnDef.requireRuntimeContexts)
+            val s1 = state.addContexts(fnDef.requiredContexts)
             val typedInfo = TypedInfo.StaticFunctionCall(fnDef, retType)
             val attrId = attrIdent(typedInfo, id.begin, id.end, retType)
             val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Reference(attrId), begin, end, retType)
@@ -197,7 +197,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
         OverloadResolver.resolveFunctionCall(typeUniverse, candidates, Vector.empty, Map.empty, expectedType) match {
           case Right(fnDef) =>
             val retType = fnDef.returnType.asInstanceOf[ProperType[TypeId]]
-            val s1 = state.addContexts(fnDef.requireRuntimeContexts)
+            val s1 = state.addContexts(fnDef.requiredContexts)
             val typedInfo = TypedInfo.MethodCall(fnDef, retType)
             val attrId = attrIdent(typedInfo, id.begin, id.end, retType)
             val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Reference(attrId), begin, end, retType)
@@ -240,7 +240,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
         OverloadResolver.resolveFunctionCall(typeUniverse, candidates, Vector.empty, Map.empty, expectedType) match {
           case Right(fnDef) =>
             val retType = fnDef.returnType.asInstanceOf[ProperType[TypeId]]
-            val s2 = s1.addContexts(fnDef.requireRuntimeContexts)
+            val s2 = s1.addContexts(fnDef.requiredContexts)
             val typedInfo = TypedInfo.StaticFunctionCall(fnDef, retType)
             val attrName = attrIdent(typedInfo, name.begin, name.end, retType)
             val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, retType)
@@ -294,7 +294,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
                 methodResolver.resolveBestMethod(qualType, Name(fieldName), SignatureQuery.empty) match {
                   case Right(fnDef) =>
                     val fieldType = fnDef.returnType.asInstanceOf[ProperType[TypeId]]
-                    val s2 = s1.addContexts(fnDef.requireRuntimeContexts)
+                    val s2 = s1.addContexts(fnDef.requiredContexts)
                     val typedInfo = TypedInfo.FieldAccess(fieldName, fieldType)
                     val attrName = attrIdent(typedInfo, name.begin, name.end, fieldType)
                     val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, fieldType)
@@ -327,7 +327,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
             OverloadResolver.resolveMethodCall(typeUniverse, candidates, qualType, Vector.empty, Map.empty, expectedType) match {
               case Right(fnDef) =>
                 val retType = fnDef.returnType.asInstanceOf[ProperType[TypeId]]
-                val s2 = s1.addContexts(fnDef.requireRuntimeContexts)
+                val s2 = s1.addContexts(fnDef.requiredContexts)
                 val typedInfo = TypedInfo.MethodCall(fnDef, retType)
                 val attrName = attrIdent(typedInfo, name.begin, name.end, retType)
                 val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, retType)

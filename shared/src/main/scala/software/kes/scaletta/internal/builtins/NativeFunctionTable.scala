@@ -44,7 +44,7 @@ object NativeFunctionTable {
         returnType = returnType,
         pure = pure,
         nativeFunctionId = result,
-        requireRuntimeContexts = Set.empty
+        requiredContexts = Set.empty
       )
       functions += function
       definitions += definition

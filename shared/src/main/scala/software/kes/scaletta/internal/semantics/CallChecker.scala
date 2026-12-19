@@ -797,7 +797,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                     callEnd: CharIndex,
                                     state: TypeCheckerState): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = resolution match {
     case Right((fnDef, retType)) =>
-      val s1 = state.addContexts(fnDef.requireRuntimeContexts)
+      val s1 = state.addContexts(fnDef.requiredContexts)
       val typedInfo = if (isMethod) TypedInfo.MethodCall(fnDef, retType) else TypedInfo.StaticFunctionCall(fnDef, retType)
       val attrCall = buildCall(typedInfo, retType)
       (attrCall, s1)
