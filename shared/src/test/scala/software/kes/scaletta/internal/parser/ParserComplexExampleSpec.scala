@@ -958,6 +958,61 @@ class ParserComplexExampleSpec extends AnyFunSuite with Matchers {
       )
   }
 
+  // Multi-line brace comprehension with mixed generators, guards, and value bindings
+  test(example) {
+    """for {
+      |  x <- xs
+      |  if x > 0
+      |  y = x * 2
+      |  z <- ys
+      |  if z < y
+      |  w = y + z
+      |} yield w
+    """.stripMargin shouldParseTo
+      forYield(
+        generator(pId("x"), ref("xs")),
+        guard(infix(ref("x"), ">", lit(0))),
+        valueBinding(pId("y"), infix(ref("x"), "*", lit(2))),
+        generator(pId("z"), ref("ys")),
+        guard(infix(ref("z"), "<", ref("y"))),
+        valueBinding(pId("w"), infix(ref("y"), "+", ref("z")))
+      )(ref("w"))
+  }
+
+  // Nested Comprehensions
+  test(example) {
+    """for (x <- xs) yield (for (y <- ys) yield x + y)""" shouldParseTo
+      forYield(
+        generator(pId("x"), ref("xs"))
+      )(
+        forYield(
+          generator(pId("y"), ref("ys"))
+        )(infix(ref("x"), "+", ref("y")))
+      )
+  }
+
+  // Pattern Destructuring with Type Annotations
+  test(example) {
+    """for ((a: Int, b: String) <- pairs) yield a""" shouldParseTo
+      forYield(
+        generator(pTuple(pTyped(pId("a"), "Int"), pTyped(pId("b"), "String")), ref("pairs"))
+      )(ref("a"))
+  }
+
+  // Refutable case Generator in Braced Comprehension
+  // TODO: fix this
+  ignore(example) {
+    """for {
+      |  case Some(x) <- items
+      |  if x > 41
+      |} yield x
+    """.stripMargin shouldParseTo
+      forYield(
+        caseGenerator(pProduct("Some", pId("x")), ref("items")),
+        guard(infix(ref("x"), ">", lit(41)))
+      )(ref("x"))
+  }
+
   private def example(implicit pos: Position): String =
     s"Example on line ${pos.lineNumber}"
 
