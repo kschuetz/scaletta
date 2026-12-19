@@ -100,14 +100,16 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
 
         case DesugaredPhase.Declaration.UnboundExpression(expr) =>
           val linkedExpr = linker.linkPosExpression(expr, acc.currentScope)
-          val (attrExpr, s1) = checkExpr(linkedExpr, acc.currentScope, acc.st, None)
+          val (attrExpr, s1) = checkExpr(linkedExpr, acc.currentScope, acc.st, Some(CoreTypes.UnitT))
+          val isUnit = typeUniverse.hierarchy.isSubtype(attrExpr.properType, CoreTypes.UnitT)
+          val s2 = if (isUnit) s1 else s1.addError(Pos(SemanticError.UnboundExpressionNotUnit(attrExpr.properType), expr.begin, expr.end))
           val attrDecl = Attributed[TypedPhase.Declaration[Attributed]](
             TypedPhase.Declaration.UnboundExpression(attrExpr),
             decl.begin,
             decl.end,
             attrExpr.properType
           )
-          BlockAcc(acc.currentScope, acc.attrDecls :+ attrDecl, s1)
+          BlockAcc(acc.currentScope, acc.attrDecls :+ attrDecl, s2)
       }
     }
 
@@ -168,14 +170,16 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
           BlockAcc(acc.currentScope, acc.attrDecls :+ attrErrorDecl(err, decl.begin, decl.end), acc.st)
 
         case LinkedPhase.Declaration.UnboundExpression(expr) =>
-          val (attrExpr, s1) = checkExpr(expr, acc.currentScope, acc.st, None)
+          val (attrExpr, s1) = checkExpr(expr, acc.currentScope, acc.st, Some(CoreTypes.UnitT))
+          val isUnit = typeUniverse.hierarchy.isSubtype(attrExpr.properType, CoreTypes.UnitT)
+          val s2 = if (isUnit) s1 else s1.addError(Pos(SemanticError.UnboundExpressionNotUnit(attrExpr.properType), expr.begin, expr.end))
           val attrDecl = Attributed[TypedPhase.Declaration[Attributed]](
             TypedPhase.Declaration.UnboundExpression(attrExpr),
             decl.begin,
             decl.end,
             attrExpr.properType
           )
-          BlockAcc(acc.currentScope, acc.attrDecls :+ attrDecl, s1)
+          BlockAcc(acc.currentScope, acc.attrDecls :+ attrDecl, s2)
       }
     }
     val (resultAttr, sFinal) = checkExpr(result, blockRes.currentScope, blockRes.st, expectedType)

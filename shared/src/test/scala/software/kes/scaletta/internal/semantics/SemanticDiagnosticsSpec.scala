@@ -78,6 +78,15 @@ final class SemanticDiagnosticsSpec extends AnyFunSpec with Matchers {
         diagnostics.head.message shouldBe "Condition expression must be of type Boolean, but found TypeId(1)"
       }
 
+      it("should format UnboundExpressionNotUnit error") {
+        val error = SemanticError.UnboundExpressionNotUnit(actual = typeInt)
+        val expr = LinkedPhase.Reference[Pos](createPosIdent(error))
+        val diagnostics = SemanticDiagnostics.collect(expr, lineMap)
+
+        diagnostics should have size 1
+        diagnostics.head.message shouldBe "Unbound expression in block must be of type Unit, but found TypeId(1)"
+      }
+
       it("should format NoSuchMethod error with arguments") {
         val error = SemanticError.NoSuchMethod(
           receiverType = typeInt,
@@ -459,6 +468,8 @@ final class SemanticDiagnosticsSpec extends AnyFunSpec with Matchers {
           "Type mismatch: expected TypeId(1), found TypeId(3)"
         SemanticDiagnostics.formatSemanticError(SemanticError.ConditionNotBoolean(typeInt)) shouldBe
           "Condition expression must be of type Boolean, but found TypeId(1)"
+        SemanticDiagnostics.formatSemanticError(SemanticError.UnboundExpressionNotUnit(typeInt)) shouldBe
+          "Unbound expression in block must be of type Unit, but found TypeId(1)"
         SemanticDiagnostics.formatSemanticError(SemanticError.NoSuchMethod(typeInt, "testMethod", Vector(typeString))) shouldBe
           "No matching method 'testMethod' on type TypeId(1) with arguments (TypeId(3))"
         SemanticDiagnostics.formatSemanticError(SemanticError.NoSuchFunction("testFunc", Vector(typeBoolean))) shouldBe

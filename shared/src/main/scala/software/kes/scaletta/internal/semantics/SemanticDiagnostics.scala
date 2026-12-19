@@ -51,6 +51,8 @@ object SemanticDiagnostics {
       s"Type mismatch: expected ${formatType(expected)}, found ${formatType(actual)}"
     case SemanticError.ConditionNotBoolean(actual) =>
       s"Condition expression must be of type Boolean, but found ${formatType(actual)}"
+    case SemanticError.UnboundExpressionNotUnit(actual) =>
+      s"Unbound expression in block must be of type Unit, but found ${formatType(actual)}"
     case SemanticError.NoSuchMethod(receiverType, name, argTypes) =>
       val argsFormatted = formatTypeList(argTypes)
       s"No matching method '$name' on type ${formatType(receiverType)} with arguments ($argsFormatted)"

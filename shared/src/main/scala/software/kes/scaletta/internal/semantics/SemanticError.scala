@@ -21,6 +21,8 @@ object SemanticError {
 
   final case class ConditionNotBoolean(actual: ProperType[TypeId]) extends SemanticError
 
+  final case class UnboundExpressionNotUnit(actual: ProperType[TypeId]) extends SemanticError
+
   // Method, function, and field resolution errors
   final case class NoSuchMethod(receiverType: ProperType[TypeId],
                                 name: String,

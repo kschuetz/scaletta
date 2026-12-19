@@ -1845,6 +1845,66 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
           case other => fail(s"Expected Block, got $other")
         }
       }
+
+      it("should flag forward reference inside unbound expression in block") {
+        val ast = link("{ abs(futureVal); val futureVal = 41; futureVal }")
+        ast match {
+          case LinkedPhase.Block(decls, _) =>
+            decls.head.value match {
+              case LinkedPhase.Declaration.UnboundExpression(expr) =>
+                expr.value match {
+                  case LinkedPhase.Call.Standard(_, _, args) =>
+                    args.head.value.arguments.head.value.value.value match {
+                      case LinkedPhase.Reference(id) =>
+                        id.value shouldBe LinkedInfo.Error(SemanticError.ForwardReference("futureVal"))
+                      case other => fail(s"Expected Reference, got $other")
+                    }
+                  case other => fail(s"Expected Call.Standard, got $other")
+                }
+              case other => fail(s"Expected UnboundExpression, got $other")
+            }
+          case other => fail(s"Expected Block, got $other")
+        }
+      }
+
+      it("should resolve outer and preceding local references in unbound expressions") {
+        val ast = link("{ val a = 41; { val b = 43; abs(a); abs(b); b } }")
+        ast match {
+          case LinkedPhase.Block(_, result) =>
+            result.value match {
+              case LinkedPhase.Block(innerDecls, _) =>
+                innerDecls.size shouldBe 3
+                innerDecls(1).value match {
+                  case LinkedPhase.Declaration.UnboundExpression(expr) =>
+                    expr.value match {
+                      case LinkedPhase.Call.Standard(_, _, args) =>
+                        args.head.value.arguments.head.value.value.value match {
+                          case LinkedPhase.Reference(id) =>
+                            id.value shouldBe LinkedInfo.Local(1, 0, "a", LocalBindingKind.Val)
+                          case other => fail(s"Expected Reference, got $other")
+                        }
+                      case other => fail(s"Expected Call.Standard, got $other")
+                    }
+                  case other => fail(s"Expected UnboundExpression, got $other")
+                }
+                innerDecls(2).value match {
+                  case LinkedPhase.Declaration.UnboundExpression(expr) =>
+                    expr.value match {
+                      case LinkedPhase.Call.Standard(_, _, args) =>
+                        args.head.value.arguments.head.value.value.value match {
+                          case LinkedPhase.Reference(id) =>
+                            id.value shouldBe LinkedInfo.Local(0, 0, "b", LocalBindingKind.Val)
+                          case other => fail(s"Expected Reference, got $other")
+                        }
+                      case other => fail(s"Expected Call.Standard, got $other")
+                    }
+                  case other => fail(s"Expected UnboundExpression, got $other")
+                }
+              case other => fail(s"Expected Block, got $other")
+            }
+          case other => fail(s"Expected Block, got $other")
+        }
+      }
     }
 
     describe("interpolated strings") {

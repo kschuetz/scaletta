@@ -673,5 +673,72 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
         res2 should haveErrorOfType[SemanticError.MissingArgument]
       }
     }
+
+    describe("unbound expressions in blocks") {
+      it("allows unbound call returning Unit preceding a non-Unit result expression") {
+        val attributed = typeCheck(
+          """{
+            |  def log(msg: String): Unit = ();
+            |  log("debugging");
+            |  41
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("allows unbound Unit literal preceding a result expression") {
+        val attributed = typeCheck("{ (); 41 }").shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("allows unbound block/conditional evaluating to Unit") {
+        val attributed = typeCheck(
+          """{
+            |  def log(msg: String): Unit = ();
+            |  if (true) log("then") else log("else");
+            |  41
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("allows interleaving multiple val declarations and unbound Unit expressions in varying orders") {
+        val attributed = typeCheck(
+          """{
+            |  def log(msg: String): Unit = ();
+            |  val a = 41;
+            |  log("step 1");
+            |  val b = a + 2;
+            |  log("step 2");
+            |  b
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("reports UnboundExpressionNotUnit when unbound expression evaluates to Int") {
+        val res = typeCheck("{ 41 + 43; \"ok\" }")
+        res should haveErrorOfType[SemanticError.UnboundExpressionNotUnit]
+        val err = res.errors.collectFirst { case Pos(e: SemanticError.UnboundExpressionNotUnit, _, _) => e }
+        err shouldBe Some(SemanticError.UnboundExpressionNotUnit(CoreTypes.IntT))
+      }
+
+      it("reports UnboundExpressionNotUnit when unbound expression evaluates to String") {
+        val res = typeCheck("{ \"ignored\"; 41 }")
+        res should haveErrorOfType[SemanticError.UnboundExpressionNotUnit]
+        val err = res.errors.collectFirst { case Pos(e: SemanticError.UnboundExpressionNotUnit, _, _) => e }
+        err shouldBe Some(SemanticError.UnboundExpressionNotUnit(CoreTypes.StringT))
+      }
+
+      it("reports UnboundExpressionNotUnit when unbound expression evaluates to a lambda") {
+        val res = typeCheck("{ (x: Int) => x + 1; 41 }")
+        res should haveErrorOfType[SemanticError.UnboundExpressionNotUnit]
+      }
+
+      it("reports UnboundExpressionNotUnit in non-interleaved checkBlock") {
+        val res = typeCheckDesugared("{ 41 + 43; \"ok\" }")
+        res should haveErrorOfType[SemanticError.UnboundExpressionNotUnit]
+      }
+    }
   }
 }
