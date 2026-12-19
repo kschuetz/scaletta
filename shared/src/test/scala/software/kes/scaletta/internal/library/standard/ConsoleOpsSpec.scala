@@ -22,10 +22,10 @@ final class ConsoleOpsSpec extends AnyFunSpec with Matchers {
     it("should compile print and println calls successfully") {
       val result = scaletta.compile(
         """{
-          |  val _ = print("hello")
-          |  val _ = print(41)
-          |  val _ = println()
-          |  val _ = println("world")
+          |  print("hello")
+          |  print(41)
+          |  println()
+          |  println("world")
           |  println(43)
           |}""".stripMargin
       )
