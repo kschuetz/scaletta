@@ -11,4 +11,6 @@ object Binding {
 
   case class Def(signature: UserFunctionSignature,
                  body: IntermediateExpression) extends Binding
+
+  final case class Unbound(expression: IntermediateExpression) extends Binding
 }

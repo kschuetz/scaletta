@@ -930,6 +930,34 @@ class ParserComplexExampleSpec extends AnyFunSuite with Matchers {
       )
   }
 
+  // Console operations in blocks
+  test(example) {
+    """{
+      |  println("init")
+      |  val x = 41
+      |  println(x)
+      |  x + 43
+      |}""".stripMargin shouldParseTo
+      block(
+        infix(ref("x"), "+", lit(43)),
+        unboundExpr(callSimple(ref("println"), lit("init"))),
+        valId("x", lit(41)),
+        unboundExpr(callSimple(ref("println"), ref("x")))
+      )
+  }
+
+  // Method chaining / foreach with unbound statements
+  test(example) {
+    """{
+      |  items.foreach(x => println(x))
+      |  items.size
+      |}""".stripMargin shouldParseTo
+      block(
+        select(ref("items"), "size"),
+        unboundExpr(callSimple(select(ref("items"), "foreach"), lambda(callSimple(ref("println"), ref("x")), lambdaParam("x"))))
+      )
+  }
+
   private def example(implicit pos: Position): String =
     s"Example on line ${pos.lineNumber}"
 

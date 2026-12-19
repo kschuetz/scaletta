@@ -2,13 +2,15 @@ package software.kes.scaletta.internal.intermediate
 
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
-import software.kes.scaletta.api.{Environment, Scaletta}
+import software.kes.scaletta.api._
 import software.kes.scaletta.common.BasicTypes
 import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.interpreter.testsupport.TestInterpreterFactory
 import software.kes.scaletta.internal.library.standard.testsupport.StandardLibraryLookup
 import software.kes.scaletta.internal.runtime.{CoreTypes, FrameSignature, UserFunctionSignature, VarSpaceSignature}
 import software.kes.scaletta.util.{NonEmptyVector, VectorTwoPlus}
+
+import scala.collection.mutable
 
 class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with Matchers {
   private val interpreterFactory = TestInterpreterFactory.create()
@@ -595,5 +597,156 @@ class IntermediateExpressionCompilerComplexExampleSpec extends AnyFunSuite with 
       vs.unsafeWriteObject(1, ys)
     })
     result.value[Any]() shouldBe Vector(43, 45, 44, 46)
+  }
+
+  test("unbound side-effecting foreach with conditional logic and intermediate computation") {
+    val logBuffer = mutable.ArrayBuffer.empty[Int]
+    var logIntId: NativeFunctionId = NativeFunctionId(-1)
+    val module = ScalettaModule { setup =>
+      logIntId = setup.methodRegistry.addMethod(
+        MethodName(ReceiverType.Static(PackagePath.root), Name("logInt")),
+        Vector(FormalParameter.int(Name("n"))),
+        CoreTypes.UnitT,
+        FunctionImpl.objectResult { args =>
+          logBuffer += args.readInt(0)
+          scala.runtime.BoxedUnit.UNIT
+        }
+      )
+    }
+    val customScaletta = Scaletta.create(Scaletta.addModule(module)).asInstanceOf[ScalettaFacade]
+    val customNativeFunctions = customScaletta.universe.methodUniverse.dispatchTable
+    val customStdLib = StandardLibraryLookup.create(customScaletta.universe)
+
+    val signature = UserFunctionSignature(
+      VarSpaceSignature.of(FrameSignature.fromSeq(Seq(
+        CoreTypes.AnyRefT, // items (param 0)
+        CoreTypes.IntT // sum (local 1)
+      ))),
+      BasicTypes.Int,
+      1
+    )
+
+    // lambda for foreach: (x: Int) => if (x > 20) logInt(x) else ()
+    val foreachLambda = Lambda(
+      signature = UserFunctionSignature(
+        VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT))),
+        BasicTypes.Object,
+        1
+      ),
+      captures = Vector.empty,
+      body = Conditional(
+        NativeCall(customStdLib.comparison.int.gt.int, Vector(Reference(0, 0), int(20))),
+        NativeCall(logIntId, Vector(Reference(0, 0))),
+        unit()
+      )
+    )
+
+    // lambda for foldLeft: (acc: Int, x: Int) => acc + x
+    val foldLambda = Lambda(
+      signature = UserFunctionSignature(
+        VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT, CoreTypes.IntT))),
+        BasicTypes.Int,
+        2
+      ),
+      captures = Vector.empty,
+      body = NativeCall(customStdLib.arithmetic.int.add.int, Vector(Reference(0, 0), Reference(0, 1)))
+    )
+
+    // {
+    //   items.foreach(x => if (x > 20) logInt(x) else ())
+    //   val sum = items.foldLeft(0)((acc, x) => acc + x)
+    //   sum
+    // }
+    val block = WithBindings(
+      Vector(
+        Binding.Unbound(NativeCall(customStdLib.collections.vector.foreach, Vector(Reference(1, 0), foreachLambda))),
+        Binding.Val(NativeCall(customStdLib.collections.vector.foldLeft, Vector(Reference(1, 0), int(0), foldLambda)))
+      ),
+      Reference(0, 0)
+    )
+
+    val program = customScaletta.universe.compiler.compile(signature, block)
+    val interpreter = interpreterFactory.create(program, customNativeFunctions, customScaletta.universe)
+
+    val input = Vector(11, 23, 17, 31, 13)
+    val result = interpreter.run(Environment.default, vs => vs.unsafeWriteObject(0, input))
+
+    result.intValue() shouldBe 95
+    logBuffer shouldBe Seq(23, 31)
+  }
+
+  test("unbound pattern match with guards and side effects in nested block") {
+    val auditLog = mutable.ArrayBuffer.empty[String]
+    var logAuditId: NativeFunctionId = NativeFunctionId(-1)
+    val module = ScalettaModule { setup =>
+      logAuditId = setup.methodRegistry.addMethod(
+        MethodName(ReceiverType.Static(PackagePath.root), Name("logAudit")),
+        Vector(FormalParameter.string(Name("msg"))),
+        CoreTypes.UnitT,
+        FunctionImpl.objectResult { args =>
+          auditLog += args.read(0).asInstanceOf[String]
+          scala.runtime.BoxedUnit.UNIT
+        }
+      )
+    }
+    val customScaletta = Scaletta.create(Scaletta.addModule(module)).asInstanceOf[ScalettaFacade]
+    val customNativeFunctions = customScaletta.universe.methodUniverse.dispatchTable
+    val customStdLib = StandardLibraryLookup.create(customScaletta.universe)
+
+    val signature = UserFunctionSignature(
+      VarSpaceSignature.of(FrameSignature.fromSeq(Seq(
+        CoreTypes.IntT, // code (param 0)
+        CoreTypes.IntT // score (local 1)
+      ))),
+      BasicTypes.Int,
+      1
+    )
+
+    // match code:
+    // case 1 if code == 1 => logAudit("authorized")
+    // case _ => logAudit("denied")
+    val matchExpr = Match(
+      Reference(1, 0),
+      NonEmptyVector(
+        Case(
+          Pattern.Literal(int(1)),
+          Some(NativeCall(customStdLib.equality.int.eq.int, Vector(Reference(1, 0), int(1)))),
+          NativeCall(logAuditId, Vector(string("authorized")))
+        ),
+        Case(
+          Pattern.Wildcard,
+          None,
+          NativeCall(logAuditId, Vector(string("denied")))
+        )
+      )
+    )
+
+    // {
+    //   code match { ... }
+    //   val score = if (code == 1) 43 else 17
+    //   score
+    // }
+    val block = WithBindings(
+      Vector(
+        Binding.Unbound(matchExpr),
+        Binding.Val(Conditional(
+          NativeCall(customStdLib.equality.int.eq.int, Vector(Reference(1, 0), int(1))),
+          int(43),
+          int(17)
+        ))
+      ),
+      Reference(0, 0)
+    )
+
+    val program = customScaletta.universe.compiler.compile(signature, block)
+    val interpreter = interpreterFactory.create(program, customNativeFunctions, customScaletta.universe)
+
+    val resAuth = interpreter.run(Environment.default, vs => vs.unsafeWriteInt(0, 1))
+    resAuth.intValue() shouldBe 43
+
+    val resDenied = interpreter.run(Environment.default, vs => vs.unsafeWriteInt(0, 0))
+    resDenied.intValue() shouldBe 17
+
+    auditLog shouldBe Seq("authorized", "denied")
   }
 }

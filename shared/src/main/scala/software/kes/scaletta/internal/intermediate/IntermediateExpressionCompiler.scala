@@ -54,6 +54,7 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
             case Binding.Val(value) => scan(value, depth)
             case Binding.LazyVal(value) => scan(value, depth + 1)
             case Binding.Def(_, fBody) => scan(fBody, depth + 1)
+            case Binding.Unbound(expression) => scan(expression, depth)
           }
           scan(body, depth)
         case IntermediateExpression.Lambda(_, captures, body) =>
@@ -395,6 +396,12 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
                 val added = programBuilder.addFunction(fSignature)
                 currentLayer = currentLayer :+ BindingInfo.Def(added.index, fSignature.returnType)
                 discoveredInBlock += ((fBody, fSignature, added))
+
+              case Binding.Unbound(expression) =>
+                currentOnStack.foreach(_ => assembler.pop())
+                currentOnStack = None
+                emit(expression, envForBinding, signature, assembler, None)
+                assembler.pop()
             }
           }
 
@@ -540,6 +547,12 @@ final class IntermediateExpressionCompiler(nativeFunctionTable: NativeFunctionTa
                 val added = programBuilder.addFunction(fSignature)
                 currentLayer = currentLayer :+ BindingInfo.Def(added.index, fSignature.returnType)
                 discoveredInBlock += ((fBody, fSignature, added))
+
+              case Binding.Unbound(expression) =>
+                currentOnStack.foreach(_ => assembler.pop())
+                currentOnStack = None
+                emit(expression, envForBinding, signature, assembler, None)
+                assembler.pop()
             }
           }
 

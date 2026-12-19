@@ -10,6 +10,8 @@ import software.kes.scaletta.internal.library.standard.testsupport.StandardLibra
 import software.kes.scaletta.internal.runtime.{CoreTypes, FrameSignature, UserFunctionSignature, VarSpaceSignature}
 import software.kes.scaletta.util.VectorTwoPlus
 
+import scala.collection.mutable
+
 class IntermediateExpressionCompilerSpec extends AnyFunSpec with Matchers {
   private val interpreterFactory = TestInterpreterFactory.create()
   private val scaletta = Scaletta.create().asInstanceOf[ScalettaFacade]
@@ -690,6 +692,174 @@ class IntermediateExpressionCompilerSpec extends AnyFunSpec with Matchers {
       val program = compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Int, 0), expr)
       val interpreter = interpreterFactory.create(program, nativeFunctions, scaletta.universe)
       interpreter.run(Environment.default).intValue() shouldBe 47
+    }
+
+    describe("unbound expressions in blocks") {
+      it("should execute a single unbound Unit expression and pop its result") {
+        var sideEffectRun = false
+        var logId: NativeFunctionId = NativeFunctionId(-1)
+        val module = ScalettaModule { setup =>
+          logId = setup.methodRegistry.addMethod(
+            MethodName(ReceiverType.Static(PackagePath.root), Name("logUnit")),
+            Vector.empty,
+            CoreTypes.UnitT,
+            FunctionImpl.objectResult { _ =>
+              sideEffectRun = true
+              scala.runtime.BoxedUnit.UNIT
+            }
+          )
+        }
+        val customScaletta = Scaletta.create(Scaletta.addModule(module)).asInstanceOf[ScalettaFacade]
+        val customNativeFunctions = customScaletta.universe.methodUniverse.dispatchTable
+
+        // { logUnit(); val x = 41; x }
+        val expr = WithBindings(
+          Vector(
+            Binding.Unbound(NativeCall(logId, Vector.empty)),
+            Binding.Val(int(41))
+          ),
+          Reference(0, 0)
+        )
+
+        val sig = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT)))
+        val program = customScaletta.universe.compiler.compile(UserFunctionSignature(sig, BasicTypes.Int, 0), expr)
+        val interpreter = interpreterFactory.create(program, customNativeFunctions, customScaletta.universe)
+
+        val result = interpreter.run(Environment.default)
+        result.intValue() shouldBe 41
+        sideEffectRun shouldBe true
+      }
+
+      it("should execute multiple unbound Unit expressions in sequence") {
+        val buffer = mutable.ArrayBuffer.empty[Int]
+        var logIntId: NativeFunctionId = NativeFunctionId(-1)
+        val module = ScalettaModule { setup =>
+          logIntId = setup.methodRegistry.addMethod(
+            MethodName(ReceiverType.Static(PackagePath.root), Name("logInt")),
+            Vector(FormalParameter.int(Name("n"))),
+            CoreTypes.UnitT,
+            FunctionImpl.objectResult { args =>
+              buffer += args.readInt(0)
+              scala.runtime.BoxedUnit.UNIT
+            }
+          )
+        }
+        val customScaletta = Scaletta.create(Scaletta.addModule(module)).asInstanceOf[ScalettaFacade]
+        val customNativeFunctions = customScaletta.universe.methodUniverse.dispatchTable
+
+        // { logInt(11); logInt(13); logInt(17); 43 }
+        val expr = WithBindings(
+          Vector(
+            Binding.Unbound(NativeCall(logIntId, Vector(int(11)))),
+            Binding.Unbound(NativeCall(logIntId, Vector(int(13)))),
+            Binding.Unbound(NativeCall(logIntId, Vector(int(17))))
+          ),
+          int(43)
+        )
+
+        val program = customScaletta.universe.compiler.compile(UserFunctionSignature(VarSpaceSignature.empty, BasicTypes.Int, 0), expr)
+        val interpreter = interpreterFactory.create(program, customNativeFunctions, customScaletta.universe)
+
+        val result = interpreter.run(Environment.default)
+        result.intValue() shouldBe 43
+        buffer shouldBe Seq(11, 13, 17)
+      }
+
+      it("should handle interleaved variable bindings and unbound expressions") {
+        val logBuffer = mutable.ArrayBuffer.empty[Int]
+        var logIntId: NativeFunctionId = NativeFunctionId(-1)
+        val module = ScalettaModule { setup =>
+          logIntId = setup.methodRegistry.addMethod(
+            MethodName(ReceiverType.Static(PackagePath.root), Name("logVal")),
+            Vector(FormalParameter.int(Name("v"))),
+            CoreTypes.UnitT,
+            FunctionImpl.objectResult { args =>
+              logBuffer += args.readInt(0)
+              scala.runtime.BoxedUnit.UNIT
+            }
+          )
+        }
+        val customScaletta = Scaletta.create(Scaletta.addModule(module)).asInstanceOf[ScalettaFacade]
+        val customNativeFunctions = customScaletta.universe.methodUniverse.dispatchTable
+        val customStdLib = StandardLibraryLookup.create(customScaletta.universe)
+
+        // { val a = 41; logVal(a); val b = 43; logVal(b); a + b }
+        val expr = WithBindings(
+          Vector(
+            Binding.Val(int(41)),
+            Binding.Unbound(NativeCall(logIntId, Vector(Reference(0, 0)))),
+            Binding.Val(int(43)),
+            Binding.Unbound(NativeCall(logIntId, Vector(Reference(0, 1))))
+          ),
+          NativeCall(customStdLib.arithmetic.int.add.int, Vector(Reference(0, 0), Reference(0, 1)))
+        )
+
+        val sig = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT, CoreTypes.IntT)))
+        val program = customScaletta.universe.compiler.compile(UserFunctionSignature(sig, BasicTypes.Int, 0), expr)
+        val interpreter = interpreterFactory.create(program, customNativeFunctions, customScaletta.universe)
+
+        val result = interpreter.run(Environment.default)
+        result.intValue() shouldBe 84
+        logBuffer shouldBe Seq(41, 43)
+      }
+
+      it("should handle nested blocks with unbound expressions at different lexical scopes") {
+        val trace = mutable.ArrayBuffer.empty[String]
+        var logStrId: NativeFunctionId = NativeFunctionId(-1)
+        val module = ScalettaModule { setup =>
+          logStrId = setup.methodRegistry.addMethod(
+            MethodName(ReceiverType.Static(PackagePath.root), Name("logStr")),
+            Vector(FormalParameter.string(Name("s"))),
+            CoreTypes.UnitT,
+            FunctionImpl.objectResult { args =>
+              trace += args.read(0).asInstanceOf[String]
+              scala.runtime.BoxedUnit.UNIT
+            }
+          )
+        }
+        val customScaletta = Scaletta.create(Scaletta.addModule(module)).asInstanceOf[ScalettaFacade]
+        val customNativeFunctions = customScaletta.universe.methodUniverse.dispatchTable
+        val customStdLib = StandardLibraryLookup.create(customScaletta.universe)
+
+        // {
+        //   logStr("outer-start")
+        //   val x = 11
+        //   val y = {
+        //     logStr("inner-start")
+        //     val z = 13
+        //     logStr("inner-end")
+        //     x + z
+        //   }
+        //   logStr("outer-end")
+        //   x + y
+        // }
+        val innerBlock = WithBindings(
+          Vector(
+            Binding.Unbound(NativeCall(logStrId, Vector(string("inner-start")))),
+            Binding.Val(int(13)),
+            Binding.Unbound(NativeCall(logStrId, Vector(string("inner-end"))))
+          ),
+          NativeCall(customStdLib.arithmetic.int.add.int, Vector(Reference(1, 0), Reference(0, 0)))
+        )
+
+        val outerBlock = WithBindings(
+          Vector(
+            Binding.Unbound(NativeCall(logStrId, Vector(string("outer-start")))),
+            Binding.Val(int(11)),
+            Binding.Val(innerBlock),
+            Binding.Unbound(NativeCall(logStrId, Vector(string("outer-end"))))
+          ),
+          NativeCall(customStdLib.arithmetic.int.add.int, Vector(Reference(0, 0), Reference(0, 1)))
+        )
+
+        val sig = VarSpaceSignature.of(FrameSignature.fromSeq(Seq(CoreTypes.IntT, CoreTypes.IntT, CoreTypes.IntT)))
+        val program = customScaletta.universe.compiler.compile(UserFunctionSignature(sig, BasicTypes.Int, 0), outerBlock)
+        val interpreter = interpreterFactory.create(program, customNativeFunctions, customScaletta.universe)
+
+        val result = interpreter.run(Environment.default)
+        result.intValue() shouldBe 35
+        trace shouldBe Seq("outer-start", "inner-start", "inner-end", "outer-end")
+      }
     }
   }
 }

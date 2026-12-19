@@ -113,6 +113,8 @@ final class TypeResolver private(nativeTable: NativeFunctionTable,
             newVarCountInBlock += 1
           case Binding.Def(fSignature, _) =>
             currentLayer = currentLayer :+ BindingInfo.Def(-1, fSignature.returnType)
+          case Binding.Unbound(_) =>
+            // Unbound expressions do not introduce new variable bindings into the lexical layer
         }
         val finalEnvForBlock = env.pushLayer(currentLayer, newVarCountInBlock)
         resolveType(body, finalEnvForBlock, signature)
