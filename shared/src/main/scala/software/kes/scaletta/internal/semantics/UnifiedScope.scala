@@ -57,13 +57,39 @@ final case class UnifiedScope(frames: List[ScopeFrame]) {
     go(frames, 0)
   }
 
-  def isFutureInBlock(name: String): Boolean =
-    frames.foldLeft(false) { (acc, frame) =>
-      acc || frame.futureInBlock.contains(name)
-    }
+  def isFutureInBlock(name: String): Boolean = {
+    @tailrec
+    def go(remaining: List[ScopeFrame]): Boolean =
+      remaining match {
+        case Nil => false
+        case frame :: rest =>
+          if (frame.futureInBlock.contains(name)) {
+            true
+          } else if (frame.findBinding(name).isDefined) {
+            false
+          } else {
+            go(rest)
+          }
+      }
 
-  def isDisallowedSelfRef(name: String): Boolean =
-    frames.foldLeft(false) { (acc, frame) =>
-      acc || frame.disallowedSelfRefs.contains(name)
-    }
+    go(frames)
+  }
+
+  def isDisallowedSelfRef(name: String): Boolean = {
+    @tailrec
+    def go(remaining: List[ScopeFrame]): Boolean =
+      remaining match {
+        case Nil => false
+        case frame :: rest =>
+          if (frame.disallowedSelfRefs.contains(name)) {
+            true
+          } else if (frame.findBinding(name).isDefined) {
+            false
+          } else {
+            go(rest)
+          }
+      }
+
+    go(frames)
+  }
 }

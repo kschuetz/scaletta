@@ -740,5 +740,166 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
         res should haveErrorOfType[SemanticError.UnboundExpressionNotUnit]
       }
     }
+
+    describe("nested lexical scopes and coordinate attribution") {
+      it("correctly computes depth and slot for nested block references") {
+        val attributed = typeCheck(
+          """{
+            |  val a = 41;
+            |  val b = {
+            |    val x = 43;
+            |    a + x
+            |  };
+            |  b
+            |}""".stripMargin
+        ).shouldSucceed
+
+        attributed.properType shouldBe CoreTypes.IntT
+        attributed.value match {
+          case TypedPhase.Block(decls, _) =>
+            decls.size shouldBe 2
+            decls(1).value match {
+              case TypedPhase.Declaration.Val(_, rhs) =>
+                rhs.value match {
+                  case TypedPhase.Block(innerDecls, innerResult) =>
+                    innerDecls.size shouldBe 1
+                    innerResult.value match {
+                      case TypedPhase.Call.Infix(left, _, _, right) =>
+                        left.value match {
+                          case TypedPhase.Reference(id) =>
+                            id.value shouldBe TypedInfo.Local(depth = 1, slot = 0, "a", LocalBindingKind.Val, CoreTypes.IntT)
+                          case other => fail(s"Expected reference for left, got $other")
+                        }
+                        right.value match {
+                          case TypedPhase.Reference(id) =>
+                            id.value shouldBe TypedInfo.Local(depth = 0, slot = 0, "x", LocalBindingKind.Val, CoreTypes.IntT)
+                          case other => fail(s"Expected reference for right, got $other")
+                        }
+                      case other => fail(s"Expected infix call, got $other")
+                    }
+                  case other => fail(s"Expected block rhs, got $other")
+                }
+              case other => fail(s"Expected val decl, got $other")
+            }
+          case other => fail(s"Expected block, got $other")
+        }
+      }
+
+      it("attributes coordinates across local def bodies with nested blocks") {
+        val attributed = typeCheck(
+          """{
+            |  val outer = 41;
+            |  def compute(p: Int): Int = {
+            |    val local = 43;
+            |    outer + p + local
+            |  };
+            |  compute(47)
+            |}""".stripMargin
+        ).shouldSucceed
+
+        attributed.properType shouldBe CoreTypes.IntT
+        attributed.value match {
+          case TypedPhase.Block(decls, _) =>
+            decls.head.value match {
+              case TypedPhase.Declaration.Val(pat, _) =>
+                pat.value match {
+                  case TypedPhase.Pattern.Identifier(id) =>
+                    id.value shouldBe TypedInfo.Local(depth = 0, slot = 0, "outer", LocalBindingKind.Val, CoreTypes.IntT)
+                  case other => fail(s"Expected pattern identifier, got $other")
+                }
+              case other => fail(s"Expected val, got $other")
+            }
+            decls(1).value match {
+              case TypedPhase.Declaration.Def(_, _, _, body) =>
+                body.value match {
+                  case TypedPhase.Block(bodyDecls, bodyResult) =>
+                    bodyDecls.size shouldBe 1
+                    bodyDecls.head.value match {
+                      case TypedPhase.Declaration.Val(pat, _) =>
+                        pat.value match {
+                          case TypedPhase.Pattern.Identifier(id) =>
+                            id.value shouldBe TypedInfo.Local(depth = 0, slot = 0, "local", LocalBindingKind.Val, CoreTypes.IntT)
+                          case other => fail(s"Expected pattern identifier, got $other")
+                        }
+                      case other => fail(s"Expected local val, got $other")
+                    }
+                    bodyResult.value match {
+                      case TypedPhase.Call.Infix(leftInfix, _, _, rightLocal) =>
+                        rightLocal.value match {
+                          case TypedPhase.Reference(id) =>
+                            id.value shouldBe TypedInfo.Local(depth = 0, slot = 0, "local", LocalBindingKind.Val, CoreTypes.IntT)
+                          case other => fail(s"Expected reference for local, got $other")
+                        }
+                        leftInfix.value match {
+                          case TypedPhase.Call.Infix(leftOuter, _, _, rightParam) =>
+                            leftOuter.value match {
+                              case TypedPhase.Reference(id) =>
+                                id.value shouldBe TypedInfo.Local(depth = 2, slot = 0, "outer", LocalBindingKind.Val, CoreTypes.IntT)
+                              case other => fail(s"Expected reference for outer, got $other")
+                            }
+                            rightParam.value match {
+                              case TypedPhase.Reference(id) =>
+                                id.value shouldBe TypedInfo.Local(depth = 1, slot = 0, "p", LocalBindingKind.Parameter, CoreTypes.IntT)
+                              case other => fail(s"Expected reference for p, got $other")
+                            }
+                          case other => fail(s"Expected inner infix call, got $other")
+                        }
+                      case other => fail(s"Expected outer infix call, got $other")
+                    }
+                  case other => fail(s"Expected block body for def, got $other")
+                }
+              case other => fail(s"Expected def decl, got $other")
+            }
+          case other => fail(s"Expected block, got $other")
+        }
+      }
+
+      it("attributes coordinates for match case bindings inside nested blocks") {
+        val attributed = typeCheck(
+          """{
+            |  val a = 41;
+            |  val res = {
+            |    val b = 43;
+            |    47 match {
+            |      case c => a + b + c
+            |    }
+            |  };
+            |  res
+            |}""".stripMargin
+        ).shouldSucceed
+
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("allows local bindings in inner block shadowing outer future names") {
+        val attributed = typeCheck(
+          """{
+            |  val a = {
+            |    val b = 41;
+            |    b
+            |  };
+            |  val b = 43;
+            |  a + b
+            |}""".stripMargin
+        ).shouldSucceed
+
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("allows local bindings in lambdas shadowing outer definitions") {
+        val attributed = typeCheck(
+          """{
+            |  val x = 41;
+            |  val f = (x: Int) => {
+            |    val localX = x + 2;
+            |    localX
+            |  };
+            |  f(43) + x
+            |}""".stripMargin
+        ).shouldSucceed
+
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+    }
   }
 }

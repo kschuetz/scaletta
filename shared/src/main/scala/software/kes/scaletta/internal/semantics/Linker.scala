@@ -468,14 +468,12 @@ final class Linker private(methodResolver: MethodResolver,
       }
     }
 
-    val paramNames = result.bindings.foldLeft(Set.empty[String]) { (acc, b) =>
-      acc + b.name
-    }
-    val lambdaScope = pushBindingFrame(
-      scope,
-      result.bindings,
-      currentFuture(scope) -- paramNames,
-      currentDisallowed(scope) -- paramNames
+    val lambdaScope = scope.pushFrame(
+      ScopeFrame(
+        bindings = result.bindings,
+        futureInBlock = Set.empty,
+        disallowedSelfRefs = Set.empty
+      )
     )
     val linkedBody = linkPosExpression(body, lambdaScope)
     LinkedPhase.Lambda(result.linkedParams, linkedBody)
@@ -503,14 +501,12 @@ final class Linker private(methodResolver: MethodResolver,
         }
     }
 
-    val caseNames = bindings.foldLeft(Set.empty[String]) { (acc, b) =>
-      acc + b.name
-    }
-    val caseScope = pushBindingFrame(
-      scope,
-      bindings,
-      currentFuture(scope) -- caseNames,
-      currentDisallowed(scope) -- caseNames
+    val caseScope = scope.pushFrame(
+      ScopeFrame(
+        bindings = bindings,
+        futureInBlock = Set.empty,
+        disallowedSelfRefs = Set.empty
+      )
     )
     val linkedPattern = linkPattern(c.value.pattern, 0, bindingMap, scope)
     val linkedGuard = c.value.guard.fold[Option[Pos[LinkedPhase.Expression[Pos]]]](None) { g =>
@@ -527,11 +523,12 @@ final class Linker private(methodResolver: MethodResolver,
       acc ++ declaredNamesIn(d)
     }
 
-    val blockScope = pushBindingFrame(
-      scope,
-      Vector.empty,
-      currentFuture(scope) ++ allFutureNames,
-      currentDisallowed(scope)
+    val blockScope = scope.pushFrame(
+      ScopeFrame(
+        bindings = Vector.empty,
+        futureInBlock = allFutureNames,
+        disallowedSelfRefs = Set.empty
+      )
     )
 
     case class BlockAcc(currentScope: UnifiedScope,
@@ -616,14 +613,12 @@ final class Linker private(methodResolver: MethodResolver,
             )
           )
           val (paramBindings, linkedParamGroups) = linkFormalParamGroups(paramGroups, selfDisallowedScope)
-          val paramNames = paramBindings.foldLeft(Set.empty[String]) { (s, b) =>
-            s + b.name
-          }
-          val defBodyScope = pushBindingFrame(
-            selfDisallowedScope,
-            paramBindings,
-            currentFuture(selfDisallowedScope),
-            currentDisallowed(selfDisallowedScope) -- paramNames
+          val defBodyScope = selfDisallowedScope.pushFrame(
+            ScopeFrame(
+              bindings = paramBindings,
+              futureInBlock = Set.empty,
+              disallowedSelfRefs = Set.empty
+            )
           )
           val linkedBody = linkPosExpression(body, defBodyScope)
           val linkedReturnType = returnType.fold[Option[Pos[LinkedPhase.TypeIdent[Pos]]]](None) { rt =>
@@ -1002,26 +997,6 @@ final class Linker private(methodResolver: MethodResolver,
           }
       }
     }
-
-  private def currentFuture(scope: UnifiedScope): Set[String] =
-    scope.frames.headOption.fold(Set.empty[String])(_.futureInBlock)
-
-  private def currentDisallowed(scope: UnifiedScope): Set[String] =
-    scope.frames.headOption.fold(Set.empty[String])(_.disallowedSelfRefs)
-
-  /**
-   * Moves sentinel sets onto the new innermost frame so all-frames queries match the former merged-set parameters.
-   */
-  private def pushBindingFrame(scope: UnifiedScope,
-                               bindings: Vector[UnifiedScopeBinding],
-                               futureInBlock: Set[String],
-                               disallowedSelfRefs: Set[String]): UnifiedScope = {
-    val cleared = scope.frames match {
-      case Nil => scope
-      case _ => scope.modifyCurrentFrame(f => f.copy(futureInBlock = Set.empty, disallowedSelfRefs = Set.empty))
-    }
-    cleared.pushFrame(ScopeFrame(bindings, futureInBlock, disallowedSelfRefs))
-  }
 
   private def posIdent(info: LinkedInfo, begin: CharIndex, end: CharIndex): Pos[LinkedPhase.Ident] =
     Pos(info, begin, end)
