@@ -447,6 +447,61 @@ final class LinkerSpec extends AnyFunSpec with Matchers {
         }
       }
 
+      it("should flag a forward reference in a singleton type ascription") {
+        val ast = link("{ val a: futureVal.type = 41; val futureVal = 43; a }")
+        ast match {
+          case LinkedPhase.Block(decls, _) =>
+            decls.head.value match {
+              case LinkedPhase.Declaration.Val(pattern, _) =>
+                pattern.value match {
+                  case LinkedPhase.Pattern.Typed(_, ascription) =>
+                    ascription.value shouldBe Left(TypeResolutionError.ForwardReference("futureVal"))
+                  case other => fail(s"Expected Pattern.Typed, got $other")
+                }
+              case other => fail(s"Expected Val, got $other")
+            }
+          case other => fail(s"Expected Block, got $other")
+        }
+      }
+
+      it("should flag a recursive reference in a singleton type ascription of a self-referencing val") {
+        val ast = link("{ val x: x.type = 41; x }")
+        ast match {
+          case LinkedPhase.Block(decls, _) =>
+            decls.head.value match {
+              case LinkedPhase.Declaration.Val(pattern, _) =>
+                pattern.value match {
+                  case LinkedPhase.Pattern.Typed(_, ascription) =>
+                    ascription.value shouldBe Left(TypeResolutionError.RecursiveReference("x"))
+                  case other => fail(s"Expected Pattern.Typed, got $other")
+                }
+              case other => fail(s"Expected Val, got $other")
+            }
+          case other => fail(s"Expected Block, got $other")
+        }
+      }
+
+      it("should flag a forward reference in an interpolated string") {
+        val ast = link("""{ val s = s"val is $futureVal"; val futureVal = 41; s }""")
+        ast match {
+          case LinkedPhase.Block(decls, _) =>
+            decls.head.value match {
+              case LinkedPhase.Declaration.Val(_, rhs) =>
+                rhs.value match {
+                  case LinkedPhase.InterpolatedString(_, _, segments) =>
+                    segments.head.expression.value match {
+                      case LinkedPhase.Reference(id) =>
+                        id.value shouldBe LinkedInfo.Error(SemanticError.ForwardReference("futureVal"))
+                      case other => fail(s"Expected Reference, got $other")
+                    }
+                  case other => fail(s"Expected InterpolatedString, got $other")
+                }
+              case other => fail(s"Expected Val, got $other")
+            }
+          case other => fail(s"Expected Block, got $other")
+        }
+      }
+
       it("should not flag a forward reference when an inner parameter shadows an outer pending binding") {
         val pName = Pos(Identifier("futureVal"), CharIndex(1), CharIndex(10))
         val param = Pos(DesugaredPhase.LambdaParameter[Pos](pName, Some(typeName("Int"))), CharIndex(1), CharIndex(15))

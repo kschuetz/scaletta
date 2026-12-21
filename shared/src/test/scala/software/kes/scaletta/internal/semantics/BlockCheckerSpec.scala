@@ -268,8 +268,18 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
         typeCheck("{ val a = b; val b = 41; a }") should haveErrorOfType[SemanticError.ForwardReference]
       }
 
+      it("reports ForwardReference in multi-statement chain referring to subsequent declarations") {
+        typeCheck("{ val a = b; val b = c; val c = 41; a }") should haveErrorOfType[SemanticError.ForwardReference]
+        typeCheckDesugared("{ val a = b; val b = c; val c = 41; a }") should haveErrorOfType[SemanticError.ForwardReference]
+      }
+
       it("reports RecursiveReference when a val references itself in its own RHS") {
         typeCheck("{ val x = x + 1; x }") should haveErrorOfType[SemanticError.RecursiveReference]
+      }
+
+      it("reports RecursiveReference when a variable in a tuple pattern references itself in RHS") {
+        typeCheck("{ val (x, y) = (x + 1, 41); y }") should haveErrorOfType[SemanticError.RecursiveReference]
+        typeCheckDesugared("{ val (x, y) = (x + 1, 41); y }") should haveErrorOfType[SemanticError.RecursiveReference]
       }
 
       it("reports RecursiveReference when a lazy val references itself in its own RHS") {
@@ -278,6 +288,74 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
 
       it("reports RecursiveReference when a def references itself in its own body") {
         typeCheck("{ def loop(n: Int): Int = loop(n); loop(41) }") should haveErrorOfType[SemanticError.RecursiveReference]
+      }
+
+      it("reports ForwardReference when lambda body references future declaration in block") {
+        typeCheck("{ val f = (x: Int) => x + futureVal; val futureVal = 41; f(43) }") should haveErrorOfType[SemanticError.ForwardReference]
+        typeCheckDesugared("{ val f = (x: Int) => x + futureVal; val futureVal = 41; f(43) }") should haveErrorOfType[SemanticError.ForwardReference]
+      }
+
+      it("reports ForwardReference when conditional branch references future declaration in block") {
+        typeCheck("{ val res = if (true) futureVal else 41; val futureVal = 43; res }") should haveErrorOfType[SemanticError.ForwardReference]
+        typeCheckDesugared("{ val res = if (true) futureVal else 41; val futureVal = 43; res }") should haveErrorOfType[SemanticError.ForwardReference]
+      }
+
+      it("reports ForwardReference when match guard references future declaration in block") {
+        typeCheck(
+          """{
+            |  val res = 41 match {
+            |    case x if x == futureVal => x
+            |    case _ => 43
+            |  };
+            |  val futureVal = 41;
+            |  res
+            |}""".stripMargin
+        ) should haveErrorOfType[SemanticError.ForwardReference]
+        typeCheckDesugared(
+          """{
+            |  val res = 41 match {
+            |    case x if x == futureVal => x
+            |    case _ => 43
+            |  };
+            |  val futureVal = 41;
+            |  res
+            |}""".stripMargin
+        ) should haveErrorOfType[SemanticError.ForwardReference]
+      }
+
+      it("reports ForwardReference when string interpolation references future declaration in block") {
+        typeCheck("""{ val s = s"hello $futureVal"; val futureVal = 41; s }""") should haveErrorOfType[SemanticError.ForwardReference]
+        typeCheckDesugared("""{ val s = s"hello $futureVal"; val futureVal = 41; s }""") should haveErrorOfType[SemanticError.ForwardReference]
+      }
+
+      it("reports ForwardReference when unbound expression references future declaration in block") {
+        typeCheck("{ println(futureVal); val futureVal = 41; futureVal }") should haveErrorOfType[SemanticError.ForwardReference]
+        typeCheckDesugared("{ println(futureVal); val futureVal = 41; futureVal }") should haveErrorOfType[SemanticError.ForwardReference]
+      }
+
+      it("reports ForwardReference when inner block references identifier declared later in inner block even if present in outer scope") {
+        typeCheck(
+          """{
+            |  val x = 41;
+            |  val res = {
+            |    val a = x;
+            |    val x = 43;
+            |    a + x
+            |  };
+            |  res
+            |}""".stripMargin
+        ) should haveErrorOfType[SemanticError.ForwardReference]
+        typeCheckDesugared(
+          """{
+            |  val x = 41;
+            |  val res = {
+            |    val a = x;
+            |    val x = 43;
+            |    a + x
+            |  };
+            |  res
+            |}""".stripMargin
+        ) should haveErrorOfType[SemanticError.ForwardReference]
       }
 
       it("reports DuplicateDefinition when declaring identical identifiers in the same scope") {

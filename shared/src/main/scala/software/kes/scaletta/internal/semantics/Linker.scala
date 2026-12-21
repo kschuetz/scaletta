@@ -273,7 +273,7 @@ final class Linker private(methodResolver: MethodResolver,
   private def extractQualifiedName(expr: DesugaredPhase.Expression[Pos],
                                    scope: UnifiedScope): Option[Vector[String]] = {
     expr match {
-      case DesugaredPhase.Reference(id) if scope.lookup(id.value.name).isEmpty =>
+      case DesugaredPhase.Reference(id) if !scope.isDisallowedSelfRef(id.value.name) && !scope.isFutureInBlock(id.value.name) && scope.lookup(id.value.name).isEmpty =>
         Some(Vector(id.value.name))
       case DesugaredPhase.Select(q, n) =>
         extractQualifiedName(q.value, scope) match {
@@ -349,12 +349,16 @@ final class Linker private(methodResolver: MethodResolver,
       case lit: DesugaredPhase.Literal[Pos] @unchecked =>
         Some(literalType(lit))
       case DesugaredPhase.Reference(id) =>
-        scope.lookup(id.value.name).flatMap { case (_, binding) =>
-          binding.tpe
-        }.orElse {
-          val qName = QualifiedName.tryParsePartial(id.value.name).fold(_ => QualifiedName.local(Name(id.value.name)), identity)
-          val candidates = methodResolver.getStaticFunctionCandidates(qName, importScope, SignatureQuery.empty)
-          candidates.headOption.map(_.returnType.asInstanceOf[ProperType[TypeId]])
+        if (scope.isDisallowedSelfRef(id.value.name) || scope.isFutureInBlock(id.value.name)) {
+          None
+        } else {
+          scope.lookup(id.value.name).flatMap { case (_, binding) =>
+            binding.tpe
+          }.orElse {
+            val qName = QualifiedName.tryParsePartial(id.value.name).fold(_ => QualifiedName.local(Name(id.value.name)), identity)
+            val candidates = methodResolver.getStaticFunctionCandidates(qName, importScope, SignatureQuery.empty)
+            candidates.headOption.map(_.returnType.asInstanceOf[ProperType[TypeId]])
+          }
         }
       case s@DesugaredPhase.Select(_, _) =>
         extractQualifiedName(s, scope).flatMap { segments =>
@@ -839,7 +843,14 @@ final class Linker private(methodResolver: MethodResolver,
         }
 
       case Some(segments) =>
-        resolveStaticTermSingleton(segments)
+        val root = segments.head
+        if (scope.isDisallowedSelfRef(root)) {
+          Left(TypeResolutionError.RecursiveReference(root))
+        } else if (scope.isFutureInBlock(root)) {
+          Left(TypeResolutionError.ForwardReference(root))
+        } else {
+          resolveStaticTermSingleton(segments)
+        }
     }
   }
 
