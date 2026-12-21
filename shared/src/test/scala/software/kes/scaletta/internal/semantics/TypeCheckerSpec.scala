@@ -678,6 +678,40 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
           assertNoTypeVariables(res)
         }
       }
+
+      describe("overload resolution with inferred local variable types") {
+        it("resolves overload when unannotated local val function is passed as argument") {
+          val resStr = typeCheckHof("{ val fn = (x: Int) => x.toString; hoMatching(fn) }").shouldSucceed
+          resStr.properType shouldBe CoreTypes.StringT
+          assertNoTypeVariables(resStr)
+
+          val resInt = typeCheckHof("{ val fn = (x: Int) => x + 1; hoMatching(fn) }").shouldSucceed
+          resInt.properType shouldBe CoreTypes.IntT
+          assertNoTypeVariables(resInt)
+        }
+
+        it("resolves method overload on local receiver with unannotated local val function argument") {
+          val res = typeCheckHof("{ val num = 41; val fn = (x: Int) => x.toString; num.hoMethodMatching(fn) }").shouldSucceed
+          res.properType shouldBe CoreTypes.StringT
+          assertNoTypeVariables(res)
+        }
+
+        it("resolves fixed vs variadic overload with unannotated local val and lazy val strings") {
+          val resVal = typeCheckHof("{ val msg = \"scaletta\"; fixedAndVarOverload(msg) }").shouldSucceed
+          resVal.properType shouldBe CoreTypes.StringT
+          assertNoTypeVariables(resVal)
+
+          val resLazy = typeCheckHof("{ lazy val msg = \"scaletta\"; fixedAndVarOverload(msg) }").shouldSucceed
+          resLazy.properType shouldBe CoreTypes.StringT
+          assertNoTypeVariables(resLazy)
+        }
+
+        it("resolves divergent overload when local val has explicit parameter type") {
+          val res = typeCheckHof("{ val fn = (x: Double) => x.toString; hoDivergent(fn) }").shouldSucceed
+          res.properType shouldBe CoreTypes.DoubleT
+          assertNoTypeVariables(res)
+        }
+      }
     }
 
     describe("Ground Attributed AST Invariants") {

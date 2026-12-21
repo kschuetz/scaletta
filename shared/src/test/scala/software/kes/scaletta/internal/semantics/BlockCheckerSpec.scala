@@ -217,6 +217,22 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
         val attributed = typeCheck("{ lazy val x = 41; lazy val y = x + 43; lazy val z = y + 47; z }").shouldSucceed
         attributed.properType shouldBe CoreTypes.IntT
       }
+
+      it("destructures nested tuple patterns with heterogeneous inferred types") {
+        val attrNested = typeCheck("{ val ((a, b), c) = ((41, \"alpha\"), 43); (a, b, c) }").shouldSucceed
+        attrNested.properType shouldBe Type.tuple(CoreTypes.IntT, CoreTypes.StringT, CoreTypes.IntT)
+
+        val attrDeep = typeCheck("{ val (a, (b, (c, d))) = (41, (\"beta\", (true, 47))); (d, c, b, a) }").shouldSucceed
+        attrDeep.properType shouldBe Type.tuple(CoreTypes.IntT, CoreTypes.BooleanT, CoreTypes.StringT, CoreTypes.IntT)
+
+        val attrLazyNested = typeCheck("{ lazy val ((x, y), z) = ((41, true), \"gamma\"); (y, x, z) }").shouldSucceed
+        attrLazyNested.properType shouldBe Type.tuple(CoreTypes.BooleanT, CoreTypes.IntT, CoreTypes.StringT)
+      }
+
+      it("destructures tuple from inferred lazy val in subsequent val declaration") {
+        val attributed = typeCheck("{ lazy val pair = (41, \"scaletta\"); val (a, b) = pair; (b, a) }").shouldSucceed
+        attributed.properType shouldBe Type.tuple(CoreTypes.StringT, CoreTypes.IntT)
+      }
     }
 
     describe("local def return type inference and overload disambiguation") {
@@ -243,6 +259,56 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
       it("supports local def chaining where one def calls another") {
         val attributed = typeCheck("{ def double(x: Int): Int = x + x; def quad(x: Int) = double(double(x)); quad(41) }").shouldSucceed
         attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("propagates inferred types across multi-step dependent chains with vals and defs") {
+        val attributed = typeCheck(
+          """{
+            |  val a = 41;
+            |  val b = a + 2;
+            |  def format(v: Int) = "val-" + v;
+            |  val c = format(b);
+            |  c
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed.properType shouldBe CoreTypes.StringT
+      }
+
+      it("supports curried local def with inferred return type across multi-step propagation") {
+        val attributed = typeCheck(
+          """{
+            |  val p = 41;
+            |  val q = p + 2;
+            |  def calc(x: Int)(y: Int) = x * y + q;
+            |  val r = calc(p)(43);
+            |  r
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("supports local def returning destructured tuple types") {
+        val attributed = typeCheck(
+          """{
+            |  def pair(a: Int, b: String) = (a, b);
+            |  val (x, y) = pair(41, "scaletta");
+            |  (y, x)
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed.properType shouldBe Type.tuple(CoreTypes.StringT, CoreTypes.IntT)
+      }
+
+      it("propagates inferred types from lazy val through unannotated def and downstream val") {
+        val attributed = typeCheck(
+          """{
+            |  lazy val x = 41;
+            |  lazy val y = x + 2;
+            |  def format(v: Int) = "val-" + v;
+            |  lazy val z = format(y);
+            |  z
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed.properType shouldBe CoreTypes.StringT
       }
     }
 
