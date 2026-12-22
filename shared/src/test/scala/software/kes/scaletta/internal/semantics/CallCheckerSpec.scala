@@ -759,6 +759,43 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
             case other => fail(s"Expected Lambda, got $other")
           }
         }
+
+        it("supports named arguments and default parameter values across multiple parameter groups") {
+          val attributed = typeCheck(
+            """{
+              |  def format(prefix: String, indent: Int = 3)(suffix: String, uppercase: Boolean = false): String = prefix;
+              |  format("Item")(suffix = "!")
+              |}""".stripMargin
+          ).shouldSucceed
+          attributed.properType shouldBe CoreTypes.StringT
+          val (group1Args, group2Args) = attributed.value match {
+            case TypedPhase.Block(_, result) =>
+              result.value match {
+                case TypedPhase.Call.Standard(_, _, args) =>
+                  args.size shouldBe 2
+                  (args(0).value.arguments, args(1).value.arguments)
+                case other => fail(s"Expected Call.Standard, got $other")
+              }
+            case other => fail(s"Expected Block, got $other")
+          }
+          group1Args.size shouldBe 2
+          group1Args(0).value.name shouldBe None
+          group1Args(0).value.value.value shouldBe TypedPhase.Literal.StringLiteral("Item")
+          group1Args(1).value.name shouldBe None
+          group1Args(1).value.value.value shouldBe TypedPhase.Literal.IntLiteral(3)
+
+          group2Args.size shouldBe 2
+          group2Args(0).value.name match {
+            case Some(n) => n.value match {
+              case TypedInfo.FieldAccess("suffix", CoreTypes.StringT) => ()
+              case other => fail(s"Expected FieldAccess(suffix), got $other")
+            }
+            case None => fail("Expected named argument suffix")
+          }
+          group2Args(0).value.value.value shouldBe TypedPhase.Literal.StringLiteral("!")
+          group2Args(1).value.name shouldBe None
+          group2Args(1).value.value.value shouldBe TypedPhase.Literal.False()
+        }
       }
 
       describe("failure cases") {
@@ -779,6 +816,10 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
 
         it("reports MissingArgument when required parameter without default is omitted") {
           typeCheck("{ def configure(host: String, port: Int, ssl: Boolean): String = host; configure(host = \"localhost\", ssl = true) }") should haveErrorOfType[SemanticError.MissingArgument]
+        }
+
+        it("reports TooManyArguments when excess positional arguments are passed to a function") {
+          typeCheck("{ def add(a: Int, b: Int): Int = a + b; add(1, 3, 5) }") should haveErrorOfType[SemanticError.TooManyArguments]
         }
       }
 

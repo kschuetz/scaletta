@@ -1145,7 +1145,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
           if (formalIdx < 0) {
             acc.copy(
               expectedTypes = acc.expectedTypes :+ None,
-              errors = acc.errors :+ Pos(SemanticError.UnknownParameterName(paramName, targetName), arg.begin, arg.end),
+              errors = acc.errors :+ Pos(SemanticError.UnknownParameterName(paramName, targetName), nameIdent.begin, nameIdent.end),
               seenNamed = true
             )
           } else {
@@ -1396,7 +1396,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
       arg.value.name match {
         case Some(nameIdent) =>
           val paramName = extractIdentName(nameIdent.value)
-          st.addError(Pos(SemanticError.UnknownParameterName(paramName, fnName), arg.begin, arg.end))
+          st.addError(Pos(SemanticError.UnknownParameterName(paramName, fnName), nameIdent.begin, nameIdent.end))
         case None =>
           st
       }
