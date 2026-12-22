@@ -997,5 +997,105 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
         res2 should haveErrorOfType[SemanticError.TypeMismatch]
       }
     }
+
+    describe("multi-parameter groups and currying type flow") {
+      describe("generic method currying (foldLeft and foldRight)") {
+        it("propagates inferred type substitutions to subsequent parameter groups (foldLeft)") {
+          val attributed = typeCheckHof("sampleVectorInt().foldLeft(0)((acc, el) => acc + el)").shouldSucceed
+          attributed.properType shouldBe CoreTypes.IntT
+          assertNoTypeVariables(attributed)
+        }
+
+        it("propagates inferred type substitutions to subsequent parameter groups (foldRight)") {
+          val attributed = typeCheckHof("sampleVectorInt().foldRight(0)((el, acc) => el + acc)").shouldSucceed
+          attributed.properType shouldBe CoreTypes.IntT
+          assertNoTypeVariables(attributed)
+        }
+
+        it("infers widened accumulator types in curried parameter groups (foldLeft with String)") {
+          val attributed = typeCheckHof("sampleVectorInt().foldLeft(\"\")((acc, el) => acc + el.toString)").shouldSucceed
+          attributed.properType shouldBe CoreTypes.StringT
+          assertNoTypeVariables(attributed)
+        }
+
+        it("accepts explicit type arguments on multi-group generic method calls") {
+          val attributed = typeCheckHof("sampleVectorInt().foldLeft[Int](0)((acc, el) => acc + el)").shouldSucceed
+          attributed.properType shouldBe CoreTypes.IntT
+          assertNoTypeVariables(attributed)
+
+          val attributedString = typeCheckHof("sampleVectorInt().foldLeft[String](\"\")((acc, el) => acc + el.toString)").shouldSucceed
+          attributedString.properType shouldBe CoreTypes.StringT
+          assertNoTypeVariables(attributedString)
+        }
+
+        it("reports TypeMismatch when lambda return type does not match accumulator type in foldLeft") {
+          val res = typeCheckHof("sampleVectorInt().foldLeft(0)((acc, el) => \"notAnInt\")")
+          res should haveErrorOfType[SemanticError.TypeMismatch]
+        }
+      }
+
+      describe("local and static multi-group functions") {
+        it("resolves calls to curried local function definitions") {
+          val attributed = typeCheck(
+            """{
+              |  def curriedAdd(x: Int)(y: Int): Int = x + y;
+              |  curriedAdd(41)(43)
+              |}""".stripMargin
+          ).shouldSucceed
+          attributed.properType shouldBe CoreTypes.IntT
+        }
+
+        it("supports partial application of curried local function definitions") {
+          val attributed = typeCheck(
+            """{
+              |  def curriedAdd(x: Int)(y: Int): Int = x + y;
+              |  val add41 = curriedAdd(41);
+              |  add41(43)
+              |}""".stripMargin
+          ).shouldSucceed
+          attributed.properType shouldBe CoreTypes.IntT
+        }
+
+        it("resolves multi-group static generic functions (applyTwice)") {
+          val attributed = typeCheckHof("applyTwice(41)(x => x + 2)").shouldSucceed
+          attributed.properType shouldBe CoreTypes.IntT
+          assertNoTypeVariables(attributed)
+        }
+
+        it("resolves multi-group static functions across multiple arguments and groups (map2)") {
+          val attributed = typeCheckHof("map2(Some(41), Some(43))((a, b) => a + b)").shouldSucceed
+          val expectedOptionInt = TypeApplier.fromNode(hofFixture.optionT).applyAll(CoreTypes.IntT)
+          attributed.properType shouldBe expectedOptionInt
+          assertNoTypeVariables(attributed)
+        }
+      }
+
+      describe("mismatched group counts and error paths") {
+        it("reports NotCallable when excess argument groups are applied to a local curried def") {
+          val res = typeCheck(
+            """{
+              |  def curriedAdd(x: Int)(y: Int): Int = x + y;
+              |  curriedAdd(41)(43)(47)
+              |}""".stripMargin
+          )
+          res should haveErrorOfType[SemanticError.NotCallable]
+        }
+
+        it("reports NoSuchMethod when excess argument groups are applied to a curried method") {
+          val res = typeCheckHof("sampleVectorInt().foldLeft(0)((acc, el) => acc + el)(47)")
+          res should haveErrorOfType[SemanticError.NoSuchMethod]
+        }
+
+        it("reports TypeMismatch when arguments in subsequent parameter groups fail type checks") {
+          val res = typeCheck(
+            """{
+              |  def testFn(x: Int)(y: String): String = y;
+              |  testFn(41)(43)
+              |}""".stripMargin
+          )
+          res should haveErrorOfType[SemanticError.TypeMismatch]
+        }
+      }
+    }
   }
 }

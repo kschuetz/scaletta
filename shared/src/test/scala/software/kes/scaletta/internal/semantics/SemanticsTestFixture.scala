@@ -112,6 +112,26 @@ object HofFixture {
         FunctionImpl.objectResult(_ => "res")
       )
 
+      setup.methodRegistry.addMultiParamGroupMethod(
+        MethodName(ReceiverType.instance(vectorTc.applyAll(typeA)), Name("foldRight")),
+        Vector(
+          ParameterGroup(Vector(FormalParameter(Name("z"), typeB))),
+          ParameterGroup(Vector(FormalParameter(Name("op"), Type.Function(Vector(typeA, typeB), typeB))))
+        ),
+        typeB,
+        FunctionImpl.objectResult(_ => "res")
+      )
+
+      setup.methodRegistry.addMultiParamGroupMethod(
+        MethodName(ReceiverType.Static(PackagePath.root), Name("applyTwice")),
+        Vector(
+          ParameterGroup(Vector(FormalParameter(Name("x"), typeA))),
+          ParameterGroup(Vector(FormalParameter(Name("f"), Type.Function(Vector(typeA), typeA))))
+        ),
+        typeA,
+        FunctionImpl.objectResult(args => args.readObject(0))
+      )
+
       setup.methodRegistry.addVariadicMethod(
         MethodName(ReceiverType.Static(PackagePath.root), Name("variadicVector")),
         Vector.empty,

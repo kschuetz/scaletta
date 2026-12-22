@@ -90,8 +90,13 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
       c.paramGroups.zip(args).forall { case (pg, g) =>
         val argCount = g.value.arguments.size
         pg.variadic match {
-          case Some(_) => argCount >= pg.params.size || g.value.splat.isDefined
-          case None => argCount == pg.params.size && g.value.splat.isEmpty
+          case Some(_) =>
+            if (argCount >= pg.params.size || g.value.splat.isDefined) true
+            else pg.params.drop(argCount).forall(_.default.isDefined)
+          case None =>
+            if (g.value.splat.isDefined) false
+            else if (argCount == pg.params.size) true
+            else argCount < pg.params.size && pg.params.drop(argCount).forall(_.default.isDefined)
         }
       }
     } else {
@@ -838,11 +843,10 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
   private def unifyLeadingFormal(candidateFormalTypes: Vector[ProperType[TypeId]],
                                  actualType: ProperType[TypeId],
                                  currentSubs: Map[Type.Variable, ProperType[TypeId]]): Map[Type.Variable, ProperType[TypeId]] =
-    candidateFormalTypes.headOption match {
-      case Some(formalType) =>
-        TypeUnification.unify(formalType, actualType, currentSubs, Some(typeUniverse.hierarchy)).getOrElse(currentSubs)
-      case None =>
-        currentSubs
+    if (candidateFormalTypes.nonEmpty && candidateFormalTypes.forall(_ == candidateFormalTypes.head)) {
+      TypeUnification.unify(candidateFormalTypes.head, actualType, currentSubs, Some(typeUniverse.hierarchy)).getOrElse(currentSubs)
+    } else {
+      currentSubs
     }
 
   private def candidateMatchesSplat(candidate: NativeFunctionDefinition,
