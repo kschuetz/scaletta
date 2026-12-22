@@ -56,7 +56,7 @@ final class PatternChecker private[scaletta](typeUniverse: TypeUniverse) {
     case LinkedPhase.Pattern.Identifier(name) =>
       name.value match {
         case LinkedInfo.Local(_, _, localName, _) => Right(Map(localName -> targetType))
-        case LinkedInfo.Error(error) => Left(error)
+        case LinkedInfo.Error(_) => Right(Map.empty)
         case _ => Right(Map.empty)
       }
     case LinkedPhase.Pattern.As(name, inner) =>
@@ -69,7 +69,7 @@ final class PatternChecker private[scaletta](typeUniverse: TypeUniverse) {
             } else {
               Right(bindings + (localName -> targetType))
             }
-          case LinkedInfo.Error(error) => Left(error)
+          case LinkedInfo.Error(_) => Right(bindings)
           case _ => Right(bindings)
         }
       }
@@ -89,7 +89,7 @@ final class PatternChecker private[scaletta](typeUniverse: TypeUniverse) {
           if (!typeResolver.isCompatible(targetType, ascribedType)) {
             Left(SemanticError.TypeMismatch(targetType, ascribedType))
           } else {
-            val narrowed = hierarchy.greatestLowerBound(targetType, ascribedType)
+            val narrowed = if (targetType == CoreTypes.NothingT) ascribedType else hierarchy.greatestLowerBound(targetType, ascribedType)
             typePatternValue(inner.value, narrowed.asInstanceOf[ProperType[TypeId]])
           }
       }
@@ -163,7 +163,13 @@ final class PatternChecker private[scaletta](typeUniverse: TypeUniverse) {
     case LinkedPhase.Pattern.Typed(inner, ascription) =>
       ascription.value match {
         case Right(ascribedType) =>
-          hierarchy.isSubtype(targetType, ascribedType) && isIrrefutable(inner.value, targetType)
+          if (targetType == CoreTypes.NothingT) {
+            isIrrefutable(inner.value, ascribedType)
+          } else if (!typeResolver.isCompatible(targetType, ascribedType)) {
+            isIrrefutable(inner.value, ascribedType)
+          } else {
+            hierarchy.isSubtype(targetType, ascribedType) && isIrrefutable(inner.value, targetType)
+          }
         case Left(_) => false
       }
     case LinkedPhase.Pattern.Tuple(elements) =>
@@ -186,7 +192,7 @@ final class PatternChecker private[scaletta](typeUniverse: TypeUniverse) {
           }
         case _ => false
       }
-    case LinkedPhase.Pattern.Error(_) => false
+    case LinkedPhase.Pattern.Error(_) => true
   }
 
   private def tupleElementTypes(targetType: ProperType[TypeId],

@@ -494,5 +494,34 @@ final class SemanticDiagnosticsSpec extends AnyFunSpec with Matchers {
           "Required runtime context 'TypeId(47)' is not satisfied"
       }
     }
+
+    describe("block error accumulation and positional precision") {
+      it("should convert accumulated block errors with exact line and column ranges") {
+        val lineMapWithNewlines = LineMap.create()
+          .addLineBegin(CharIndex(15))
+          .addLineBegin(CharIndex(29))
+          .addLineBegin(CharIndex(45))
+
+        val err1: Pos[SemanticError] = Pos(SemanticError.DuplicateDefinition("a"), CharIndex(19), CharIndex(20))
+        val err2: Pos[SemanticError] = Pos(SemanticError.UnboundExpressionNotUnit(typeInt), CharIndex(30), CharIndex(32))
+        val err3: Pos[SemanticError] = Pos(SemanticError.TypeMismatch(typeInt, typeString), CharIndex(50), CharIndex(60))
+
+        val accumulated = Vector(err1, err2, err3)
+        val diagnostics = SemanticDiagnostics.toDiagnostics(accumulated, lineMapWithNewlines)
+
+        diagnostics should have size 3
+        diagnostics(0).message shouldBe "Duplicate definition of 'a'"
+        diagnostics(0).begin shouldBe lineMapWithNewlines.indexToPosition(CharIndex(19))
+        diagnostics(0).end shouldBe lineMapWithNewlines.indexToPosition(CharIndex(20))
+
+        diagnostics(1).message shouldBe "Unbound expression in block must be of type Unit, but found TypeId(1)"
+        diagnostics(1).begin shouldBe lineMapWithNewlines.indexToPosition(CharIndex(30))
+        diagnostics(1).end shouldBe lineMapWithNewlines.indexToPosition(CharIndex(32))
+
+        diagnostics(2).message shouldBe "Type mismatch: expected TypeId(1), found TypeId(3)"
+        diagnostics(2).begin shouldBe lineMapWithNewlines.indexToPosition(CharIndex(50))
+        diagnostics(2).end shouldBe lineMapWithNewlines.indexToPosition(CharIndex(60))
+      }
+    }
   }
 }

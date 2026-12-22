@@ -200,7 +200,7 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
     val rhsType = rhsAttr.properType
 
     val kind = if (isLazy) LocalBindingKind.LazyVal else LocalBindingKind.Val
-    val (newBindings, bindingMap) = allocatePatternBindings(varNames, acc.currentScope, kind, Some(rhsType))
+    val (newBindings, bindingMap) = allocatePatternBindings(varNames, acc.currentScope, kind, expectedRhsType.orElse(Some(rhsType)))
     val linkedPattern = linker.linkPattern(pattern, 0, bindingMap, selfDisallowedScope)
 
     val (attrDecl, typedBindings, s2) = checkValDeclarationCore(isLazy, linkedPattern, rhsAttr, decl.begin, decl.end, s1)

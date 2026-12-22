@@ -606,6 +606,63 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
         }
       }
 
+      it("accumulates multiple distinct errors across separate lines and continues typechecking") {
+        val res = typeCheck(
+          """{
+            |  val a = 41;
+            |  val a = "duplicate";
+            |  "unbound string";
+            |  val b: Int = "not an int";
+            |  a + 43
+            |}""".stripMargin
+        )
+        res should haveErrorCount(3)
+        res should haveErrorOfType[SemanticError.DuplicateDefinition]
+        res should haveErrorOfType[SemanticError.UnboundExpressionNotUnit]
+        res should haveErrorOfType[SemanticError.TypeMismatch]
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("recovers from duplicate def declarations and resolves subsequent references to the original definition") {
+        val res = typeCheck(
+          """{
+            |  def compute(x: Int): Int = x + 41;
+            |  def compute(y: String): String = y;
+            |  val res = compute(43);
+            |  res + 47
+            |}""".stripMargin
+        )
+        res should haveErrorCount(1)
+        res should haveErrorOfType[SemanticError.DuplicateDefinition]
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("preserves explicit type annotations on erroneous RHS for downstream typechecking") {
+        val res = typeCheck(
+          """{
+            |  val a: Int = unknownIdentifier;
+            |  val b = a + 43;
+            |  b + 47
+            |}""".stripMargin
+        )
+        res should haveErrorCount(1)
+        res should haveErrorOfType[SemanticError.UnknownIdentifier]
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("records parameter default value type mismatch while keeping parameter binding active with declared type") {
+        val res = typeCheck(
+          """{
+            |  def addWithDefault(x: Int, y: Int = "invalidDefault"): Int = x + y;
+            |  val ans = addWithDefault(41, 43);
+            |  ans + 47
+            |}""".stripMargin
+        )
+        res should haveErrorCount(1)
+        res should haveErrorOfType[SemanticError.TypeMismatch]
+        res.attributed.properType shouldBe CoreTypes.IntT
+      }
+
       it("attributes complex interleaved blocks with vals, lazy vals, curried defs, and pattern aliases") {
         val attributed = typeCheckDesugared(
           """{
