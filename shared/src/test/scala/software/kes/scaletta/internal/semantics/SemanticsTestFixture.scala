@@ -212,6 +212,48 @@ object HofFixture {
         FunctionImpl.intResult(args => args.readInt(0))
       )
 
+      setup.methodRegistry.addMultiParamGroupMethod(
+        MethodName(ReceiverType.Static(PackagePath.root), Name("whenTrue")),
+        Vector(
+          ParameterGroup(Vector(FormalParameter(Name("cond"), CoreTypes.BooleanT))),
+          ParameterGroup(Vector(FormalParameter.byName(Name("action"), CoreTypes.UnitT)))
+        ),
+        CoreTypes.UnitT,
+        FunctionImpl.unitResult(_ => ())
+      )
+
+      setup.methodRegistry.addMethod(
+        MethodName(ReceiverType.Static(PackagePath.root), Name("logIf")),
+        Vector(
+          FormalParameter(Name("level"), CoreTypes.IntT),
+          FormalParameter.byName(Name("msg"), CoreTypes.StringT)
+        ),
+        CoreTypes.UnitT,
+        FunctionImpl.unitResult(_ => ())
+      )
+
+      setup.methodRegistry.addMethod(
+        MethodName(ReceiverType.instance(optionTc.applyAll(typeA)), Name("orElse")),
+        Vector(FormalParameter.byName(Name("default"), optionTc.applyAll(typeA))),
+        optionTc.applyAll(typeA),
+        FunctionImpl.objectResult(args => args.readObject(0).asInstanceOf[Option[Any]].orElse(args.readObject(1).asInstanceOf[Option[Any]]))
+      )
+
+      setup.methodRegistry.addMethod(
+        MethodName(ReceiverType.instance(CoreTypes.BooleanT), Name("orElseBoolean")),
+        Vector(FormalParameter.byName(Name("other"), CoreTypes.BooleanT)),
+        CoreTypes.BooleanT,
+        FunctionImpl.booleanResult(args => args.readBoolean(0) || args.readBoolean(1))
+      )
+
+      setup.methodRegistry.addVariadicMethod(
+        MethodName(ReceiverType.Static(PackagePath.root), Name("byNameVariadic")),
+        Vector.empty,
+        VariadicParameter.byName(Name("elements"), CoreTypes.IntT),
+        CoreTypes.IntT,
+        FunctionImpl.intResult(_ => 41)
+      )
+
       val hoMatchingOverloads = setup.methodRegistry.overloadRegistryFor(
         MethodName(ReceiverType.Static(PackagePath.root), Name("hoMatching"))
       )

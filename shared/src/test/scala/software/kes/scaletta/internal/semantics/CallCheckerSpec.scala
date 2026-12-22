@@ -1138,5 +1138,121 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
         }
       }
     }
+
+    describe("call-by-name parameter typing and metadata propagation") {
+      it("types by-name arguments directly against parameter type T without explicit lambdas") {
+        val attributed = typeCheck(
+          """{
+            |  def whenTrue(cond: Boolean)(action: => Unit): Unit = action;
+            |  def logIf(level: Int, msg: => String): Unit = ();
+            |  val _ = whenTrue(true)(logIf(1, "hello " + "world"));
+            |  41
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("resolves static functions with by-name parameter groups (whenTrue, logIf)") {
+        val attributed = typeCheckHof(
+          """{
+            |  val _ = whenTrue(true)(());
+            |  logIf(1, "test message")
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed.properType shouldBe CoreTypes.UnitT
+      }
+
+      it("evaluates complex expressions passed to by-name parameters") {
+        val attributed = typeCheck(
+          """{
+            |  def compute(flag: Boolean, expr: => Int): Int = if (flag) expr else 0;
+            |  compute(true, { val a = 41; val b = 43; a + b })
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("propagates expected type into unannotated lambda passed to by-name parameter") {
+        val attributed = typeCheck(
+          """{
+            |  def applyFn(arg: Int, fn: => (Int => Int)): Int = fn(arg);
+            |  applyFn(41, x => x + 43)
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("supports infix operator method calls with by-name parameter (orElse, orElseBoolean)") {
+        val attributedOpt = typeCheckHof("Some(41) orElse Some(43)").shouldSucceed
+        val expectedOptInt = TypeApplier.fromNode(hofFixture.optionT).applyAll(CoreTypes.IntT)
+        attributedOpt.properType shouldBe expectedOptInt
+
+        val attributedInfix = typeCheckHof("true orElseBoolean false").shouldSucceed
+        attributedInfix.properType shouldBe CoreTypes.BooleanT
+        attributedInfix.value match {
+          case TypedPhase.Call.Infix(left, op, _, right) =>
+            left.properType shouldBe CoreTypes.BooleanT
+            right.properType shouldBe CoreTypes.BooleanT
+            op.value match {
+              case TypedInfo.MethodCall(target, _) =>
+                target.paramGroups.head.params(1).callByName shouldBe true
+              case other => fail(s"Expected MethodCall, got $other")
+            }
+          case other => fail(s"Expected Infix Call, got $other")
+        }
+
+        val attributedDot = typeCheckHof("true.orElseBoolean(false)").shouldSucceed
+        attributedDot.properType shouldBe CoreTypes.BooleanT
+      }
+
+      it("supports variadic by-name parameters with zero, single, and multiple arguments") {
+        val attributedZero = typeCheck(
+          """{
+            |  def sumBy(args: => Int*): Int = 41;
+            |  sumBy()
+            |}""".stripMargin
+        ).shouldSucceed
+        attributedZero.properType shouldBe CoreTypes.IntT
+
+        val attributedSingle = typeCheck(
+          """{
+            |  def sumBy(args: => Int*): Int = 41;
+            |  sumBy(41)
+            |}""".stripMargin
+        ).shouldSucceed
+        attributedSingle.properType shouldBe CoreTypes.IntT
+
+        val attributedMulti = typeCheck(
+          """{
+            |  def sumBy(args: => Int*): Int = 41;
+            |  sumBy(41, 43, 47)
+            |}""".stripMargin
+        ).shouldSucceed
+        attributedMulti.properType shouldBe CoreTypes.IntT
+
+        val attributedStaticVar = typeCheckHof("byNameVariadic(41, 43, 47)").shouldSucceed
+        attributedStaticVar.properType shouldBe CoreTypes.IntT
+      }
+
+      it("records SemanticError.TypeMismatch when by-name arguments fail subtype checks") {
+        val res = typeCheck(
+          """{
+            |  def logIf(level: Int, msg: => String): Unit = ();
+            |  logIf(1, 41)
+            |}""".stripMargin
+        )
+        res should haveErrorOfType[SemanticError.TypeMismatch]
+      }
+
+      it("records SemanticError.MissingArgument when by-name argument is missing") {
+        val res = typeCheck(
+          """{
+            |  def logIf(level: Int, msg: => String): Unit = ();
+            |  logIf(1)
+            |}""".stripMargin
+        )
+        res should haveErrorOfType[SemanticError.MissingArgument]
+      }
+    }
   }
 }

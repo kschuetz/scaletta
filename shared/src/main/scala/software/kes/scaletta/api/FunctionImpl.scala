@@ -111,6 +111,15 @@ object FunctionImpl {
     FloatResultWithContext(body)
 
   /**
+   * Returns a Unit as a result. Does not require access to a runtime context.
+   */
+  def unitResult(body: ArgumentReader => Unit): FunctionImpl =
+    objectResult { args =>
+      body(args)
+      BoxedUnit.UNIT
+    }
+
+  /**
    * Returns a Unit as a result. Requires access to a runtime context.
    */
   def unitResultWithContext(body: (Environment, ArgumentReader) => Unit): FunctionImpl =

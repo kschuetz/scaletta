@@ -26,5 +26,11 @@ package object dsl {
 
     def ofByNameType(typ: ProperType[TypeId]): FormalParameter =
       FormalParameter(Name(name), typ, None, callByName = true)
+
+    def ofVariadicType(typ: ProperType[TypeId]): VariadicParameter =
+      VariadicParameter(Name(name), typ)
+
+    def ofVariadicByNameType(typ: ProperType[TypeId]): VariadicParameter =
+      VariadicParameter(Name(name), typ, callByName = true)
   }
 }

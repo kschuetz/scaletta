@@ -58,10 +58,10 @@ class FormalParameterSpec extends AnyFunSuite with Matchers {
     p2.default shouldBe p1.default
     p2.callByName shouldBe true
 
-    val p3 = FormalParameter("y", typ, Some(42)).byName
+    val p3 = FormalParameter("y", typ, Some(43)).byName
     p3.name.value shouldBe "y"
     p3.typ shouldBe typ
-    p3.default shouldBe Some(42)
+    p3.default shouldBe Some(43)
     p3.callByName shouldBe true
   }
 
@@ -103,5 +103,29 @@ class FormalParameterSpec extends AnyFunSuite with Matchers {
     FormalParameter.long("p8", Some(123L)) shouldBe FormalParameter("p8", CoreTypes.LongT, Some(123L))
     FormalParameter.short("p9", Some(2.toShort)) shouldBe FormalParameter("p9", CoreTypes.ShortT, Some(2.toShort))
     FormalParameter.string("p10", Some("hello")) shouldBe FormalParameter("p10", CoreTypes.StringT, Some("hello"))
+  }
+
+  test("VariadicParameter should support construction and byName helpers") {
+    val typ = Type.Nominal(TypeId(47))
+    val v1 = VariadicParameter("args", typ)
+    v1.name.value shouldBe "args"
+    v1.typ shouldBe typ
+    v1.callByName shouldBe false
+
+    val v2 = v1.byName
+    v2.name.value shouldBe "args"
+    v2.typ shouldBe typ
+    v2.callByName shouldBe true
+
+    val v3 = VariadicParameter.byName("rest", typ)
+    v3.name.value shouldBe "rest"
+    v3.typ shouldBe typ
+    v3.callByName shouldBe true
+
+    val v4 = "args" ofVariadicType typ
+    v4.callByName shouldBe false
+
+    val v5 = "rest" ofVariadicByNameType typ
+    v5.callByName shouldBe true
   }
 }

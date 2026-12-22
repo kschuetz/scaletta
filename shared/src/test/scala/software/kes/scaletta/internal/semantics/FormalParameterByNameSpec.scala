@@ -97,5 +97,57 @@ final class FormalParameterByNameSpec extends AnyFunSpec with Matchers {
       val checkedDef = checkedDecls.head.value.asInstanceOf[TypedPhase.Declaration.Def[Attributed]]
       checkedDef.params.head.value.variadic.get.value.callByName shouldBe true
     }
+
+    it("should preserve callByName parsed from source code through all phases") {
+      val source =
+        """{
+          |  def whenTrue(cond: Boolean)(action: => Unit): Unit = action;
+          |  def logIf(level: Int, msg: => String): Unit = ();
+          |  def sumBy(args: => Int*): Int = 41;
+          |  val _ = whenTrue(true)(logIf(1, "hello"));
+          |  sumBy(41, 43, 47)
+          |}""".stripMargin
+
+      val parsed = SemanticsTestFixture.parse(source)
+      val parsedDecls = parsed.value.asInstanceOf[ParsedPhase.Block[Pos]].declarations
+      val parsedWhenTrue = parsedDecls(0).value.asInstanceOf[ParsedPhase.Declaration.Def[Pos]]
+      parsedWhenTrue.params(0).value.parameters(0).value.callByName shouldBe false
+      parsedWhenTrue.params(1).value.parameters(0).value.callByName shouldBe true
+
+      val parsedLogIf = parsedDecls(1).value.asInstanceOf[ParsedPhase.Declaration.Def[Pos]]
+      parsedLogIf.params(0).value.parameters(0).value.callByName shouldBe false
+      parsedLogIf.params(0).value.parameters(1).value.callByName shouldBe true
+
+      val parsedSumBy = parsedDecls(2).value.asInstanceOf[ParsedPhase.Declaration.Def[Pos]]
+      parsedSumBy.params(0).value.variadic.get.value.callByName shouldBe true
+
+      val desugared = SemanticsTestFixture.parseAndDesugar(source)
+      val desugaredDecls = desugared.value.asInstanceOf[DesugaredPhase.Block[Pos]].declarations
+      val desugaredWhenTrue = desugaredDecls(0).value.asInstanceOf[DesugaredPhase.Declaration.Def[Pos]]
+      desugaredWhenTrue.params(0).value.parameters(0).value.callByName shouldBe false
+      desugaredWhenTrue.params(1).value.parameters(0).value.callByName shouldBe true
+
+      val desugaredLogIf = desugaredDecls(1).value.asInstanceOf[DesugaredPhase.Declaration.Def[Pos]]
+      desugaredLogIf.params(0).value.parameters(0).value.callByName shouldBe false
+      desugaredLogIf.params(0).value.parameters(1).value.callByName shouldBe true
+
+      val desugaredSumBy = desugaredDecls(2).value.asInstanceOf[DesugaredPhase.Declaration.Def[Pos]]
+      desugaredSumBy.params(0).value.variadic.get.value.callByName shouldBe true
+
+      val checked = SemanticsTestFixture.typeCheck(source)
+      checked.hasErrors shouldBe false
+
+      val typedDecls = checked.attributed.value.asInstanceOf[TypedPhase.Block[Attributed]].declarations
+      val typedWhenTrue = typedDecls(0).value.asInstanceOf[TypedPhase.Declaration.Def[Attributed]]
+      typedWhenTrue.params(0).value.parameters(0).value.callByName shouldBe false
+      typedWhenTrue.params(1).value.parameters(0).value.callByName shouldBe true
+
+      val typedLogIf = typedDecls(1).value.asInstanceOf[TypedPhase.Declaration.Def[Attributed]]
+      typedLogIf.params(0).value.parameters(0).value.callByName shouldBe false
+      typedLogIf.params(0).value.parameters(1).value.callByName shouldBe true
+
+      val typedSumBy = typedDecls(2).value.asInstanceOf[TypedPhase.Declaration.Def[Attributed]]
+      typedSumBy.params(0).value.variadic.get.value.callByName shouldBe true
+    }
   }
 }
