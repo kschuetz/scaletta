@@ -883,6 +883,120 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
         val res = typeCheckDesugared("{ 41 + 43; \"ok\" }")
         res should haveErrorOfType[SemanticError.UnboundExpressionNotUnit]
       }
+
+      it("allows multiple sequential unbound Unit statements in a block") {
+        val attributed = typeCheck(
+          """{
+            |  def printMsg(msg: String): Unit = ();
+            |  printMsg("hello");
+            |  printMsg("world");
+            |  ();
+            |  41
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("allows explicit wildcard discard val _ = expr with non-Unit expressions") {
+        val attributed = typeCheck(
+          """{
+            |  val _ = 41 + 43;
+            |  val _ = "discarded text";
+            |  lazy val _ = (x: Int) => x + 1;
+            |  47
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("allows explicit wildcard tuple discard val (_, _) = tupleExpr with non-Unit expressions") {
+        val attributed = typeCheck(
+          """{
+            |  val (_, _) = (41, "test");
+            |  val (_, (_, _)) = ("outer", (43, true));
+            |  47
+            |}""".stripMargin
+        ).shouldSucceed
+        attributed.properType shouldBe CoreTypes.IntT
+      }
+
+      it("reports UnboundExpressionNotUnit when unbound method call returns non-Unit") {
+        val res = typeCheck(
+          """{
+            |  def getCount(): Int = 41;
+            |  getCount();
+            |  "result"
+            |}""".stripMargin
+        )
+        res should haveErrorOfType[SemanticError.UnboundExpressionNotUnit]
+        val err = res.errors.collectFirst { case Pos(e: SemanticError.UnboundExpressionNotUnit, _, _) => e }
+        err shouldBe Some(SemanticError.UnboundExpressionNotUnit(CoreTypes.IntT))
+      }
+
+      it("reports ForwardReference when unbound expression refers to a downstream declaration") {
+        val res = typeCheck(
+          """{
+            |  def log(x: Int): Unit = ();
+            |  log(nextVal);
+            |  val nextVal = 41;
+            |  nextVal
+            |}""".stripMargin
+        )
+        res should haveErrorOfType[SemanticError.ForwardReference]
+      }
+
+      it("reports UnboundExpressionNotUnit for non-Unit unbound expressions inside nested match case blocks") {
+        val res = typeCheck(
+          """{
+            |  val x = 41;
+            |  x match {
+            |    case 41 => {
+            |      43 + 47;
+            |      "match result"
+            |    }
+            |    case _ => "other"
+            |  }
+            |}""".stripMargin
+        )
+        res should haveErrorOfType[SemanticError.UnboundExpressionNotUnit]
+      }
+
+      it("reports UnboundExpressionNotUnit for non-Unit unbound expressions inside nested if branch blocks") {
+        val res = typeCheck(
+          """{
+            |  if (true) {
+            |    "not unit";
+            |    41
+            |  } else {
+            |    43
+            |  }
+            |}""".stripMargin
+        )
+        res should haveErrorOfType[SemanticError.UnboundExpressionNotUnit]
+      }
+
+      it("accumulates UnboundExpressionNotUnit errors without preventing typechecking of downstream statements") {
+        val res = typeCheck(
+          """{
+            |  41 + 43;
+            |  "second error";
+            |  val a: Int = "type mismatch";
+            |  a
+            |}""".stripMargin
+        )
+        val unboundErrors = res.errors.collect { case Pos(e: SemanticError.UnboundExpressionNotUnit, _, _) => e }
+        unboundErrors.size shouldBe 2
+        res should haveErrorOfType[SemanticError.TypeMismatch]
+      }
+
+      it("attributes exact source position span to UnboundExpressionNotUnit") {
+        val code = "{ 41 + 43; \"ok\" }"
+        val res = typeCheck(code)
+        val errPos = res.errors.collectFirst { case p@Pos(_: SemanticError.UnboundExpressionNotUnit, _, _) => p }
+        errPos.isDefined shouldBe true
+        val pos = errPos.get
+        code.slice(pos.begin.value, pos.end.value + 1) shouldBe "41 + 43"
+      }
     }
 
     describe("nested lexical scopes and coordinate attribution") {
