@@ -47,15 +47,16 @@ object ListOpsRegistration {
   def registerListOps(registry: MethodRegistry,
                       standardTypes: StandardTypes): Unit = {
     val typeA = Type.variable(0)
+    val typeB = Type.variable(1)
     val listTc = TypeApplier.fromNode(standardTypes.ListT)
     val receiverType = ReceiverType.instance(listTc.applyAll(typeA))
     val nilReceiver = ReceiverType.instance(standardTypes.NilT)
 
-    // ::(elem: A): List[A]
+    // ::(elem: B): List[B]
     registry.addMethod(
       MethodName(receiverType, CommonMethodNames.`::`),
-      Vector(FormalParameter(CommonParameterNames.elem, typeA)),
-      listTc.applyAll(typeA),
+      Vector(FormalParameter(CommonParameterNames.elem, typeB)),
+      listTc.applyAll(typeB),
       FunctionImpl.objectResult(ListStrategy.consImpl)
     )
 
@@ -67,11 +68,11 @@ object ListOpsRegistration {
       FunctionImpl.objectResult(ListStrategy.concatListImpl)
     )
 
-    // :: on Nil: (elem: A): List[A]
+    // :: on Nil: (elem: B): List[B]
     registry.addMethod(
       MethodName(nilReceiver, CommonMethodNames.`::`),
-      Vector(FormalParameter(CommonParameterNames.elem, typeA)),
-      listTc.applyAll(typeA),
+      Vector(FormalParameter(CommonParameterNames.elem, typeB)),
+      listTc.applyAll(typeB),
       FunctionImpl.objectResult(ListStrategy.consImpl)
     )
 

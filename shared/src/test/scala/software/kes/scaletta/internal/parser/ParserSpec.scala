@@ -53,6 +53,19 @@ class ParserSpec extends AnyFunSpec with Matchers with TableDrivenPropertyChecks
             input shouldParseTo expected
           }
         }
+
+        it("should parse right-associative colon-ending infix operators with right-to-left associativity") {
+          val rightAssocTests = Table(
+            ("input", "expectedAst"),
+            ("41 :: 43 :: Nil", infix(lit(41), "::", infix(lit(43), "::", ref("Nil")))),
+            ("x +: y +: z", infix(ref("x"), "+:", infix(ref("y"), "+:", ref("z")))),
+            ("a ::: b ::: c", infix(ref("a"), ":::", infix(ref("b"), ":::", ref("c"))))
+          )
+
+          forAll(rightAssocTests) { (input, expected) =>
+            input shouldParseTo expected
+          }
+        }
       }
 
       describe("Function Calls") {

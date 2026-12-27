@@ -59,7 +59,7 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
       }
 
       it("resolves chained right-associative infix operator :: on Nil") {
-        val attributed = typeCheckHof("41 :: 43 :: Nil").shouldSucceed
+        val attributed = typeCheckHof("41 :: 43 :: 47 :: Nil").shouldSucceed
         val expectedListInt = TypeApplier.fromNode(hofFixture.listT).applyAll(CoreTypes.IntT)
         attributed.properType shouldBe expectedListInt
       }
@@ -74,6 +74,38 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
         val attributed = typeCheckHof("sampleListInt() ::: Nil").shouldSucceed
         val expectedListInt = TypeApplier.fromNode(hofFixture.listT).applyAll(CoreTypes.IntT)
         attributed.properType shouldBe expectedListInt
+      }
+
+      it("resolves right-associative infix operator ::: with Nil on left and List on right") {
+        val attributed = typeCheckHof("Nil ::: sampleListInt()").shouldSucceed
+        val expectedListInt = TypeApplier.fromNode(hofFixture.listT).applyAll(CoreTypes.IntT)
+        attributed.properType shouldBe expectedListInt
+      }
+
+      it("widens collection element type to LUB for numeric types in right-associative infix operator +:") {
+        val attributed = typeCheckHof("2.5 +: sampleVectorInt()").shouldSucceed
+        val expectedVecDouble = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.DoubleT)
+        attributed.properType shouldBe expectedVecDouble
+      }
+
+      it("widens collection element type for unrelated types in right-associative infix operator ::") {
+        val attributed = typeCheckHof("\"scaletta\" :: sampleListInt()").shouldSucceed
+        val expectedListStr = TypeApplier.fromNode(hofFixture.listT).applyAll(CoreTypes.StringT)
+        attributed.properType shouldBe expectedListStr
+      }
+
+      it("supports ascription to List[Any] when prepending unrelated types with ::") {
+        val attributed = typeCheckHof("(\"scaletta\" :: sampleListInt()): List[Any]").shouldSucceed
+        val expectedListAny = TypeApplier.fromNode(hofFixture.listT).applyAll(CoreTypes.AnyT)
+        attributed.properType shouldBe expectedListAny
+      }
+
+      it("records SemanticError.NoSuchMethod when colon-ending operator is invoked on invalid receiver") {
+        typeCheckHof("41 :: 43") should haveErrorOfType[SemanticError.NoSuchMethod]
+      }
+
+      it("records SemanticError.NoSuchMethod when colon-ending operator does not exist on receiver") {
+        typeCheckHof("41 ::: sampleVectorInt()") should haveErrorOfType[SemanticError.NoSuchMethod]
       }
 
       it("resolves explicit :: method call on Nil") {

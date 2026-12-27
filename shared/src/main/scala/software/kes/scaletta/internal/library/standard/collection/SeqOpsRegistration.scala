@@ -20,6 +20,7 @@ object SeqOpsRegistration {
                     (constructor: Type.Constructor[TypeId],
                      impls: Implementations): Unit = {
     val typeA = Type.variable(0)
+    val typeB = Type.variable(1)
     val tc = TypeApplier.fromNode(constructor)
     val receiverType = ReceiverType.instance(tc.applyAll(typeA))
     val intT = standardTypes.IntT
@@ -27,17 +28,17 @@ object SeqOpsRegistration {
 
     // --- Prepending ---
     impls.prependedImpl.foreach { fn =>
-      val formalParams = Vector(FormalParameter(CommonParameterNames.elem, typeA))
+      val formalParams = Vector(FormalParameter(CommonParameterNames.elem, typeB))
       registry.addMethod(
         MethodName(receiverType, CommonMethodNames.prepended),
         formalParams,
-        tc.applyAll(typeA),
+        tc.applyAll(typeB),
         FunctionImpl.objectResult(fn)
       )
       registry.addMethod(
         MethodName(receiverType, CommonMethodNames.`+:`),
         formalParams,
-        tc.applyAll(typeA),
+        tc.applyAll(typeB),
         FunctionImpl.objectResult(fn)
       )
     }
@@ -60,17 +61,17 @@ object SeqOpsRegistration {
 
     // --- Appending ---
     impls.appendedImpl.foreach { fn =>
-      val formalParams = Vector(FormalParameter(CommonParameterNames.elem, typeA))
+      val formalParams = Vector(FormalParameter(CommonParameterNames.elem, typeB))
       registry.addMethod(
         MethodName(receiverType, CommonMethodNames.appended),
         formalParams,
-        tc.applyAll(typeA),
+        tc.applyAll(typeB),
         FunctionImpl.objectResult(fn)
       )
       registry.addMethod(
         MethodName(receiverType, CommonMethodNames.`:+`),
         formalParams,
-        tc.applyAll(typeA),
+        tc.applyAll(typeB),
         FunctionImpl.objectResult(fn)
       )
     }
@@ -107,9 +108,9 @@ object SeqOpsRegistration {
         MethodName(receiverType, CommonMethodNames.padTo),
         Vector(
           FormalParameter(CommonParameterNames.len, intT),
-          FormalParameter(CommonParameterNames.elem, typeA)
+          FormalParameter(CommonParameterNames.elem, typeB)
         ),
-        tc.applyAll(typeA),
+        tc.applyAll(typeB),
         FunctionImpl.objectResult(fn)
       )
     }
