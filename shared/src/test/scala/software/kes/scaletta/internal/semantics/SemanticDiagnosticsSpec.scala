@@ -492,6 +492,10 @@ final class SemanticDiagnosticsSpec extends AnyFunSpec with Matchers {
           "Unreachable case pattern in match expression"
         SemanticDiagnostics.formatSemanticError(SemanticError.UnsatisfiedContextRequirement(TypeId(47))) shouldBe
           "Required runtime context 'TypeId(47)' is not satisfied"
+        SemanticDiagnostics.formatSemanticError(SemanticError.SplatNonCollection(typeInt)) shouldBe
+          "Sequence argument (: _*) requires a collection type, but found TypeId(1)"
+        SemanticDiagnostics.formatSemanticError(SemanticError.UnresolvedTypeParameter(typeInt)) shouldBe
+          "Cannot resolve type parameter 'TypeId(1)' without contextual type or fallback"
       }
     }
 
