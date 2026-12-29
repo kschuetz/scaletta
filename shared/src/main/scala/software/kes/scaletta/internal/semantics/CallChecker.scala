@@ -74,11 +74,18 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
       case other =>
         val (leftAttr, s1) = checkExpr(left, scope, state, None)
         val (attrTypeArgs, sTypeArgs) = checkTypeArgs(typeArgs, s1)
+        val (rightAttr, sRight) = checkExpr(right, scope, sTypeArgs, None)
         val err = other match {
+          case LinkedInfo.Error(SemanticError.NoSuchMethod(_, opName, _)) =>
+            if (opName.endsWith(":")) SemanticError.NoSuchMethod(rightAttr.properType, opName, Vector(leftAttr.properType))
+            else SemanticError.NoSuchMethod(leftAttr.properType, opName, Vector(rightAttr.properType))
+          case LinkedInfo.Error(SemanticError.NoSuchFunction(opName, _)) =>
+            if (opName.endsWith(":")) SemanticError.NoSuchMethod(rightAttr.properType, opName, Vector(leftAttr.properType))
+            else SemanticError.NoSuchMethod(leftAttr.properType, opName, Vector(rightAttr.properType))
           case LinkedInfo.Error(e) => e
           case _ => SemanticError.UnknownIdentifier(other.toString)
         }
-        buildErrorCallInfix(leftAttr, operation, attrTypeArgs, right, begin, end, err, scope, s1)
+        buildErrorCallInfixChecked(leftAttr, operation, attrTypeArgs, rightAttr, begin, end, err, sRight)
     }
   }
 
@@ -86,6 +93,8 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                     args: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]]): Boolean = {
     if (c.paramGroups.isEmpty) {
       args.isEmpty || (args.size == 1 && args.head.value.arguments.isEmpty && args.head.value.splat.isEmpty)
+    } else if (args.isEmpty && c.paramGroups.size == 1 && c.paramGroups.head.params.isEmpty && c.paramGroups.head.variadic.isEmpty) {
+      true
     } else if (c.paramGroups.size == args.size) {
       c.paramGroups.zip(args).forall { case (pg, g) =>
         val argCount = g.value.arguments.size
@@ -123,7 +132,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
 
         id.value match {
           case LinkedInfo.StaticFunctionCandidates(name, _, candidates) =>
-            if (typeArgs.nonEmpty || candidates.exists(c => candidateMatchesArity(c, args))) {
+            if (typeArgs.nonEmpty || candidates.exists(c => candidateMatchesArity(c, args)) || !candidates.exists(c => candidateMatchesArity(c, Vector.empty))) {
               checkStandardCandidates(
                 candidates,
                 name,
@@ -135,6 +144,8 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                 args,
                 begin,
                 end,
+                id.begin,
+                id.end,
                 scope,
                 s1,
                 expectedType
@@ -157,6 +168,8 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
               args,
               begin,
               end,
+              id.begin,
+              id.end,
               scope,
               s1,
               expectedType
@@ -173,6 +186,20 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                 val err = SemanticError.UnknownIdentifier(name)
                 buildErrorCallStandard(buildRefTarget, attrTypeArgs, args, begin, end, err, id.begin, id.end, scope, s1)
             }
+
+          case LinkedInfo.Error(SemanticError.NoSuchFunction(name, _)) =>
+            buildErrorCallStandardWithArgTypes(
+              buildRefTarget,
+              attrTypeArgs,
+              args,
+              begin,
+              end,
+              argTypes => SemanticError.NoSuchFunction(name, argTypes.flatten),
+              id.begin,
+              id.end,
+              scope,
+              s1
+            )
 
           case other =>
             val err = other match {
@@ -209,6 +236,8 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
               args,
               begin,
               end,
+              nameIdent.begin,
+              nameIdent.end,
               scope,
               sQual,
               expectedType
@@ -228,6 +257,8 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                 args,
                 begin,
                 end,
+                nameIdent.begin,
+                nameIdent.end,
                 scope,
                 sQual,
                 expectedType
@@ -240,15 +271,15 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                 begin,
                 end,
                 argTypes => SemanticError.NoSuchMethod(qualType, nameStr, argTypes.flatten),
-                begin,
-                end,
+                nameIdent.begin,
+                nameIdent.end,
                 scope,
                 sQual
               )
             }
 
           case LinkedInfo.StaticFunctionCandidates(nameStr, _, candidates) =>
-            if (typeArgs.nonEmpty || candidates.exists(c => candidateMatchesArity(c, args))) {
+            if (typeArgs.nonEmpty || candidates.exists(c => candidateMatchesArity(c, args)) || !candidates.exists(c => candidateMatchesArity(c, Vector.empty))) {
               checkStandardCandidates(
                 candidates,
                 nameStr,
@@ -260,6 +291,8 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                 args,
                 begin,
                 end,
+                nameIdent.begin,
+                nameIdent.end,
                 scope,
                 sQual,
                 expectedType
@@ -269,6 +302,34 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
               val targetType = attrTarget.properType
               checkFunctionValueCall(attrTarget, targetType, typeArgs, attrTypeArgs, args, begin, end, scope, sTarget, nameStr, None, expectedType)
             }
+
+          case LinkedInfo.Error(SemanticError.NoSuchMethod(_, nameStr, _)) =>
+            buildErrorCallStandardWithArgTypes(
+              buildSelectTarget,
+              attrTypeArgs,
+              args,
+              begin,
+              end,
+              argTypes => SemanticError.NoSuchMethod(qualType, nameStr, argTypes.flatten),
+              nameIdent.begin,
+              nameIdent.end,
+              scope,
+              sQual
+            )
+
+          case LinkedInfo.Error(SemanticError.NoSuchFunction(nameStr, _)) =>
+            buildErrorCallStandardWithArgTypes(
+              buildSelectTarget,
+              attrTypeArgs,
+              args,
+              begin,
+              end,
+              argTypes => SemanticError.NoSuchMethod(qualType, nameStr, argTypes.flatten),
+              nameIdent.begin,
+              nameIdent.end,
+              scope,
+              sQual
+            )
 
           case other =>
             val err = other match {
@@ -285,17 +346,15 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
     }
   }
 
-  private def buildErrorCallInfix(leftAttr: Attributed[TypedPhase.Expression[Attributed]],
-                                  operation: Pos[LinkedPhase.Ident],
-                                  attrTypeArgs: Vector[Attributed[TypedPhase.TypeArgument[Attributed]]],
-                                  right: Pos[LinkedPhase.Expression[Pos]],
-                                  begin: CharIndex,
-                                  end: CharIndex,
-                                  err: SemanticError,
-                                  scope: UnifiedScope,
-                                  state: TypeCheckerState): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
-    val (rightAttr, sRight) = checkExpr(right, scope, state, None)
-    val sFinal = sRight.addError(Pos(err, operation.begin, operation.end))
+  private def buildErrorCallInfixChecked(leftAttr: Attributed[TypedPhase.Expression[Attributed]],
+                                         operation: Pos[LinkedPhase.Ident],
+                                         attrTypeArgs: Vector[Attributed[TypedPhase.TypeArgument[Attributed]]],
+                                         rightAttr: Attributed[TypedPhase.Expression[Attributed]],
+                                         begin: CharIndex,
+                                         end: CharIndex,
+                                         err: SemanticError,
+                                         state: TypeCheckerState): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
+    val sFinal = state.addError(Pos(err, operation.begin, operation.end))
     val typedInfo = TypedInfo.Error(err)
     val attrOp = attrIdent(typedInfo, operation.begin, operation.end, CoreTypes.NothingT)
     val attr = Attributed[TypedPhase.Expression[Attributed]](
@@ -591,8 +650,6 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                      groupIdx: Int,
                                      applicableCandidates: Vector[NativeFunctionDefinition],
                                      isMethod: Boolean,
-                                     callName: Option[String],
-                                     callPos: Option[(CharIndex, CharIndex)],
                                      currentSubs: Map[Type.Variable, ProperType[TypeId]],
                                      scope: UnifiedScope,
                                      state: TypeCheckerState): (Attributed[TypedPhase.Argument[Attributed]], ProperType[TypeId], Map[Type.Variable, ProperType[TypeId]], TypeCheckerState, Boolean) = {
@@ -606,9 +663,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
 
     val (attrVal, nextSt) = if (isConflict) {
       val (rawAttr, _) = checkExpr(arg.value.value, scope, TypeCheckerState.empty, None)
-      val err = SemanticError.AmbiguousCall(callName.getOrElse(""), applicableCandidates.size)
-      val (errBegin, errEnd) = callPos.getOrElse((arg.begin, arg.end))
-      (rawAttr, state.addError(Pos(err, errBegin, errEnd)))
+      (rawAttr, state)
     } else {
       checkArgumentWithExpected(arg.value.value, expectedType, scope, state)
     }
@@ -648,9 +703,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                                 receiverType: Option[ProperType[TypeId]],
                                                 scope: UnifiedScope,
                                                 state: TypeCheckerState,
-                                                explicitSubs: Map[Type.Variable, ProperType[TypeId]] = Map.empty,
-                                                callName: Option[String] = None,
-                                                callPos: Option[(CharIndex, CharIndex)] = None): (Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]], Vector[Vector[ProperType[TypeId]]], TypeCheckerState, Boolean) = {
+                                                explicitSubs: Map[Type.Variable, ProperType[TypeId]] = Map.empty): (Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]], Vector[Vector[ProperType[TypeId]]], TypeCheckerState, Boolean) = {
     val (applicableCandidates, initialSubs) = filterCandidatesAndInferReceiverSubs(candidates, receiverType, isMethod, explicitSubs)
 
     final case class GroupsAcc(attrGroups: Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]],
@@ -677,7 +730,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
 
       val groupRes = group.value.arguments.zipWithIndex.foldLeft(groupInit) { case (gAcc, (arg, argIdx)) =>
         val (attrArg, argType, nextSubs, nextSt, isConflict) = checkCandidateArgument(
-          arg, argIdx, groupIdx, applicableCandidates, isMethod, callName, callPos, gAcc.subs, scope, gAcc.st
+          arg, argIdx, groupIdx, applicableCandidates, isMethod, gAcc.subs, scope, gAcc.st
         )
         ArgGroupAcc(gAcc.attrArgs :+ attrArg, gAcc.argTypes :+ argType, nextSubs, nextSt, gAcc.hadConflict || isConflict)
       }
@@ -708,8 +761,6 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                      typeArgs: Vector[Pos[LinkedPhase.TypeArgument[Pos]]],
                                      attrTypeArgs: Vector[Attributed[TypedPhase.TypeArgument[Attributed]]],
                                      isMethod: Boolean,
-                                     begin: CharIndex,
-                                     end: CharIndex,
                                      state: TypeCheckerState): TypeArgsResult =
     if (typeArgs.isEmpty) {
       TypeArgsResult.Success(candidates, Map.empty, state)
@@ -727,7 +778,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
       if (matchingCandidatesWithSubs.isEmpty && candidates.nonEmpty) {
         val expectedCount = TypeUnification.extractTypeParameters(candidates.head, isMethod).size
         val err = SemanticError.TypeArgumentArityMismatch(expectedCount, explicitTypes.size)
-        val sErr = state.addError(Pos(err, begin, end))
+        val sErr = state.addError(Pos(err, typeArgs.head.begin, typeArgs.last.end))
         TypeArgsResult.ArityMismatch(err, sErr)
       } else {
         val filteredCandidates = matchingCandidatesWithSubs.map(_._1)
@@ -898,7 +949,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                    state: TypeCheckerState,
                                    expectedType: Option[ProperType[TypeId]]): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
     val leftType = leftAttr.properType
-    prepareTypeArgsAndSubs(candidates, typeArgs, attrTypeArgs, isMethod, begin, end, state) match {
+    prepareTypeArgsAndSubs(candidates, typeArgs, attrTypeArgs, isMethod, state) match {
       case TypeArgsResult.ArityMismatch(err, sCandidates) =>
         val (rightAttr, s2) = checkExpr(right, scope, sCandidates, None)
         val typedInfo = TypedInfo.Error(err)
@@ -947,8 +998,8 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
           },
           isConflict,
           applicableCandidates.size,
-          begin,
-          end,
+          operation.begin,
+          operation.end,
           s2
         )
     }
@@ -966,7 +1017,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                              scope: UnifiedScope,
                                              state: TypeCheckerState,
                                              expectedType: Option[ProperType[TypeId]]): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
-    prepareTypeArgsAndSubs(candidates, typeArgs, attrTypeArgs, isMethod = true, begin, end, state) match {
+    prepareTypeArgsAndSubs(candidates, typeArgs, attrTypeArgs, isMethod = true, state) match {
       case TypeArgsResult.ArityMismatch(err, sCandidates) =>
         val (rightAttr, s1) = checkExpr(right, scope, sCandidates, None)
         val (leftAttr, s2) = checkExpr(left, scope, s1, None)
@@ -1017,8 +1068,8 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
           },
           isConflict,
           applicableCandidates.size,
-          begin,
-          end,
+          operation.begin,
+          operation.end,
           sLeft
         )
     }
@@ -1034,10 +1085,12 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                       args: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
                                       begin: CharIndex,
                                       end: CharIndex,
+                                      errBegin: CharIndex,
+                                      errEnd: CharIndex,
                                       scope: UnifiedScope,
                                       state: TypeCheckerState,
                                       expectedType: Option[ProperType[TypeId]]): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) =
-    prepareTypeArgsAndSubs(candidates, typeArgs, attrTypeArgs, isMethod, begin, end, state) match {
+    prepareTypeArgsAndSubs(candidates, typeArgs, attrTypeArgs, isMethod, state) match {
       case TypeArgsResult.ArityMismatch(err, sCandidates) =>
         val (attrArgs, _, sArgs) = checkArgumentGroups(args, scope, sCandidates)
         val typedInfo = TypedInfo.Error(err)
@@ -1055,9 +1108,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
           receiverType,
           scope,
           sCandidates,
-          explicitSubs,
-          Some(nameStr),
-          Some((begin, end))
+          explicitSubs
         )
         resolveAndAttributeCandidateCall(
           splatCandidates,
@@ -1073,8 +1124,8 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
           },
           hadConflict,
           candidatePool.size,
-          begin,
-          end,
+          errBegin,
+          errEnd,
           sArgs
         )
     }
@@ -1244,10 +1295,11 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
       val stAfterFixedSubtypes = formalGroup.parameters.indices.foldLeft(stAfterSplat) { (st, k) =>
         alignment.winnerFixed(k) match {
           case Some(argIdx) =>
-            val actualType = argsChecked.attrArgs(argIdx).properType
+            val argExpr = argsChecked.attrArgs(argIdx).value.value
+            val actualType = argExpr.properType
             val expectedType = formalGroup.parameters(k).tpe
             if (!typeUniverse.hierarchy.isSubtype(actualType, expectedType)) {
-              st.addError(Pos(SemanticError.TypeMismatch(expectedType, actualType), begin, end))
+              st.addError(Pos(SemanticError.TypeMismatch(expectedType, actualType), argExpr.begin, argExpr.end))
             } else {
               st
             }
@@ -1259,9 +1311,10 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
       val stAfterVariadicSubtypes = formalGroup.variadic match {
         case Some(v) =>
           val stExtras = alignment.variadicPositionalIndices.foldLeft(stAfterFixedSubtypes) { (st, argIdx) =>
-            val actualType = argsChecked.attrArgs(argIdx).properType
+            val argExpr = argsChecked.attrArgs(argIdx).value.value
+            val actualType = argExpr.properType
             if (!typeUniverse.hierarchy.isSubtype(actualType, v.tpe)) {
-              st.addError(Pos(SemanticError.TypeMismatch(v.tpe, actualType), begin, end))
+              st.addError(Pos(SemanticError.TypeMismatch(v.tpe, actualType), argExpr.begin, argExpr.end))
             } else {
               st
             }
@@ -1278,7 +1331,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
           argGroup.value.splat match {
             case Some(_) =>
               val allArgTypes = argsChecked.attrArgs.map(_.properType) ++ splatElemTypeOpt.toVector
-              stAfterFixedSubtypes.addError(Pos(SemanticError.NoSuchFunction(targetName, allArgTypes), begin, end))
+              stAfterFixedSubtypes.addError(Pos(SemanticError.NoSuchFunction(targetName, allArgTypes), attrTarget.begin, attrTarget.end))
             case None =>
               stAfterFixedSubtypes
           }
@@ -1350,7 +1403,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
     } else {
       val intermediateType = unwrapFunctionType(targetType, numFormalGroups)
       val excessGroups = args.drop(numFormalGroups)
-      val (excessAttrGroups, finalType, sExcess) = checkSignaturelessGroups(intermediateType, excessGroups, scope, checkedSigGroups.st, targetName, begin, end)
+      val (excessAttrGroups, finalType, sExcess) = checkSignaturelessGroups(intermediateType, excessGroups, scope, checkedSigGroups.st, targetName, begin, end, attrTarget.begin, attrTarget.end)
       val allAttrGroups = checkedSigGroups.attrGroups ++ excessAttrGroups
       val attr = Attributed[TypedPhase.Expression[Attributed]](
         TypedPhase.Call.Standard(attrTarget, attrTypeArgs, allAttrGroups),
@@ -1367,8 +1420,8 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                             scope: UnifiedScope,
                                             state: TypeCheckerState,
                                             fnName: String,
-                                            callBegin: CharIndex,
-                                            callEnd: CharIndex): (Attributed[TypedPhase.ArgumentGroup[Attributed]], TypeCheckerState) = {
+                                            errBegin: CharIndex,
+                                            errEnd: CharIndex): (Attributed[TypedPhase.ArgumentGroup[Attributed]], TypeCheckerState) = {
     val args = group.value.arguments
     val hasSplat = group.value.splat.isDefined
     val count = args.size
@@ -1405,16 +1458,18 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
     val argTypes = argsChecked.attrArgs.map(_.properType) ++ splatElemTypeOpt.toVector
 
     val s3 = if (hasSplat) {
-      sNamed.addError(Pos(SemanticError.NoSuchFunction(fnName, argTypes), callBegin, callEnd))
+      sNamed.addError(Pos(SemanticError.NoSuchFunction(fnName, argTypes), errBegin, errEnd))
     } else if (count > paramTypes.size) {
       val firstExcess = args(paramTypes.size)
       sNamed.addError(Pos(SemanticError.TooManyArguments(fnName, paramTypes.size, count), firstExcess.begin, firstExcess.end))
     } else if (count < paramTypes.size) {
-      sNamed.addError(Pos(SemanticError.NoSuchFunction(fnName, argTypes), callBegin, callEnd))
+      sNamed.addError(Pos(SemanticError.NoSuchFunction(fnName, argTypes), errBegin, errEnd))
     } else {
-      paramTypes.zip(argTypes).foldLeft(sNamed) { case (accSt, (expected, actual)) =>
+      paramTypes.zip(argsChecked.attrArgs).foldLeft(sNamed) { case (accSt, (expected, attrArg)) =>
+        val argExpr = attrArg.value.value
+        val actual = argExpr.properType
         if (!typeUniverse.hierarchy.isSubtype(actual, expected)) {
-          accSt.addError(Pos(SemanticError.TypeMismatch(expected, actual), callBegin, callEnd))
+          accSt.addError(Pos(SemanticError.TypeMismatch(expected, actual), argExpr.begin, argExpr.end))
         } else {
           accSt
         }
@@ -1436,7 +1491,9 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                        state: TypeCheckerState,
                                        fnName: String,
                                        callBegin: CharIndex,
-                                       callEnd: CharIndex): (Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]], ProperType[TypeId], TypeCheckerState) = {
+                                       callEnd: CharIndex,
+                                       errBegin: CharIndex,
+                                       errEnd: CharIndex): (Vector[Attributed[TypedPhase.ArgumentGroup[Attributed]]], ProperType[TypeId], TypeCheckerState) = {
     @tailrec
     def go(currType: ProperType[TypeId],
            remainingGroups: Vector[Pos[LinkedPhase.ArgumentGroup[Pos]]],
@@ -1450,7 +1507,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
 
         currType match {
           case Type.Function(paramTypes, resultType) =>
-            val (attrGroup, st1) = checkSingleSignaturelessGroup(nextGroup, paramTypes, scope, st, fnName, callBegin, callEnd)
+            val (attrGroup, st1) = checkSingleSignaturelessGroup(nextGroup, paramTypes, scope, st, fnName, errBegin, errEnd)
             go(resultType, restGroups, accAttrGroups :+ attrGroup, st1)
 
           case nonCallable =>
@@ -1473,7 +1530,7 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
                                              scope: UnifiedScope,
                                              state: TypeCheckerState,
                                              fnName: String): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
-    val (attrGroups, finalType, sFinal) = checkSignaturelessGroups(targetType, args, scope, state, fnName, begin, end)
+    val (attrGroups, finalType, sFinal) = checkSignaturelessGroups(targetType, args, scope, state, fnName, begin, end, attrTarget.begin, attrTarget.end)
     val attr = Attributed[TypedPhase.Expression[Attributed]](
       TypedPhase.Call.Standard(attrTarget, attrTypeArgs, attrGroups),
       begin,
@@ -1523,6 +1580,8 @@ final class CallChecker private[semantics](typeUniverse: TypeUniverse,
           args,
           begin,
           end,
+          attrTarget.begin,
+          attrTarget.end,
           scope,
           state,
           expectedType

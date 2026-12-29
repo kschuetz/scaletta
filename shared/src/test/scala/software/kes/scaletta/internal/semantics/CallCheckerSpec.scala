@@ -1286,5 +1286,425 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
         res should haveErrorOfType[SemanticError.MissingArgument]
       }
     }
+
+    describe("diagnostic precision and error recovery fallback nodes") {
+      def sliceSpan(code: String, pos: software.kes.scaletta.internal.reporting.Pos[_]): String =
+        code.slice(pos.begin.value, pos.end.value + 1)
+
+      def findError[E <: SemanticError](res: TypeCheckingResult)(extract: SemanticError => Option[E]): software.kes.scaletta.internal.reporting.Pos[E] =
+        res.errors.foldLeft(Option.empty[software.kes.scaletta.internal.reporting.Pos[E]]) { (found, p) =>
+          found.orElse(extract(p.value).map(e => software.kes.scaletta.internal.reporting.Pos(e, p.begin, p.end)))
+        }.getOrElse(fail(s"Expected matching SemanticError, found: ${res.errors}"))
+
+      describe("method and function lookup diagnostics") {
+        it("reports NoSuchMethod with identifier span and error fallback AST for non-existent method on literal receiver") {
+          val code = "41.nonExistentMethod(43)"
+          val res = typeCheck(code)
+          val errPos = findError(res) {
+            case e: SemanticError.NoSuchMethod => Some(e)
+            case _ => None
+          }
+          errPos.value shouldBe SemanticError.NoSuchMethod(CoreTypes.IntT, "nonExistentMethod", Vector(CoreTypes.IntT))
+          sliceSpan(code, errPos) shouldBe "nonExistentMethod"
+
+          res.attributed.properType shouldBe CoreTypes.NothingT
+          res.attributed.value match {
+            case TypedPhase.Call.Standard(target, _, argGroups) =>
+              target.value match {
+                case TypedPhase.Select(qual, name) =>
+                  qual.properType shouldBe CoreTypes.IntT
+                  name.value shouldBe TypedInfo.Error(errPos.value)
+                case other => fail(s"Expected Select target, got $other")
+              }
+              argGroups.head.value.arguments.head.properType shouldBe CoreTypes.IntT
+            case other => fail(s"Expected Call.Standard fallback, got $other")
+          }
+        }
+
+        it("reports NoSuchMethod with evaluated receiver and argument types for non-existent method on expression receiver") {
+          val code = "sampleVectorInt().nonExistentMethod(43)"
+          val res = typeCheckHof(code)
+          val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
+          val errPos = findError(res) {
+            case e: SemanticError.NoSuchMethod => Some(e)
+            case _ => None
+          }
+          errPos.value shouldBe SemanticError.NoSuchMethod(expectedVecInt, "nonExistentMethod", Vector(CoreTypes.IntT))
+          sliceSpan(code, errPos) shouldBe "nonExistentMethod"
+
+          res.attributed.properType shouldBe CoreTypes.NothingT
+          res.attributed.value match {
+            case TypedPhase.Call.Standard(target, _, _) =>
+              target.value match {
+                case TypedPhase.Select(qual, name) =>
+                  qual.properType shouldBe expectedVecInt
+                  name.value shouldBe TypedInfo.Error(errPos.value)
+                case other => fail(s"Expected Select target, got $other")
+              }
+            case other => fail(s"Expected Call.Standard fallback, got $other")
+          }
+        }
+
+        it("reports NoSuchFunction with identifier span, evaluated arg types, and error fallback AST for unknown static function") {
+          val code = "nonExistentFunction(41)"
+          val res = typeCheck(code)
+          val errPos = findError(res) {
+            case e: SemanticError.NoSuchFunction => Some(e)
+            case _ => None
+          }
+          errPos.value shouldBe SemanticError.NoSuchFunction("nonExistentFunction", Vector(CoreTypes.IntT))
+          sliceSpan(code, errPos) shouldBe "nonExistentFunction"
+
+          res.attributed.properType shouldBe CoreTypes.NothingT
+          res.attributed.value match {
+            case TypedPhase.Call.Standard(target, _, argGroups) =>
+              target.value match {
+                case TypedPhase.Reference(id) =>
+                  id.value shouldBe TypedInfo.Error(errPos.value)
+                case other => fail(s"Expected Reference target, got $other")
+              }
+              argGroups.head.value.arguments.head.properType shouldBe CoreTypes.IntT
+            case other => fail(s"Expected Call.Standard fallback, got $other")
+          }
+        }
+
+        it("reports a single NoSuchFunction without cascading NotCallable when static function arity does not match") {
+          val code = "Some(41, 43)"
+          val res = typeCheckHof(code)
+          res.errors.size shouldBe 1
+          val errPos = findError(res) {
+            case e: SemanticError.NoSuchFunction => Some(e)
+            case _ => None
+          }
+          errPos.value shouldBe SemanticError.NoSuchFunction("Some", Vector(CoreTypes.IntT, CoreTypes.IntT))
+          sliceSpan(code, errPos) shouldBe "Some"
+
+          res.attributed.properType shouldBe CoreTypes.NothingT
+          res.attributed.value match {
+            case TypedPhase.Call.Standard(target, _, _) =>
+              target.value match {
+                case TypedPhase.Reference(id) =>
+                  id.value shouldBe TypedInfo.Error(errPos.value)
+                case other => fail(s"Expected Reference target, got $other")
+              }
+            case other => fail(s"Expected Call.Standard fallback, got $other")
+          }
+        }
+
+        it("reports NotCallable with call span and fallback Call.Standard AST for non-callable expression") {
+          val code = "{ val x = 41; x(43) }"
+          val res = typeCheck(code)
+          val errPos = findError(res) {
+            case e: SemanticError.NotCallable => Some(e)
+            case _ => None
+          }
+          errPos.value shouldBe SemanticError.NotCallable(CoreTypes.IntT)
+          sliceSpan(code, errPos) shouldBe "x(43)"
+
+          res.attributed.value match {
+            case TypedPhase.Block(_, result) =>
+              result.properType shouldBe CoreTypes.NothingT
+              result.value match {
+                case TypedPhase.Call.Standard(target, _, argGroups) =>
+                  target.properType shouldBe CoreTypes.IntT
+                  argGroups.head.value.arguments.head.properType shouldBe CoreTypes.IntT
+                case other => fail(s"Expected Call.Standard fallback, got $other")
+              }
+            case other => fail(s"Expected Block, got $other")
+          }
+        }
+      }
+
+      describe("overload ambiguity diagnostics") {
+        it("reports a single AmbiguousCall targeting the function identifier with TypedInfo.Error fallback") {
+          val code = "hoDivergent(x => x.toString)"
+          val res = typeCheckHof(code)
+          res.errors.size shouldBe 1
+          val errPos = findError(res) {
+            case e: SemanticError.AmbiguousCall => Some(e)
+            case _ => None
+          }
+          errPos.value.name shouldBe "hoDivergent"
+          errPos.value.candidateCount shouldBe 2
+          sliceSpan(code, errPos) shouldBe "hoDivergent"
+
+          res.attributed.properType shouldBe CoreTypes.NothingT
+          res.attributed.value match {
+            case TypedPhase.Call.Standard(target, _, _) =>
+              target.value match {
+                case TypedPhase.Reference(id) =>
+                  id.value shouldBe TypedInfo.Error(errPos.value)
+                case other => fail(s"Expected Reference target, got $other")
+              }
+            case other => fail(s"Expected Call.Standard fallback, got $other")
+          }
+        }
+
+        it("reports a single AmbiguousCall targeting the method identifier on ambiguous method overload") {
+          val code = "41.hoMethodDivergent(x => x.toString)"
+          val res = typeCheckHof(code)
+          res.errors.size shouldBe 1
+          val errPos = findError(res) {
+            case e: SemanticError.AmbiguousCall => Some(e)
+            case _ => None
+          }
+          errPos.value.name shouldBe "hoMethodDivergent"
+          sliceSpan(code, errPos) shouldBe "hoMethodDivergent"
+
+          res.attributed.properType shouldBe CoreTypes.NothingT
+          res.attributed.value match {
+            case TypedPhase.Call.Standard(target, _, _) =>
+              target.value match {
+                case TypedPhase.Select(_, name) =>
+                  name.value shouldBe TypedInfo.Error(errPos.value)
+                case other => fail(s"Expected Select target, got $other")
+              }
+            case other => fail(s"Expected Call.Standard fallback, got $other")
+          }
+        }
+      }
+
+      describe("type argument arity diagnostics") {
+        it("reports TypeArgumentArityMismatch targeting the type argument list span with TypedInfo.Error fallback") {
+          val code = "Vector.empty[Int, String]()"
+          val res = typeCheckHof(code)
+          val errPos = findError(res) {
+            case e: SemanticError.TypeArgumentArityMismatch => Some(e)
+            case _ => None
+          }
+          errPos.value shouldBe SemanticError.TypeArgumentArityMismatch(1, 2)
+          sliceSpan(code, errPos) shouldBe "Int, String"
+
+          res.attributed.properType shouldBe CoreTypes.NothingT
+          res.attributed.value match {
+            case TypedPhase.Call.Standard(target, attrTypeArgs, _) =>
+              attrTypeArgs.size shouldBe 2
+              target.value match {
+                case TypedPhase.Select(_, name) =>
+                  name.value shouldBe TypedInfo.Error(errPos.value)
+                case other => fail(s"Expected Select target, got $other")
+              }
+            case other => fail(s"Expected Call.Standard fallback, got $other")
+          }
+        }
+
+        it("reports TypeArgumentArityMismatch targeting the type argument list span when too few type arguments are given") {
+          val code = "invariantFactory[String]()"
+          val res = typeCheckHof(code)
+          val errPos = findError(res) {
+            case e: SemanticError.TypeArgumentArityMismatch => Some(e)
+            case _ => None
+          }
+          errPos.value shouldBe SemanticError.TypeArgumentArityMismatch(2, 1)
+          sliceSpan(code, errPos) shouldBe "String"
+        }
+      }
+
+      describe("argument alignment, splat, and type mismatch positional spans") {
+        it("spans the misplaced positional argument for PositionalAfterNamed") {
+          val code = "{ def f(a: Int, b: Int): Int = a + b; f(a = 41, 43) }"
+          val res = typeCheck(code)
+          val errPos = findError(res) {
+            case e: SemanticError.PositionalAfterNamed => Some(e)
+            case _ => None
+          }
+          sliceSpan(code, errPos) shouldBe "43"
+        }
+
+        it("spans the unknown parameter identifier for UnknownParameterName") {
+          val code = "{ def f(a: Int): Int = a; f(bogus = 41) }"
+          val res = typeCheck(code)
+          val errPos = findError(res) {
+            case e: SemanticError.UnknownParameterName => Some(e)
+            case _ => None
+          }
+          errPos.value shouldBe SemanticError.UnknownParameterName("bogus", "f")
+          sliceSpan(code, errPos) shouldBe "bogus"
+        }
+
+        it("spans the duplicated argument for DuplicateArgument") {
+          val code = "{ def f(a: Int, b: Int): Int = a + b; f(41, a = 43) }"
+          val res = typeCheck(code)
+          val errPos = findError(res) {
+            case e: SemanticError.DuplicateArgument => Some(e)
+            case _ => None
+          }
+          errPos.value shouldBe SemanticError.DuplicateArgument("a")
+          sliceSpan(code, errPos) shouldBe "a = 43"
+        }
+
+        it("spans the call envelope for MissingArgument") {
+          val code = "{ def f(a: Int, b: Int): Int = a + b; f(41) }"
+          val res = typeCheck(code)
+          val errPos = findError(res) {
+            case e: SemanticError.MissingArgument => Some(e)
+            case _ => None
+          }
+          errPos.value shouldBe SemanticError.MissingArgument("b", "f")
+          sliceSpan(code, errPos) shouldBe "f(41)"
+        }
+
+        it("spans the first superfluous argument for TooManyArguments") {
+          val code = "{ def f(a: Int): Int = a; f(41, 43, 47) }"
+          val res = typeCheck(code)
+          val errPos = findError(res) {
+            case e: SemanticError.TooManyArguments => Some(e)
+            case _ => None
+          }
+          errPos.value shouldBe SemanticError.TooManyArguments("f", 1, 3)
+          sliceSpan(code, errPos) shouldBe "43"
+        }
+
+        it("spans the splat token and expression for SplatNonCollection") {
+          val code = "variadicVector(41: _*)"
+          val res = typeCheckHof(code)
+          val errPos = findError(res) {
+            case e: SemanticError.SplatNonCollection => Some(e)
+            case _ => None
+          }
+          errPos.value shouldBe SemanticError.SplatNonCollection(CoreTypes.IntT)
+          sliceSpan(code, errPos) shouldBe "41: _*"
+        }
+
+        it("spans the non-conforming argument expression for TypeMismatch in signature and signatureless calls") {
+          val codeSig = "{ def f(a: Int, b: String): Int = a; f(41, 43) }"
+          val resSig = typeCheck(codeSig)
+          val errSig = findError(resSig) {
+            case e: SemanticError.TypeMismatch => Some(e)
+            case _ => None
+          }
+          errSig.value shouldBe SemanticError.TypeMismatch(CoreTypes.StringT, CoreTypes.IntT)
+          sliceSpan(codeSig, errSig) shouldBe "43"
+
+          val codeNamed = "{ def f(a: Int, b: String): Int = a; f(a = 41, b = 47) }"
+          val resNamed = typeCheck(codeNamed)
+          val errNamed = findError(resNamed) {
+            case e: SemanticError.TypeMismatch => Some(e)
+            case _ => None
+          }
+          errNamed.value shouldBe SemanticError.TypeMismatch(CoreTypes.StringT, CoreTypes.IntT)
+          sliceSpan(codeNamed, errNamed) shouldBe "47"
+
+          val codeFnVal = "{ val fn: (Int, String) => Int = (x, s) => x; fn(41, 53) }"
+          val resFnVal = typeCheck(codeFnVal)
+          val errFnVal = findError(resFnVal) {
+            case e: SemanticError.TypeMismatch => Some(e)
+            case _ => None
+          }
+          errFnVal.value shouldBe SemanticError.TypeMismatch(CoreTypes.StringT, CoreTypes.IntT)
+          sliceSpan(codeFnVal, errFnVal) shouldBe "53"
+        }
+      }
+
+      describe("infix operator failure diagnostics") {
+        it("reports NoSuchMethod spanning the operator token with fallback Call.Infix for missing left-associative operator") {
+          val code = "sampleVectorInt() +++ 43"
+          val res = typeCheckHof(code)
+          val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
+          val errPos = findError(res) {
+            case e: SemanticError.NoSuchMethod => Some(e)
+            case _ => None
+          }
+          errPos.value shouldBe SemanticError.NoSuchMethod(expectedVecInt, "+++", Vector(CoreTypes.IntT))
+          sliceSpan(code, errPos) shouldBe "+++"
+
+          res.attributed.properType shouldBe CoreTypes.NothingT
+          res.attributed.value match {
+            case TypedPhase.Call.Infix(left, op, _, right) =>
+              left.properType shouldBe expectedVecInt
+              right.properType shouldBe CoreTypes.IntT
+              op.value shouldBe TypedInfo.Error(errPos.value)
+            case other => fail(s"Expected Call.Infix fallback, got $other")
+          }
+        }
+
+        it("reports NoSuchMethod spanning the operator token with right receiver for missing right-associative operator") {
+          val code = "41 +++: sampleVectorInt()"
+          val res = typeCheckHof(code)
+          val expectedVecInt = TypeApplier.fromNode(hofFixture.vectorT).applyAll(CoreTypes.IntT)
+          val errPos = findError(res) {
+            case e: SemanticError.NoSuchMethod => Some(e)
+            case _ => None
+          }
+          errPos.value shouldBe SemanticError.NoSuchMethod(expectedVecInt, "+++:", Vector(CoreTypes.IntT))
+          sliceSpan(code, errPos) shouldBe "+++:"
+
+          res.attributed.properType shouldBe CoreTypes.NothingT
+          res.attributed.value match {
+            case TypedPhase.Call.Infix(left, op, _, right) =>
+              left.properType shouldBe CoreTypes.IntT
+              right.properType shouldBe expectedVecInt
+              op.value shouldBe TypedInfo.Error(errPos.value)
+            case other => fail(s"Expected Call.Infix fallback, got $other")
+          }
+        }
+
+        it("reports NoSuchMethod spanning the operator token for incompatible operand on existing infix operator") {
+          val code = "41 + \"invalid\""
+          val res = typeCheck(code)
+          val errPos = findError(res) {
+            case e: SemanticError.NoSuchMethod => Some(e)
+            case _ => None
+          }
+          errPos.value shouldBe SemanticError.NoSuchMethod(CoreTypes.IntT, "+", Vector(CoreTypes.StringT))
+          sliceSpan(code, errPos) shouldBe "+"
+
+          res.attributed.properType shouldBe CoreTypes.NothingT
+          res.attributed.value match {
+            case TypedPhase.Call.Infix(left, op, _, right) =>
+              left.properType shouldBe CoreTypes.IntT
+              right.properType shouldBe CoreTypes.StringT
+              op.value shouldBe TypedInfo.Error(errPos.value)
+            case other => fail(s"Expected Call.Infix fallback, got $other")
+          }
+        }
+      }
+
+      describe("recovery and multi-error accumulation") {
+        it("accumulates type argument resolution errors alongside method lookup and argument errors") {
+          val code = "41.nonExistent[UnknownType](missingArg)"
+          val res = typeCheck(code)
+          res should haveErrorOfType[SemanticError.TypeResolution]
+          res should haveErrorOfType[SemanticError.UnknownIdentifier]
+          res should haveErrorOfType[SemanticError.NoSuchMethod]
+        }
+
+        it("accumulates operand errors alongside missing infix operator error") {
+          val code = "missingLeft +++ missingRight"
+          val res = typeCheck(code)
+          res.errors.count(_.value.isInstanceOf[SemanticError.UnknownIdentifier]) shouldBe 2
+          res should haveErrorOfType[SemanticError.NoSuchMethod]
+        }
+
+        it("accumulates TypeArgumentArityMismatch alongside nested argument errors") {
+          val code = "sampleVectorInt().map[Int, String](missingArg)"
+          val res = typeCheckHof(code)
+          res should haveErrorOfType[SemanticError.TypeArgumentArityMismatch]
+          res should haveErrorOfType[SemanticError.UnknownIdentifier]
+        }
+
+        it("continues type checking surrounding block statements after erroneous calls") {
+          val code =
+            """{
+              |  val badCall = 41.nonExistentMethod(missingArg);
+              |  val okVal = 43 + 47;
+              |  val badType: String = okVal;
+              |  okVal
+              |}""".stripMargin
+          val res = typeCheck(code)
+          res should haveErrorOfType[SemanticError.NoSuchMethod]
+          res should haveErrorOfType[SemanticError.UnknownIdentifier]
+          res should haveErrorOfType[SemanticError.TypeMismatch]
+
+          res.attributed.properType shouldBe CoreTypes.IntT
+          res.attributed.value match {
+            case TypedPhase.Block(decls, result) =>
+              decls.size shouldBe 3
+              result.properType shouldBe CoreTypes.IntT
+            case other => fail(s"Expected Block, got $other")
+          }
+        }
+      }
+    }
   }
 }
