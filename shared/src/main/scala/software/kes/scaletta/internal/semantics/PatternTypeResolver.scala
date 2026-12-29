@@ -14,7 +14,12 @@ private[semantics] final class PatternTypeResolver(typeUniverse: TypeUniverse) {
         case Some(typeConstructor) =>
           val targetArguments = typeArguments(targetType)
           val arguments = if (targetArguments.size == typeConstructor.parameters.size) {
-            targetArguments
+            val inferredType = TypeApplier.fromNode(typeConstructor).applyAll(targetArguments: _*)
+            if (hierarchy.isSubtype(inferredType, targetType)) {
+              targetArguments
+            } else {
+              Vector.fill(typeConstructor.parameters.size)(Type.Top: Type[TypeId])
+            }
           } else {
             Vector.fill(typeConstructor.parameters.size)(Type.Top: Type[TypeId])
           }
@@ -57,7 +62,7 @@ private[semantics] final class PatternTypeResolver(typeUniverse: TypeUniverse) {
           s1 == s2
         case _ =>
           val glb = hierarchy.greatestLowerBound(left, right)
-          glb != Type.Bottom && !glb.isInstanceOf[Type.Intersection[TypeId]]
+          glb != Type.Bottom
       }
     }
 

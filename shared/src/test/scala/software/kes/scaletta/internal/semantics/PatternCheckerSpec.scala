@@ -13,6 +13,7 @@ import software.kes.scaletta.internal.reporting.{CharIndex, LineMap, LineMapBuil
 import software.kes.scaletta.internal.runtime.CoreTypes
 import software.kes.scaletta.internal.scanner.{IdentifierPolicy, Scanner}
 import software.kes.scaletta.internal.semantics.LocalBindingKind.PatternBinding
+import software.kes.scaletta.internal.types.TypeResolutionError
 
 final class PatternCheckerSpec extends AnyFunSpec with Matchers {
   private val scaletta: ScalettaFacade = Scaletta.create().asInstanceOf[ScalettaFacade]
@@ -48,6 +49,9 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
   private def tuple(elements: Pos[LinkedPhase.Pattern[Pos]]*): Pos[LinkedPhase.Pattern[Pos]] =
     pos(LinkedPhase.Pattern.Tuple[Pos](elements.toVector))
 
+  private def product(name: String, args: Pos[LinkedPhase.Pattern[Pos]]*): Pos[LinkedPhase.Pattern[Pos]] =
+    pos(LinkedPhase.Pattern.Product[Pos](pos(Left(TypeResolutionError.NotAProperType(name))), args.toVector))
+
   private def typed(inner: Pos[LinkedPhase.Pattern[Pos]], target: ProperType[TypeId]): Pos[LinkedPhase.Pattern[Pos]] =
     pos(LinkedPhase.Pattern.Typed[Pos](inner, pos(Right(target))))
 
@@ -76,6 +80,14 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
     scaletta.universe.typeUniverse.nameIndex.get(optionName) match {
       case Some(constructor: Type.Constructor[TypeId]) => TypeApplier.fromNode(constructor).applyAll(argument)
       case other => fail(s"Expected Option type constructor, got $other")
+    }
+  }
+
+  private def listType(argument: ProperType[TypeId]): ProperType[TypeId] = {
+    val listName = Packages.scalettaCollection.qualify(StandardTypes.names.ListT)
+    scaletta.universe.typeUniverse.nameIndex.get(listName) match {
+      case Some(constructor: Type.Constructor[TypeId]) => TypeApplier.fromNode(constructor).applyAll(argument)
+      case other => fail(s"Expected List type constructor, got $other")
     }
   }
 
@@ -166,7 +178,8 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
         val pattern: Pos[LinkedPhase.Pattern[Pos]] =
           pos(LinkedPhase.Pattern.Tuple[Pos](Vector(local("left"), local("right"))))
 
-        checker.typePattern(pattern, tupleType) shouldBe a[Left[_, _]]
+        checker.typePattern(pattern, tupleType) shouldBe
+          Left(SemanticError.TypeMismatch(tupleType, Type.tuple(Type.Top, Type.Top)))
       }
 
       it("rejects tuple patterns when one union alternative is not a tuple") {
@@ -197,6 +210,46 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
 
         checker.typePattern(literalBoolean(true), CoreTypes.IntT) shouldBe
           Left(SemanticError.TypeMismatch(CoreTypes.IntT, CoreTypes.BooleanT))
+      }
+
+      it("preserves potentially overlapping reference types when narrowing typed patterns") {
+        val targetType = CoreTypes.StringT
+        val ascribedType = optionType(CoreTypes.IntT)
+        val narrowedType = scaletta.universe.typeUniverse.hierarchy
+          .greatestLowerBound(targetType, ascribedType).asInstanceOf[ProperType[TypeId]]
+
+        checker.typePattern(typed(local("value"), ascribedType), targetType) shouldBe
+          Right(Map("value" -> narrowedType))
+      }
+
+      it("does not infer product arguments from an unrelated generic target") {
+        val pattern = product("Some", local("value"))
+
+        checker.typePattern(pattern, listType(CoreTypes.StringT)) shouldBe
+          Right(Map("value" -> Type.Top))
+      }
+
+      it("recovers with top-typed bindings when a product constructor cannot be resolved") {
+        val targetType = optionType(CoreTypes.IntT)
+        checker.typePattern(product("UnknownProduct", local("value")), targetType) shouldBe
+          Right(Map("value" -> Type.Top))
+
+        val missingMetadata: Pos[LinkedPhase.Pattern[Pos]] =
+          pos(LinkedPhase.Pattern.Product[Pos](pos(Right(CoreTypes.IntT)), Vector(local("value"))))
+        checker.typePattern(missingMetadata, CoreTypes.IntT) shouldBe Right(Map("value" -> Type.Top))
+      }
+
+      it("rejects product patterns whose arity does not match the constructor") {
+        checker.typePattern(product("Some"), optionType(CoreTypes.IntT)) shouldBe a[Left[_, _]]
+        checker.typePattern(product("Some", local("first"), local("second")), optionType(CoreTypes.IntT)) shouldBe
+          a[Left[_, _]]
+      }
+
+      it("detects duplicate bindings nested in product patterns") {
+        val targetType = optionType(Type.tuple(CoreTypes.IntT, CoreTypes.StringT))
+        val pattern = product("Some", tuple(local("value"), local("value")))
+
+        checker.typePattern(pattern, targetType) shouldBe Left(SemanticError.DuplicateDefinition("value"))
       }
 
       it("types product patterns and binds generic field types") {

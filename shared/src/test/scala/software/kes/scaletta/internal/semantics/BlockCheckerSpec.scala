@@ -190,6 +190,12 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
       it("reports DuplicateDefinition for duplicate bindings in pattern destructuring") {
         typeCheck("{ val (x, x) = (41, 43); x }") should haveErrorOfType[SemanticError.DuplicateDefinition]
         typeCheck("{ lazy val (x, x) = (41, 43); x }") should haveErrorOfType[SemanticError.DuplicateDefinition]
+        typeCheckHof(
+          """(Some((41, 43)): Option[(Int, Int)]) match {
+            |  case Some((x, x)) => x
+            |  case _ => 0
+            |}""".stripMargin
+        ) should haveErrorOfType[SemanticError.DuplicateDefinition]
       }
 
       it("resolves sequential method chaining on unannotated val bindings") {
