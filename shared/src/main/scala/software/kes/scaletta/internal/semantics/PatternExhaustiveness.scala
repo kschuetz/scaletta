@@ -72,6 +72,12 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
       matrix.nonEmpty
     } else if (query.isEmpty) {
       false
+    } else if (matrix.exists { row =>
+      row.size == targetTypes.size && row.zip(targetTypes).forall {
+        case (pattern, targetType) => isTotalOnOpenType(pattern, targetType)
+      }
+    }) {
+      true
     } else {
       val targetType = targetTypes.head
       val pattern = unwrapAs(query.head)
@@ -85,11 +91,15 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
                 case None => true
                 case Some(queryPatterns) =>
                   val specializedMatrix = specializeRows(matrix, constructor)
-                  isCovered(
-                    specializedMatrix,
-                    queryPatterns ++ query.tail,
-                    constructor.argumentTypes ++ targetTypes.tail
-                  )
+                  if (specializedMatrix.isEmpty) {
+                    false
+                  } else {
+                    isCovered(
+                      specializedMatrix,
+                      queryPatterns ++ query.tail,
+                      constructor.argumentTypes ++ targetTypes.tail
+                    )
+                  }
               }
             }
           }
@@ -292,14 +302,24 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
           simpleTypeName(targetType)
         )))
       case Some(PatternTypeInfo.Sum(constructors, labels)) =>
-        val alternatives = constructors.zipWithIndex.foldLeft(Vector.empty[Constructor]) {
-          case (result, (template, index)) =>
+        val alternatives = constructors.zipWithIndex.foldLeft(Option(Vector.empty[Constructor])) {
+          case (Some(result), (template, index)) =>
             val alternative = substituteType(template, targetType)
-            val fields = productFieldTypes(alternative).getOrElse(Vector.empty)
-            val label = labels.lift(index).getOrElse(simpleTypeName(alternative))
-            result :+ productConstructor(alternative, fields.size, label, fields)
+            val fields = productFieldTypes(alternative).orElse {
+              alternative match {
+                case Type.Singleton(_) => Some(Vector.empty)
+                case _ => None
+              }
+            }
+            fields match {
+              case Some(fieldTypes) =>
+                val label = labels.lift(index).getOrElse(simpleTypeName(alternative))
+                Some(result :+ productConstructor(alternative, fieldTypes.size, label, fieldTypes))
+              case None => None
+            }
+          case (None, _) => None
         }
-        Some(alternatives)
+        alternatives
       case _ => None
     }
   }
@@ -400,6 +420,8 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
                           targetTypes: Vector[ProperType[TypeId]]): Option[Vector[String]] = {
     if (targetTypes.isEmpty) {
       if (matrix.isEmpty) Some(Vector.empty) else None
+    } else if (isCovered(matrix, Vector(wildcard), targetTypes)) {
+      None
     } else {
       val targetType = targetTypes.head
       finiteConstructors(targetType) match {
@@ -409,11 +431,16 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
               case some@Some(_) => some
               case None =>
                 val specializedMatrix = specializeRows(matrix, constructor)
-                findMissing(specializedMatrix, constructor.argumentTypes ++ targetTypes.tail).map { witness =>
-                  val argumentCount = constructor.argumentTypes.size
-                  val arguments = witness.take(argumentCount)
-                  val remaining = witness.drop(argumentCount)
-                  renderConstructor(constructor, arguments) +: remaining
+                if (specializedMatrix.isEmpty) {
+                  val arguments = Vector.fill(constructor.argumentTypes.size)("_")
+                  Some(renderConstructor(constructor, arguments) +: Vector.fill(targetTypes.tail.size)("_"))
+                } else {
+                  findMissing(specializedMatrix, constructor.argumentTypes ++ targetTypes.tail).map { witness =>
+                    val argumentCount = constructor.argumentTypes.size
+                    val arguments = witness.take(argumentCount)
+                    val remaining = witness.drop(argumentCount)
+                    renderConstructor(constructor, arguments) +: remaining
+                  }
                 }
             }
           }

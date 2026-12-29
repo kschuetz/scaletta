@@ -13,7 +13,7 @@ import software.kes.scaletta.internal.reporting.{CharIndex, LineMap, LineMapBuil
 import software.kes.scaletta.internal.runtime.CoreTypes
 import software.kes.scaletta.internal.scanner.{IdentifierPolicy, Scanner}
 import software.kes.scaletta.internal.semantics.LocalBindingKind.PatternBinding
-import software.kes.scaletta.internal.types.TypeResolutionError
+import software.kes.scaletta.internal.types.{TypeResolutionError, TypeUniverse}
 
 final class PatternCheckerSpec extends AnyFunSpec with Matchers {
   private val scaletta: ScalettaFacade = Scaletta.create().asInstanceOf[ScalettaFacade]
@@ -349,6 +349,72 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
     }
 
     describe("match coverage") {
+      it("does not treat missing product metadata as a zero-field constructor") {
+        val typeUniverse = scaletta.universe.typeUniverse
+        val someName = Packages.scaletta.qualify(StandardTypes.names.SomeT)
+        val someConstructor = typeUniverse.nameIndex.get(someName) match {
+          case Some(constructor: Type.Constructor[TypeId]) => constructor
+          case other => fail(s"Expected Some type constructor, got $other")
+        }
+        val missingProductMetadata = typeUniverse.typeInfoMap.updated(
+          someConstructor.name,
+          typeUniverse.typeInfoMap(someConstructor.name).copy(patternTypeInfo = None)
+        )
+        val incompleteMetadataUniverse = new TypeUniverse(
+          typeUniverse.nameIndex,
+          typeUniverse.hierarchy,
+          missingProductMetadata,
+          typeUniverse.staticSingletonInfoMap
+        )
+        incompleteMetadataUniverse.getPatternTypeInfo(someConstructor.name) shouldBe None
+        val cases = linkedCases("None match { case Some(41) => 1 }") :+ clause(nonePattern)
+
+        new PatternExhaustiveness(incompleteMetadataUniverse)
+          .analyze(optionType(CoreTypes.IntT), cases).errors should not be empty
+      }
+
+      it("terminates coverage analysis for recursive sealed constructor fields") {
+        val typeUniverse = scaletta.universe.typeUniverse
+        val optionName = Packages.scaletta.qualify(StandardTypes.names.OptionT)
+        val someName = Packages.scaletta.qualify(StandardTypes.names.SomeT)
+        val noneName = Packages.scaletta.qualify(StandardTypes.names.NoneT)
+        val optionConstructor = typeUniverse.nameIndex.get(optionName) match {
+          case Some(constructor: Type.Constructor[TypeId]) => constructor
+          case other => fail(s"Expected Option type constructor, got $other")
+        }
+        val someConstructor = typeUniverse.nameIndex.get(someName) match {
+          case Some(constructor: Type.Constructor[TypeId]) => constructor
+          case other => fail(s"Expected Some type constructor, got $other")
+        }
+        val noneType = typeUniverse.nameIndex.get(noneName) match {
+          case Some(singleton: Type.Singleton[TypeId]) => singleton
+          case other => fail(s"Expected None singleton type, got $other")
+        }
+        val recursiveField = TypeApplier.fromNode(optionConstructor).applyAll(Type.variable(0))
+        val recursiveSome = TypeApplier.fromNode(someConstructor).applyAll(recursiveField)
+        val recursiveTypeInfo = typeUniverse.typeInfoMap
+          .updated(optionConstructor.name, typeUniverse.typeInfoMap(optionConstructor.name).withPatternTypeInfo(
+            PatternTypeInfo.Sum(Vector(recursiveSome, noneType), Vector("Some(_)", "None"))
+          ))
+          .updated(someConstructor.name, typeUniverse.typeInfoMap(someConstructor.name).withPatternTypeInfo(
+            PatternTypeInfo.Product(Vector(recursiveField))
+          ))
+        val recursiveUniverse = new TypeUniverse(
+          typeUniverse.nameIndex,
+          typeUniverse.hierarchy,
+          recursiveTypeInfo,
+          typeUniverse.staticSingletonInfoMap
+        )
+
+        val recursiveExhaustiveness = new PatternExhaustiveness(recursiveUniverse)
+        val recursiveOptionType = optionType(CoreTypes.IntT)
+        recursiveExhaustiveness
+          .analyze(recursiveOptionType, Vector(clause(nonePattern))).errors should not be empty
+
+        val complete = linkedCases("None match { case Some(_) => 1 }") :+ clause(nonePattern)
+        recursiveExhaustiveness.analyze(recursiveOptionType, complete).errors shouldBe empty
+      }
+
       it("recognizes both Boolean literals and reports the missing literal") {
         checker.checkMatchExhaustiveness(CoreTypes.BooleanT,
           Vector(clause(literalBoolean(true)), clause(literalBoolean(false)))) shouldBe empty
@@ -371,6 +437,18 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
         checker.checkMatchExhaustiveness(Type.union(CoreTypes.IntT, CoreTypes.StringT), incomplete) should contain(
           SemanticError.InexhaustiveMatch("missing: String")
         )
+      }
+
+      it("does not double-count overlapping union slices") {
+        val overlappingUnion = Type.union(CoreTypes.IntT, Type.TopValue)
+        val complete = Vector(
+          clause(typed(wildcard, CoreTypes.IntT)),
+          clause(typed(wildcard, Type.TopValue))
+        )
+        checker.checkMatchExhaustiveness(overlappingUnion, complete) shouldBe empty
+
+        val incomplete = Vector(clause(typed(wildcard, CoreTypes.IntT)))
+        checker.checkMatchExhaustiveness(overlappingUnion, incomplete) should not be empty
       }
 
       it("covers Option constructors and reports a missing constructor") {
@@ -403,6 +481,20 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
         )
       }
 
+      it("preserves coverage through nested Option products") {
+        val nestedOptionType = optionType(optionType(CoreTypes.BooleanT))
+        val nestedBooleanCases = linkedCases(
+          "None match { case Some(Some(true)) => 1; case Some(Some(false)) => 2 }"
+        )
+        val innerNoneCase = clause(product("Some", nonePattern))
+        val complete = nestedBooleanCases ++ Vector(innerNoneCase, clause(nonePattern))
+        checker.checkMatchExhaustiveness(nestedOptionType, complete) shouldBe empty
+
+        val incomplete = linkedCases("None match { case Some(Some(true)) => 1 }") ++
+          Vector(innerNoneCase, clause(nonePattern))
+        checker.checkMatchExhaustiveness(nestedOptionType, incomplete) should not be empty
+      }
+
       it("handles tuple decomposition and synthesizes missing tuple component witnesses") {
         val tupleType = Type.tuple(CoreTypes.BooleanT, CoreTypes.IntT)
         val complete = Vector(
@@ -419,6 +511,22 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
         )
       }
 
+      it("assembles Boolean tuple coverage across multiple matrix rows") {
+        val tupleType = Type.tuple(CoreTypes.BooleanT, CoreTypes.BooleanT)
+        val complete = Vector(
+          clause(tuple(literalBoolean(true), literalBoolean(true))),
+          clause(tuple(literalBoolean(true), literalBoolean(false))),
+          clause(tuple(literalBoolean(false), wildcard))
+        )
+        checker.checkMatchExhaustiveness(tupleType, complete) shouldBe empty
+
+        val incomplete = Vector(
+          clause(tuple(literalBoolean(true), literalBoolean(true))),
+          clause(tuple(literalBoolean(false), wildcard))
+        )
+        checker.checkMatchExhaustiveness(tupleType, incomplete) should not be empty
+      }
+
       it("verifies open types require total fallback patterns and generates wildcard witnesses") {
         val openCasesIncomplete = Vector(clause(literalInt(41)), clause(literalInt(43)))
         checker.checkMatchExhaustiveness(CoreTypes.IntT, openCasesIncomplete) should contain(
@@ -427,6 +535,12 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
 
         val openCasesComplete = Vector(clause(literalInt(41)), clause(wildcard))
         checker.checkMatchExhaustiveness(CoreTypes.IntT, openCasesComplete) shouldBe empty
+
+        val openStringCasesIncomplete = Vector(clause(literalString("forty-one")))
+        checker.checkMatchExhaustiveness(CoreTypes.StringT, openStringCasesIncomplete) should not be empty
+
+        val openStringCasesComplete = Vector(clause(literalString("forty-one")), clause(wildcard))
+        checker.checkMatchExhaustiveness(CoreTypes.StringT, openStringCasesComplete) shouldBe empty
       }
 
       it("verifies Unit type coverage and reports missing Unit witness") {
@@ -465,6 +579,16 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
 
         checker.checkMatchExhaustiveness(CoreTypes.IntT,
           Vector(clause(wildcard, Some(guard)), clause(wildcard))) shouldBe empty
+
+        checker.checkMatchExhaustiveness(CoreTypes.IntT,
+          Vector(clause(wildcard), clause(literalInt(43), Some(guard)))) should contain(
+          SemanticError.UnreachableCase()
+        )
+
+        val guardedDuplicate = checker.checkMatchExhaustiveness(CoreTypes.IntT,
+          Vector(clause(literalInt(41), Some(guard)), clause(literalInt(41))))
+        guardedDuplicate should contain(SemanticError.InexhaustiveMatch("missing: _"))
+        guardedDuplicate should not contain SemanticError.UnreachableCase()
       }
     }
   }

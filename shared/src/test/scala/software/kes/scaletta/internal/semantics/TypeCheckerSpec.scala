@@ -305,6 +305,15 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
         ) should haveErrorOfType[SemanticError.InexhaustiveMatch]
       }
 
+      it("reports a guarded case as unreachable after an unguarded total case") {
+        typeCheck(
+          """41 match {
+            |  case _ => "first"
+            |  case x if true => "second"
+            |}""".stripMargin
+        ) should haveErrorOfType[SemanticError.UnreachableCase]
+      }
+
       it("computes least upper bound of diverse case body types") {
         val res = typeCheck(
           """41 match {
