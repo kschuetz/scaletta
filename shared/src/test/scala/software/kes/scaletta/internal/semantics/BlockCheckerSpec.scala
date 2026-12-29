@@ -157,14 +157,27 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
       }
 
       it("reports RefutableValPattern for refutable literal and compound patterns in val declarations") {
-        typeCheck("{ val 41 = 43; 47 }") should haveErrorOfType[SemanticError.RefutableValPattern]
+        val refutableVal = typeCheck("{ val 41 = 43; 47 }")
+        refutableVal should haveErrorOfType[SemanticError.RefutableValPattern]
+        val valPatternError = refutableVal.shouldFail.head
+        valPatternError.begin shouldBe CharIndex(6)
+        valPatternError.end shouldBe CharIndex(7)
         typeCheck("{ val (x, 41) = (43, 47); x }") should haveErrorOfType[SemanticError.RefutableValPattern]
         typeCheckHof("{ val Some(x) = Some(41); x }") should haveErrorOfType[SemanticError.RefutableValPattern]
         typeCheck("{ val x: Int = 41: Any; x }") should haveErrorOfType[SemanticError.RefutableValPattern]
-        typeCheck("{ lazy val 41 = 43; 47 }") should haveErrorOfType[SemanticError.RefutableValPattern]
+        val refutableLazyVal = typeCheck("{ lazy val 41 = 43; 47 }")
+        refutableLazyVal should haveErrorOfType[SemanticError.RefutableValPattern]
+        val lazyPatternError = refutableLazyVal.shouldFail.head
+        lazyPatternError.begin shouldBe CharIndex(11)
+        lazyPatternError.end shouldBe CharIndex(12)
         typeCheck("{ lazy val (x, 41) = (43, 47); x }") should haveErrorOfType[SemanticError.RefutableValPattern]
         typeCheckHof("{ lazy val Some(x) = Some(41); x }") should haveErrorOfType[SemanticError.RefutableValPattern]
         typeCheck("{ lazy val x: Int = 41: Any; x }") should haveErrorOfType[SemanticError.RefutableValPattern]
+
+        val incompatibleTypedVal = typeCheck("{ val value: Int = \"hello\"; value }")
+        val incompatibleErrors = incompatibleTypedVal.shouldFail
+        incompatibleErrors.exists(_.value.isInstanceOf[SemanticError.TypeMismatch]) shouldBe true
+        incompatibleErrors.exists(_.value.isInstanceOf[SemanticError.RefutableValPattern]) shouldBe false
       }
 
       it("accepts total patterns in val and lazy val declarations") {

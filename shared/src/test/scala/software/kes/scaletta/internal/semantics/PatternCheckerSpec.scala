@@ -46,6 +46,9 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
   private def literalUnit: Pos[LinkedPhase.Pattern[Pos]] =
     pos(LinkedPhase.Pattern.Literal[Pos](pos(LinkedPhase.Literal.UnitLiteral[Pos]())))
 
+  private def literalNull: Pos[LinkedPhase.Pattern[Pos]] =
+    pos(LinkedPhase.Pattern.Literal[Pos](pos(LinkedPhase.Literal.Null[Pos]())))
+
   private def tuple(elements: Pos[LinkedPhase.Pattern[Pos]]*): Pos[LinkedPhase.Pattern[Pos]] =
     pos(LinkedPhase.Pattern.Tuple[Pos](elements.toVector))
 
@@ -288,6 +291,48 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
       it("accepts total typed patterns when target type is a subtype of ascribed type") {
         checker.checkValPatternIrrefutable(typed(local("value"), Type.Top), CoreTypes.IntT) shouldBe None
         checker.checkValPatternIrrefutable(typed(local("value"), CoreTypes.IntT), CoreTypes.IntT) shouldBe None
+      }
+
+      it("preserves union alternatives when checking nested tuple fields") {
+        val nestedTuple = Type.tuple(CoreTypes.IntT, Type.tuple(CoreTypes.BooleanT, CoreTypes.StringT))
+        val nestedPattern = tuple(typed(wildcard, CoreTypes.LongT), tuple(wildcard, wildcard))
+
+        checker.checkValPatternIrrefutable(nestedPattern,
+          Type.tuple(Type.union(CoreTypes.IntT, CoreTypes.LongT), Type.tuple(CoreTypes.BooleanT, CoreTypes.StringT))) should not be empty
+        checker.checkValPatternIrrefutable(tuple(wildcard, tuple(wildcard, wildcard)),
+          Type.union(nestedTuple, Type.tuple(CoreTypes.LongT, Type.tuple(CoreTypes.BooleanT, CoreTypes.StringT)))) shouldBe None
+      }
+
+      it("recursively checks nested fields of a single-constructor product") {
+        val somePattern = linkedCases("None match { case Some((left, right)) => 1 }").head.value.pattern
+        val productId = somePattern.value match {
+          case LinkedPhase.Pattern.Product(typeId, _) => typeId
+          case other => fail(s"Expected a product pattern, got $other")
+        }
+        val someType = optionType(Type.tuple(CoreTypes.IntT, CoreTypes.StringT))
+        val exactProductType = checker.productType(productId.value, someType).getOrElse(fail("Missing Some product type"))
+        val partialProduct: Pos[LinkedPhase.Pattern[Pos]] = pos(LinkedPhase.Pattern.Product[Pos](
+          productId,
+          Vector(tuple(literalInt(41), wildcard))
+        ))
+
+        checker.checkValPatternIrrefutable(somePattern, exactProductType) shouldBe None
+        checker.checkValPatternIrrefutable(somePattern, someType) should not be empty
+        checker.checkValPatternIrrefutable(partialProduct, exactProductType) should not be empty
+        checker.checkValPatternIrrefutable(product("Some", wildcard), someType) should not be empty
+      }
+
+      it("accepts only Unit and BottomRef for their matching literal patterns") {
+        checker.checkValPatternIrrefutable(literalUnit, CoreTypes.UnitT) shouldBe None
+        checker.checkValPatternIrrefutable(literalUnit, CoreTypes.IntT) should not be empty
+        checker.checkValPatternIrrefutable(literalNull, CoreTypes.NullT) shouldBe None
+        checker.checkValPatternIrrefutable(literalNull, Type.Top) should not be empty
+      }
+
+      it("does not add an irrefutability error after typed-pattern type recovery") {
+        val incompatible = typed(wildcard, CoreTypes.IntT)
+        checker.checkValPatternIrrefutable(incompatible, CoreTypes.StringT) shouldBe None
+        checker.checkValPatternIrrefutable(incompatible, CoreTypes.NothingT) shouldBe None
       }
 
       it("rejects a constructor pattern on Option") {

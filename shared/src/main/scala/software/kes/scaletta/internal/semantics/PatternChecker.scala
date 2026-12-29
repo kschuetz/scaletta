@@ -234,12 +234,29 @@ final class PatternChecker private[scaletta](typeUniverse: TypeUniverse) {
       } else {
         val combined = allTupleTypes.tail.foldLeft(allTupleTypes.head) { (current, next) =>
           current.zip(next).foldLeft(Vector.empty[ProperType[TypeId]]) { case (result, (left, right)) =>
-            result :+ hierarchy.leastUpperBound(left, right).asInstanceOf[ProperType[TypeId]]
+            result :+ mergeUnionAlternatives(left, right)
           }
         }
         Some(combined)
       }
     case _ => None
+  }
+
+  private def mergeUnionAlternatives(left: ProperType[TypeId],
+                                     right: ProperType[TypeId]): ProperType[TypeId] = {
+    def appendAlternatives(acc: Vector[ProperType[TypeId]], candidate: ProperType[TypeId]): Vector[ProperType[TypeId]] =
+      candidate match {
+        case Type.Union(types) => types.toVector.foldLeft(acc)(appendAlternatives)
+        case _ if acc.contains(candidate) => acc
+        case _ => acc :+ candidate
+      }
+
+    val alternatives = appendAlternatives(appendAlternatives(Vector.empty, left), right)
+    alternatives match {
+      case Vector(single) => single
+      case first +: second +: rest => Type.union(first, second, rest: _*)
+      case _ => left
+    }
   }
 
   private def tuplePatternType(arity: Int): ProperType[TypeId] = {
