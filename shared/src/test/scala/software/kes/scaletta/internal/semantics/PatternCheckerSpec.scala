@@ -13,7 +13,8 @@ import software.kes.scaletta.internal.reporting.{CharIndex, LineMap, LineMapBuil
 import software.kes.scaletta.internal.runtime.CoreTypes
 import software.kes.scaletta.internal.scanner.{IdentifierPolicy, Scanner}
 import software.kes.scaletta.internal.semantics.LocalBindingKind.PatternBinding
-import software.kes.scaletta.internal.types.{TypeResolutionError, TypeUniverse}
+import software.kes.scaletta.internal.types.{AdjacencyTypeHierarchy, TypeResolutionError, TypeUniverse}
+import software.kes.scaletta.util.NonEmptyVector
 
 final class PatternCheckerSpec extends AnyFunSpec with Matchers {
   private val scaletta: ScalettaFacade = Scaletta.create().asInstanceOf[ScalettaFacade]
@@ -55,6 +56,9 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
   private def product(name: String, args: Pos[LinkedPhase.Pattern[Pos]]*): Pos[LinkedPhase.Pattern[Pos]] =
     pos(LinkedPhase.Pattern.Product[Pos](pos(Left(TypeResolutionError.NotAProperType(name))), args.toVector))
 
+  private def product(productType: ProperType[TypeId], args: Pos[LinkedPhase.Pattern[Pos]]*): Pos[LinkedPhase.Pattern[Pos]] =
+    pos(LinkedPhase.Pattern.Product[Pos](pos(Right(productType)), args.toVector))
+
   private def typed(inner: Pos[LinkedPhase.Pattern[Pos]], target: ProperType[TypeId]): Pos[LinkedPhase.Pattern[Pos]] =
     pos(LinkedPhase.Pattern.Typed[Pos](inner, pos(Right(target))))
 
@@ -87,6 +91,72 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
       case Some(constructor: Type.Constructor[TypeId]) => TypeApplier.fromNode(constructor).applyAll(argument)
       case other => fail(s"Expected Option type constructor, got $other")
     }
+  }
+
+  private final case class NestedSumFixture(universe: TypeUniverse,
+                                            incompleteUniverse: TypeUniverse,
+                                            cyclicUniverse: TypeUniverse,
+                                            targetType: ProperType[TypeId],
+                                            firstLeaf: ProperType[TypeId],
+                                            secondLeaf: ProperType[TypeId],
+                                            directLeaf: ProperType[TypeId])
+
+  private def nestedSumFixture(): NestedSumFixture = {
+    val root = Type.Constructor(TypeId(91001), NonEmptyVector(TypeParameter.covariant[TypeId]))
+    val middle = Type.Constructor(TypeId(91002), NonEmptyVector(TypeParameter.covariant[TypeId]))
+    val first = Type.Constructor(TypeId(91003), NonEmptyVector(TypeParameter.covariant[TypeId]))
+    val second = Type.Constructor(TypeId(91004), NonEmptyVector(TypeParameter.covariant[TypeId]))
+    val direct = Type.Constructor(TypeId(91005), NonEmptyVector(TypeParameter.covariant[TypeId]))
+    val rootVariable = Type.variable(0)
+    val middleTemplate = TypeApplier.fromNode(middle).applyAll(rootVariable)
+    val firstTemplate = TypeApplier.fromNode(first).applyAll(rootVariable)
+    val secondTemplate = TypeApplier.fromNode(second).applyAll(rootVariable)
+    val directTemplate = TypeApplier.fromNode(direct).applyAll(rootVariable)
+    val typeInfoMap = Map(
+      root.name -> RuntimeTypeInfo.any.withPatternTypeInfo(
+        PatternTypeInfo.Sum(Vector(middleTemplate, directTemplate), Vector("Branch(_)", "Direct(_)"))
+      ),
+      middle.name -> RuntimeTypeInfo.any.withPatternTypeInfo(
+        PatternTypeInfo.Sum(Vector(firstTemplate, secondTemplate), Vector("First(_)", "Second(_)"))
+      ),
+      first.name -> RuntimeTypeInfo.any.withPatternTypeInfo(PatternTypeInfo.Product(Vector(rootVariable))),
+      second.name -> RuntimeTypeInfo.any.withPatternTypeInfo(PatternTypeInfo.Product(Vector(rootVariable))),
+      direct.name -> RuntimeTypeInfo.any.withPatternTypeInfo(PatternTypeInfo.Product(Vector(rootVariable)))
+    )
+    val supertypes: Map[Type[TypeId], Set[Type[TypeId]]] = Map(
+      middle -> Set(root),
+      first -> Set(middle),
+      second -> Set(middle),
+      direct -> Set(root)
+    )
+    val baseUniverse = scaletta.universe.typeUniverse
+    val hierarchy = AdjacencyTypeHierarchy.fromMap(supertypes, Set.empty[Type.Nominal[TypeId]])
+
+    def createUniverse(patternInfos: Map[TypeId, RuntimeTypeInfo]): TypeUniverse =
+      new TypeUniverse(
+        baseUniverse.nameIndex,
+        hierarchy,
+        baseUniverse.typeInfoMap ++ patternInfos,
+        baseUniverse.staticSingletonInfoMap
+      )
+
+    val universe = createUniverse(typeInfoMap)
+    val incompleteUniverse = createUniverse(typeInfoMap - second.name)
+    val cyclicTypeInfoMap = typeInfoMap.updated(
+      middle.name,
+      RuntimeTypeInfo.any.withPatternTypeInfo(
+        PatternTypeInfo.Sum(Vector(middleTemplate, secondTemplate), Vector("Loop(_)", "Second(_)"))
+      )
+    )
+    NestedSumFixture(
+      universe,
+      incompleteUniverse,
+      createUniverse(cyclicTypeInfoMap),
+      TypeApplier.fromNode(root).applyAll(CoreTypes.BooleanT),
+      TypeApplier.fromNode(first).applyAll(CoreTypes.BooleanT),
+      TypeApplier.fromNode(second).applyAll(CoreTypes.BooleanT),
+      TypeApplier.fromNode(direct).applyAll(CoreTypes.BooleanT)
+    )
   }
 
   private def listType(argument: ProperType[TypeId]): ProperType[TypeId] = {
@@ -352,6 +422,83 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
     }
 
     describe("match coverage") {
+      it("expands nested sums and substitutes generic leaf fields") {
+        val fixture = nestedSumFixture()
+        val nestedChecker = new PatternChecker(fixture.universe)
+        nestedChecker.checkMatchExhaustiveness(fixture.firstLeaf, Vector(
+          clause(product(fixture.firstLeaf, literalBoolean(true))),
+          clause(product(fixture.firstLeaf, literalBoolean(false)))
+        )) shouldBe empty
+        val cases = Vector(
+          clause(product(fixture.firstLeaf, literalBoolean(true))),
+          clause(product(fixture.firstLeaf, literalBoolean(false))),
+          clause(product(fixture.secondLeaf, wildcard)),
+          clause(product(fixture.directLeaf, wildcard))
+        )
+
+        nestedChecker.checkMatchExhaustiveness(fixture.targetType, cases) shouldBe empty
+      }
+
+      it("renders missing nested and generic leaf witnesses") {
+        val fixture = nestedSumFixture()
+        val nestedChecker = new PatternChecker(fixture.universe)
+
+        val missingLeaf = Vector(
+          clause(product(fixture.firstLeaf, literalBoolean(true))),
+          clause(product(fixture.firstLeaf, literalBoolean(false))),
+          clause(product(fixture.directLeaf, wildcard))
+        )
+        nestedChecker.checkMatchExhaustiveness(fixture.targetType, missingLeaf) should contain(
+          SemanticError.InexhaustiveMatch("missing: Second(_)")
+        )
+
+        val missingFieldValue = Vector(
+          clause(product(fixture.firstLeaf, literalBoolean(true))),
+          clause(product(fixture.secondLeaf, wildcard)),
+          clause(product(fixture.directLeaf, wildcard))
+        )
+        nestedChecker.checkMatchExhaustiveness(fixture.targetType, missingFieldValue) should contain(
+          SemanticError.InexhaustiveMatch("missing: First(false)")
+        )
+      }
+
+      it("does not let guarded nested cases cover and detects unreachable nested cases") {
+        val fixture = nestedSumFixture()
+        val nestedChecker = new PatternChecker(fixture.universe)
+        val guard: Pos[LinkedPhase.Expression[Pos]] = pos(LinkedPhase.Literal.True[Pos]())
+        val guardedCases = Vector(
+          clause(product(fixture.firstLeaf, wildcard), Some(guard)),
+          clause(product(fixture.secondLeaf, wildcard)),
+          clause(product(fixture.directLeaf, wildcard))
+        )
+        nestedChecker.checkMatchExhaustiveness(fixture.targetType, guardedCases) should contain(
+          SemanticError.InexhaustiveMatch("missing: First(_)")
+        )
+
+        val cases = Vector(
+          clause(product(fixture.firstLeaf, wildcard)),
+          clause(product(fixture.firstLeaf, literalBoolean(true))),
+          clause(product(fixture.secondLeaf, wildcard)),
+          clause(product(fixture.directLeaf, wildcard))
+        )
+        nestedChecker.checkMatchExhaustiveness(fixture.targetType, cases) should contain(
+          SemanticError.UnreachableCase()
+        )
+      }
+
+      it("conservatively falls back for incomplete or cyclic nested sums") {
+        val fixture = nestedSumFixture()
+        val directCase = clause(product(fixture.directLeaf, wildcard))
+
+        val incompleteErrors = new PatternChecker(fixture.incompleteUniverse)
+          .checkMatchExhaustiveness(fixture.targetType, Vector(directCase))
+        incompleteErrors should contain(SemanticError.InexhaustiveMatch("missing: _"))
+
+        val cyclicErrors = new PatternChecker(fixture.cyclicUniverse)
+          .checkMatchExhaustiveness(fixture.targetType, Vector(directCase))
+        cyclicErrors should contain(SemanticError.InexhaustiveMatch("missing: _"))
+      }
+
       it("does not treat missing product metadata as a zero-field constructor") {
         val typeUniverse = scaletta.universe.typeUniverse
         val someName = Packages.scaletta.qualify(StandardTypes.names.SomeT)

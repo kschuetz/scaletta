@@ -275,7 +275,11 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
       }
   }
 
-  private def finiteConstructors(targetType: ProperType[TypeId]): Option[Vector[Constructor]] = targetType match {
+  private def finiteConstructors(targetType: ProperType[TypeId]): Option[Vector[Constructor]] =
+    finiteConstructors(targetType, Set.empty)
+
+  private def finiteConstructors(targetType: ProperType[TypeId],
+                                 expandingSums: Set[TypeId]): Option[Vector[Constructor]] = targetType match {
     case Type.Union(types) =>
       Some(types.toVector.foldLeft(Vector.empty[Constructor]) { (result, alternative) =>
         val properType = alternative.asInstanceOf[ProperType[TypeId]]
@@ -302,26 +306,40 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
           simpleTypeName(targetType)
         )))
       case Some(PatternTypeInfo.Sum(constructors, labels)) =>
-        val alternatives = constructors.zipWithIndex.foldLeft(Option(Vector.empty[Constructor])) {
-          case (Some(result), (template, index)) =>
-            val alternative = substituteType(template, targetType)
-            val fields = productFieldTypes(alternative).orElse {
-              alternative match {
-                case Type.Singleton(_) => Some(Vector.empty)
-                case _ => None
-              }
-            }
-            fields match {
-              case Some(fieldTypes) =>
+        sumTypeId(targetType) match {
+          case Some(sumId) if !expandingSums.contains(sumId) =>
+            constructors.zipWithIndex.foldLeft(Option(Vector.empty[Constructor])) {
+              case (Some(result), (template, index)) =>
+                val alternative = substituteType(template, targetType)
                 val label = labels.lift(index).getOrElse(simpleTypeName(alternative))
-                Some(result :+ productConstructor(alternative, fieldTypes.size, label, fieldTypes))
-              case None => None
+                val alternativeConstructors = patternTypeInfo(alternative) match {
+                  case Some(_: PatternTypeInfo.Sum) => finiteConstructors(alternative, expandingSums + sumId)
+                  case Some(PatternTypeInfo.BooleanDomain) => finiteConstructors(alternative, expandingSums + sumId)
+                  case Some(PatternTypeInfo.Product(_)) =>
+                    productFieldTypes(alternative).map { fields =>
+                      Vector(productConstructor(alternative, fields.size, label, fields))
+                    }
+                  case _ => alternative match {
+                    case Type.Singleton(_) => Some(Vector(productConstructor(alternative, 0, label)))
+                    case _ => None
+                  }
+                }
+                alternativeConstructors match {
+                  case Some(expanded) => Some(result ++ expanded)
+                  case None => None
+                }
+              case (None, _) => None
             }
-          case (None, _) => None
+          case _ => None
         }
-        alternatives
       case _ => None
     }
+  }
+
+  private def sumTypeId(valueType: ProperType[TypeId]): Option[TypeId] = valueType match {
+    case Type.Nominal(typeId) => Some(typeId)
+    case Type.Applied(Type.Constructor(typeId, _), _) => Some(typeId)
+    case _ => None
   }
 
   private def tupleConstructor(tupleType: ProperType[TypeId]): Constructor = tupleType match {
