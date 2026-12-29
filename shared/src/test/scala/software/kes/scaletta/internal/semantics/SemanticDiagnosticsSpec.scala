@@ -212,6 +212,15 @@ final class SemanticDiagnosticsSpec extends AnyFunSpec with Matchers {
         diagnostics.head.message shouldBe "Match expression is not exhaustive: missing case: None"
       }
 
+      it("should preserve both positions when converting an inexhaustive-match error") {
+        val error = SemanticError.InexhaustiveMatch("missing: false")
+        val diagnostic = SemanticDiagnostics.toDiagnostic(Pos(error, CharIndex(4), CharIndex(17)), lineMap)
+
+        diagnostic.message shouldBe "Match expression is not exhaustive: missing: false"
+        diagnostic.begin shouldBe Position.of(1, 5)
+        diagnostic.end shouldBe Position.of(1, 18)
+      }
+
       it("should format UnreachableCase error") {
         val error = SemanticError.UnreachableCase()
         val expr = LinkedPhase.Reference[Pos](createPosIdent(error))

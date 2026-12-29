@@ -472,9 +472,12 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
         } else {
           constructor.label + arguments.mkString("(", ", ", ")")
         }
-      case TypeSliceKey(_) =>
-        if (arguments.isEmpty || arguments == Vector("_")) constructor.label
-        else constructor.label + arguments.mkString("(", ", ", ")")
+      case TypeSliceKey(valueType) =>
+        arguments match {
+          case Vector("_") => s"_ : ${simpleTypeName(valueType)}"
+          case Vector(witness) => witness
+          case _ => s"_ : ${simpleTypeName(valueType)}"
+        }
     }
 
   private def simpleTypeName(valueType: ProperType[TypeId]): String = valueType match {

@@ -62,6 +62,9 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
                      guard: Option[Pos[LinkedPhase.Expression[Pos]]] = None): Pos[LinkedPhase.Case[Pos]] =
     pos(LinkedPhase.Case[Pos](pattern, guard, pos(LinkedPhase.Literal.UnitLiteral[Pos]())))
 
+  private def clauseAt(pattern: Pos[LinkedPhase.Pattern[Pos]], begin: Int, end: Int): Pos[LinkedPhase.Case[Pos]] =
+    Pos(LinkedPhase.Case[Pos](pattern, None, pos(LinkedPhase.Literal.UnitLiteral[Pos]())), CharIndex(begin), CharIndex(end))
+
   private def linkedCases(source: String): Vector[Pos[LinkedPhase.Case[Pos]]] = {
     val reader = SourceReader.create(source.iterator, LineMapBuilder.create(LineMap.create()))
     val scanner = Scanner.create(reader, IdentifierPolicy.Default)
@@ -370,7 +373,9 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
         val cases = linkedCases("None match { case Some(41) => 1 }") :+ clause(nonePattern)
 
         new PatternExhaustiveness(incompleteMetadataUniverse)
-          .analyze(optionType(CoreTypes.IntT), cases).errors should not be empty
+          .analyze(optionType(CoreTypes.IntT), cases).errors should contain(
+          SemanticError.InexhaustiveMatch("missing: _")
+        )
       }
 
       it("terminates coverage analysis for recursive sealed constructor fields") {
@@ -409,7 +414,9 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
         val recursiveExhaustiveness = new PatternExhaustiveness(recursiveUniverse)
         val recursiveOptionType = optionType(CoreTypes.IntT)
         recursiveExhaustiveness
-          .analyze(recursiveOptionType, Vector(clause(nonePattern))).errors should not be empty
+          .analyze(recursiveOptionType, Vector(clause(nonePattern))).errors should contain(
+          SemanticError.InexhaustiveMatch("missing: Some(_)")
+        )
 
         val complete = linkedCases("None match { case Some(_) => 1 }") :+ clause(nonePattern)
         recursiveExhaustiveness.analyze(recursiveOptionType, complete).errors shouldBe empty
@@ -435,7 +442,14 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
           clause(typed(wildcard, CoreTypes.IntT))
         )
         checker.checkMatchExhaustiveness(Type.union(CoreTypes.IntT, CoreTypes.StringT), incomplete) should contain(
-          SemanticError.InexhaustiveMatch("missing: String")
+          SemanticError.InexhaustiveMatch("missing: _ : String")
+        )
+
+        val tupleType = Type.tuple(CoreTypes.BooleanT, CoreTypes.BooleanT)
+        checker.checkMatchExhaustiveness(Type.union(tupleType, CoreTypes.StringT), Vector(
+          clause(tuple(literalBoolean(true), literalBoolean(true)))
+        )) should contain(
+          SemanticError.InexhaustiveMatch("missing: (true, false)")
         )
       }
 
@@ -524,7 +538,9 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
           clause(tuple(literalBoolean(true), literalBoolean(true))),
           clause(tuple(literalBoolean(false), wildcard))
         )
-        checker.checkMatchExhaustiveness(tupleType, incomplete) should not be empty
+        checker.checkMatchExhaustiveness(tupleType, incomplete) should contain(
+          SemanticError.InexhaustiveMatch("missing: (true, false)")
+        )
       }
 
       it("verifies open types require total fallback patterns and generates wildcard witnesses") {
@@ -548,6 +564,22 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
         checker.checkMatchExhaustiveness(CoreTypes.UnitT, Vector.empty) should contain(
           SemanticError.InexhaustiveMatch("missing: ()")
         )
+      }
+
+      it("spans inexhaustive diagnostics across the case list") {
+        val singleCase = Vector(clauseAt(literalBoolean(true), 7, 18))
+        val singleDiagnostic = checker.analyzeMatchExhaustiveness(CoreTypes.BooleanT, singleCase).diagnostics.last
+        singleDiagnostic.positionTuple shouldBe(7, 18)
+
+        val multipleCases = Vector(
+          clauseAt(literalBoolean(true), 11, 22),
+          clauseAt(literalBoolean(true), 29, 43)
+        )
+        val multipleDiagnostic = checker.analyzeMatchExhaustiveness(CoreTypes.BooleanT, multipleCases).diagnostics.last
+        multipleDiagnostic.positionTuple shouldBe(11, 43)
+
+        val emptyDiagnostic = checker.analyzeMatchExhaustiveness(CoreTypes.UnitT, Vector.empty).diagnostics.last
+        emptyDiagnostic.positionTuple shouldBe(0, 0)
       }
 
       it("reports redundant rows and does not let guarded rows cover") {

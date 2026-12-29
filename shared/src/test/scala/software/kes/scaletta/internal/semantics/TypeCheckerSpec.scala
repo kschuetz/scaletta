@@ -6,6 +6,7 @@ import software.kes.scaletta.api._
 import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.ast._
 import software.kes.scaletta.internal.interpolators._
+import software.kes.scaletta.internal.reporting.LineMap
 import software.kes.scaletta.internal.runtime.CoreTypes
 
 final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestFixture {
@@ -258,6 +259,27 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
             |  case 43 => "forty-three"
             |}""".stripMargin
         ) should haveErrorOfType[SemanticError.InexhaustiveMatch]
+      }
+
+      it("propagates inexhaustive witness and complete case-list span") {
+        val source = "true match { case true => 41; case false if true => 43 }"
+        val result = typeCheck(source)
+        val error = result.errors.find(_.value match {
+          case _: SemanticError.InexhaustiveMatch => true
+          case _ => false
+        }).fold(fail("Expected InexhaustiveMatch"))(identity)
+        val expectedBegin = source.indexOf("case true")
+        val expectedEnd = source.lastIndexOf("43") + 1
+
+        error.value shouldBe SemanticError.InexhaustiveMatch("missing: false")
+        error.begin.value shouldBe expectedBegin
+        error.end.value shouldBe expectedEnd
+
+        val diagnostic = SemanticDiagnostics.toDiagnostics(result.errors, LineMap.create()).find(
+          _.message == "Match expression is not exhaustive: missing: false"
+        ).fold(fail("Expected formatted inexhaustive diagnostic"))(identity)
+        diagnostic.begin shouldBe Position.of(1, expectedBegin + 1)
+        diagnostic.end shouldBe Position.of(1, expectedEnd + 1)
       }
 
       it("reports UnreachableCase when a case is redundant") {
