@@ -777,16 +777,44 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
       }
 
       it("preserves explicit type annotations on erroneous RHS for downstream typechecking") {
-        val res = typeCheck(
-          """{
-            |  val a: Int = unknownIdentifier;
-            |  val b = a + 43;
-            |  b + 47
-            |}""".stripMargin
+        val sources = Vector(
+          "{ val a: Int = unknownIdentifier; val b = a + 43; b + 47 }",
+          "{ lazy val a: Int = unknownIdentifier; val b = a + 43; b + 47 }"
         )
-        res should haveErrorCount(1)
-        res should haveErrorOfType[SemanticError.UnknownIdentifier]
-        res.attributed.properType shouldBe CoreTypes.IntT
+
+        checkingPaths.foreach { check =>
+          sources.foreach { source =>
+            val res = check(source)
+            res should haveErrorCount(1)
+            res should haveErrorOfType[SemanticError.UnknownIdentifier]
+            res.attributed.properType shouldBe CoreTypes.IntT
+          }
+        }
+      }
+
+      it("keeps missing-method diagnostics for an explicitly typed binding with an erroneous RHS") {
+        val source = "{ val a: Int = unknownIdentifier; a.missingMethod() }"
+
+        checkingPaths.foreach { check =>
+          val res = check(source)
+          res should haveErrorCount(2)
+          res should haveErrorOfType[SemanticError.UnknownIdentifier]
+          res should haveErrorOfType[SemanticError.NoSuchMethod]
+        }
+      }
+
+      it("keeps failed binding provenance when an explicit type annotation cannot be resolved") {
+        val source = "{ val a: MissingType = unknownIdentifier; a.missingMethod() }"
+
+        checkingPaths.foreach { check =>
+          val res = check(source)
+          res should haveErrorOfType[SemanticError.UnknownIdentifier]
+          res should haveErrorOfType[SemanticError.TypeResolution]
+          res.errors.map(_.value).exists {
+            case _: SemanticError.NoSuchMethod => true
+            case _ => false
+          } shouldBe false
+        }
       }
 
       it("records parameter default value type mismatch while keeping parameter binding active with declared type") {

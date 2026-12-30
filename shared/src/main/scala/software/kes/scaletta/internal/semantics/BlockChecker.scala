@@ -289,13 +289,17 @@ final class BlockChecker private[semantics](typeUniverse: TypeUniverse,
     val irrefutableErrOpt = patternChecker.checkValPatternIrrefutable(pattern, rhsType)
     val s1 = irrefutableErrOpt.fold(state)(err => state.addError(Pos(err, pattern.begin, pattern.end)))
     val (attrPattern, newBindings, s2) = checkPattern(pattern, rhsType, s1)
+    val bindingErrorOpt = if (extractPatternType(pattern).isDefined) None else errorFromExpression(rhsAttr)
+    val bindingsWithError = bindingErrorOpt.fold(newBindings) { err =>
+      newBindings.map(_.copy(errorOpt = Some(err)))
+    }
     val declNode = if (isLazy) {
       TypedPhase.Declaration.LazyVal(attrPattern, rhsAttr)
     } else {
       TypedPhase.Declaration.Val(attrPattern, rhsAttr)
     }
     val attrDecl = Attributed[TypedPhase.Declaration[Attributed]](declNode, declBegin, declEnd, CoreTypes.UnitT)
-    (attrDecl, newBindings, s2)
+    (attrDecl, bindingsWithError, s2)
   }
 
   private def checkFormalParameter(param: Pos[LinkedPhase.FormalParameter[Pos]],

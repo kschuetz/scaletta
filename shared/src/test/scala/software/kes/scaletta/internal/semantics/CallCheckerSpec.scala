@@ -1296,6 +1296,130 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
           found.orElse(extract(p.value).map(e => software.kes.scaletta.internal.reporting.Pos(e, p.begin, p.end)))
         }.getOrElse(fail(s"Expected matching SemanticError, found: ${res.errors}"))
 
+      describe("failed receiver recovery") {
+        it("checks failed method receiver arguments without adding a dependent lookup error") {
+          val code = "missingReceiver.missingMethod(missingFirst)(missingSecond, missingSplat: _*)"
+          val results = Vector(typeCheck(code), typeCheckDesugared(code))
+
+          results.foreach { res =>
+            res.errors.map(_.value).collect { case SemanticError.UnknownIdentifier(name) => name } shouldBe Vector("missingReceiver", "missingFirst", "missingSecond", "missingSplat")
+            res.errors.map(pos => sliceSpan(code, pos)) shouldBe Vector("missingReceiver", "missingFirst", "missingSecond", "missingSplat")
+            res.attributed.value match {
+              case TypedPhase.Call.Standard(target, _, argGroups) =>
+                target.value match {
+                  case TypedPhase.Select(qualifier, name) =>
+                    qualifier.properType shouldBe CoreTypes.NothingT
+                    name.value shouldBe TypedInfo.Error(SemanticError.UnknownIdentifier("missingReceiver"))
+                  case other => fail(s"Expected Select target, got $other")
+                }
+                argGroups.size shouldBe 2
+                argGroups.head.value.arguments.head.properType shouldBe CoreTypes.NothingT
+                argGroups(1).value.arguments.head.properType shouldBe CoreTypes.NothingT
+                argGroups(1).value.splat shouldBe defined
+              case other => fail(s"Expected Call.Standard recovery node, got $other")
+            }
+          }
+        }
+
+        it("propagates a failed method marker through chained calls") {
+          val code = "missingReceiver.missingMethod(43).anotherMissingMethod(missingArgument)"
+          val res = typeCheck(code)
+          res.errors.map(_.value).collect { case SemanticError.UnknownIdentifier(name) => name } shouldBe Vector("missingReceiver", "missingArgument")
+          res.errors.map(pos => sliceSpan(code, pos)) shouldBe Vector("missingReceiver", "missingArgument")
+          res.attributed.value match {
+            case TypedPhase.Call.Standard(target, _, argGroups) =>
+              target.value match {
+                case TypedPhase.Select(qualifier, name) =>
+                  qualifier.value match {
+                    case TypedPhase.Call.Standard(_, _, _) => qualifier.properType shouldBe CoreTypes.NothingT
+                    case other => fail(s"Expected failed inner call, got $other")
+                  }
+                  name.value shouldBe TypedInfo.Error(SemanticError.UnknownIdentifier("missingReceiver"))
+                case other => fail(s"Expected Select target, got $other")
+              }
+              argGroups.head.value.arguments.head.properType shouldBe CoreTypes.NothingT
+            case other => fail(s"Expected Call.Standard recovery node, got $other")
+          }
+        }
+
+        it("checks arguments to a failed local callable without adding NotCallable") {
+          val code = "{ val failed = missingFunction; failed(missingArgument) }"
+          val results = Vector(typeCheck(code), typeCheckDesugared(code))
+
+          results.foreach { res =>
+            res.errors.map(_.value) shouldBe Vector(
+              SemanticError.UnknownIdentifier("missingFunction"),
+              SemanticError.UnknownIdentifier("missingArgument")
+            )
+            res.errors.map(pos => sliceSpan(code, pos)) shouldBe Vector("missingFunction", "missingArgument")
+            res.attributed.value match {
+              case TypedPhase.Block(_, result) =>
+                result.value match {
+                  case TypedPhase.Call.Standard(target, _, argGroups) =>
+                    target.value match {
+                      case TypedPhase.Reference(id) =>
+                        id.value shouldBe TypedInfo.Error(SemanticError.UnknownIdentifier("missingFunction"))
+                      case other => fail(s"Expected failed callable reference, got $other")
+                    }
+                    argGroups.head.value.arguments.head.properType shouldBe CoreTypes.NothingT
+                  case other => fail(s"Expected Call.Standard recovery node, got $other")
+                }
+              case other => fail(s"Expected Block, got $other")
+            }
+          }
+        }
+
+        it("propagates failed receiver provenance through a local binding") {
+          val code = "{ val failed = missingReceiver; failed.missingMethod(missingArgument) }"
+          val results = Vector(typeCheck(code), typeCheckDesugared(code))
+
+          results.foreach { res =>
+            res.errors.map(_.value).collect { case SemanticError.UnknownIdentifier(name) => name } shouldBe Vector("missingReceiver", "missingArgument")
+            res.errors.map(pos => sliceSpan(code, pos)) shouldBe Vector("missingReceiver", "missingArgument")
+            res.attributed.value match {
+              case TypedPhase.Block(_, result) =>
+                result.value match {
+                  case TypedPhase.Call.Standard(target, _, _) =>
+                    target.value match {
+                      case TypedPhase.Select(qualifier, name) =>
+                        qualifier.value match {
+                          case TypedPhase.Reference(id) => id.value shouldBe TypedInfo.Error(SemanticError.UnknownIdentifier("missingReceiver"))
+                          case other => fail(s"Expected failed local reference, got $other")
+                        }
+                        name.value shouldBe TypedInfo.Error(SemanticError.UnknownIdentifier("missingReceiver"))
+                      case other => fail(s"Expected Select target, got $other")
+                    }
+                  case other => fail(s"Expected Call.Standard recovery node, got $other")
+                }
+              case other => fail(s"Expected Block, got $other")
+            }
+          }
+        }
+
+        it("suppresses dependent resolution errors for failed left and right infix receivers") {
+          val leftCode = "missingLeft + 43"
+          val leftRes = typeCheck(leftCode)
+          leftRes.errors.map(_.value) shouldBe Vector(SemanticError.UnknownIdentifier("missingLeft"))
+          leftRes.errors.map(pos => sliceSpan(leftCode, pos)) shouldBe Vector("missingLeft")
+          leftRes.attributed.value match {
+            case TypedPhase.Call.Infix(_, operation, _, _) =>
+              operation.value shouldBe TypedInfo.Error(SemanticError.UnknownIdentifier("missingLeft"))
+            case other => fail(s"Expected Infix recovery node, got $other")
+          }
+
+          val rightCode = "43 :: missingRight"
+          val rightRes = typeCheck(rightCode)
+          rightRes.errors.map(_.value) shouldBe Vector(SemanticError.UnknownIdentifier("missingRight"))
+          rightRes.errors.map(pos => sliceSpan(rightCode, pos)) shouldBe Vector("missingRight")
+          rightRes.attributed.value match {
+            case TypedPhase.Call.Infix(_, operation, _, right) =>
+              operation.value shouldBe TypedInfo.Error(SemanticError.UnknownIdentifier("missingRight"))
+              right.properType shouldBe CoreTypes.NothingT
+            case other => fail(s"Expected Infix recovery node, got $other")
+          }
+        }
+      }
+
       describe("method and function lookup diagnostics") {
         it("reports NoSuchMethod with identifier span and error fallback AST for non-existent method on literal receiver") {
           val code = "41.nonExistentMethod(43)"
@@ -1671,9 +1795,32 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
 
         it("accumulates operand errors alongside missing infix operator error") {
           val code = "missingLeft +++ missingRight"
-          val res = typeCheck(code)
-          res.errors.count(_.value.isInstanceOf[SemanticError.UnknownIdentifier]) shouldBe 2
-          res should haveErrorOfType[SemanticError.NoSuchMethod]
+          val results = Vector(typeCheck(code), typeCheckDesugared(code))
+
+          results.foreach { res =>
+            res.errors.map(_.value) shouldBe Vector(
+              SemanticError.UnknownIdentifier("missingLeft"),
+              SemanticError.UnknownIdentifier("missingRight")
+            )
+            res.errors.map(pos => sliceSpan(code, pos)) shouldBe Vector("missingLeft", "missingRight")
+
+            res.attributed.properType shouldBe CoreTypes.NothingT
+            res.attributed.value match {
+              case TypedPhase.Call.Infix(left, op, _, right) =>
+                left.value match {
+                  case TypedPhase.Reference(id) =>
+                    id.value shouldBe TypedInfo.Error(SemanticError.UnknownIdentifier("missingLeft"))
+                  case other => fail(s"Expected failed left operand reference, got $other")
+                }
+                op.value shouldBe TypedInfo.Error(SemanticError.UnknownIdentifier("missingLeft"))
+                right.value match {
+                  case TypedPhase.Reference(id) =>
+                    id.value shouldBe TypedInfo.Error(SemanticError.UnknownIdentifier("missingRight"))
+                  case other => fail(s"Expected failed right operand reference, got $other")
+                }
+              case other => fail(s"Expected Call.Infix recovery node, got $other")
+            }
+          }
         }
 
         it("accumulates TypeArgumentArityMismatch alongside nested argument errors") {

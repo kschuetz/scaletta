@@ -154,7 +154,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
         scope.lookup(name) match {
           case Some((foundDepth, binding)) =>
             val boundType = binding.tpe.fold[ProperType[TypeId]](CoreTypes.AnyT)(identity)
-            val typedInfo = TypedInfo.Local(foundDepth, binding.slot, name, binding.kind, boundType)
+            val typedInfo = binding.errorOpt.fold[TypedInfo](TypedInfo.Local(foundDepth, binding.slot, name, binding.kind, boundType))(TypedInfo.Error)
             val attrId = attrIdent(typedInfo, id.begin, id.end, boundType)
             val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Reference(attrId), begin, end, boundType)
             (attr, state)
@@ -271,43 +271,83 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
       case otherName =>
         val (qualAttr, s1) = checkPosExpression(qualifier, scope, state)
         val qualType = qualAttr.properType
-        otherName match {
-          case LinkedInfo.FieldSite(fieldName) =>
-            qualType match {
-              case Type.Tuple(elements) if fieldName.startsWith("_") =>
-                fieldName.drop(1).toIntOption match {
-                  case Some(idx) if idx >= 1 && idx <= elements.length =>
-                    val elemType = elements(idx - 1)
-                    val typedInfo = TypedInfo.FieldAccess(fieldName, elemType)
-                    val attrName = attrIdent(typedInfo, name.begin, name.end, elemType)
-                    val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, elemType)
-                    (attr, s1)
+        errorFromExpression(qualAttr) match {
+          case Some(err) =>
+            val typedInfo = TypedInfo.Error(err)
+            val attrName = attrIdent(typedInfo, name.begin, name.end, CoreTypes.NothingT)
+            val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, CoreTypes.NothingT)
+            (attr, s1)
+          case None =>
+            otherName match {
+              case LinkedInfo.FieldSite(fieldName) =>
+                qualType match {
+                  case Type.Tuple(elements) if fieldName.startsWith("_") =>
+                    fieldName.drop(1).toIntOption match {
+                      case Some(idx) if idx >= 1 && idx <= elements.length =>
+                        val elemType = elements(idx - 1)
+                        val typedInfo = TypedInfo.FieldAccess(fieldName, elemType)
+                        val attrName = attrIdent(typedInfo, name.begin, name.end, elemType)
+                        val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, elemType)
+                        (attr, s1)
+                      case _ =>
+                        val err = SemanticError.NoSuchField(qualType, fieldName)
+                        val s2 = s1.addError(Pos(err, begin, end))
+                        val typedInfo = TypedInfo.Error(err)
+                        val attrName = attrIdent(typedInfo, name.begin, name.end, CoreTypes.NothingT)
+                        val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, CoreTypes.NothingT)
+                        (attr, s2)
+                    }
                   case _ =>
-                    val err = SemanticError.NoSuchField(qualType, fieldName)
-                    val s2 = s1.addError(Pos(err, begin, end))
-                    val typedInfo = TypedInfo.Error(err)
-                    val attrName = attrIdent(typedInfo, name.begin, name.end, CoreTypes.NothingT)
-                    val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, CoreTypes.NothingT)
-                    (attr, s2)
+                    methodResolver.resolveBestMethod(qualType, Name(fieldName), SignatureQuery.empty) match {
+                      case Right(fnDef) =>
+                        val fieldType = fnDef.returnType.asInstanceOf[ProperType[TypeId]]
+                        val s2 = s1.addContexts(fnDef.requiredContexts)
+                        val typedInfo = TypedInfo.FieldAccess(fieldName, fieldType)
+                        val attrName = attrIdent(typedInfo, name.begin, name.end, fieldType)
+                        val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, fieldType)
+                        (attr, s2)
+                      case Left(ResolutionError.NotFound) =>
+                        val err = SemanticError.NoSuchField(qualType, fieldName)
+                        val s2 = s1.addError(Pos(err, begin, end))
+                        val typedInfo = TypedInfo.Error(err)
+                        val attrName = attrIdent(typedInfo, name.begin, name.end, CoreTypes.NothingT)
+                        val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, CoreTypes.NothingT)
+                        (attr, s2)
+                      case Left(ResolutionError.Ambiguous) =>
+                        val err = SemanticError.AmbiguousCall(fieldName, 2)
+                        val s2 = s1.addError(Pos(err, begin, end))
+                        val typedInfo = TypedInfo.Error(err)
+                        val attrName = attrIdent(typedInfo, name.begin, name.end, CoreTypes.NothingT)
+                        val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, CoreTypes.NothingT)
+                        (attr, s2)
+                      case Left(ResolutionError.UnresolvedTypeParameter(v)) =>
+                        val err = SemanticError.UnresolvedTypeParameter(v)
+                        val s2 = s1.addError(Pos(err, begin, end))
+                        val typedInfo = TypedInfo.Error(err)
+                        val attrName = attrIdent(typedInfo, name.begin, name.end, CoreTypes.NothingT)
+                        val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, CoreTypes.NothingT)
+                        (attr, s2)
+                    }
                 }
-              case _ =>
-                methodResolver.resolveBestMethod(qualType, Name(fieldName), SignatureQuery.empty) match {
+
+              case LinkedInfo.MethodCandidates(nameStr, _, candidates) =>
+                OverloadResolver.resolveMethodCall(typeUniverse, candidates, qualType, Vector.empty, Map.empty, expectedType) match {
                   case Right(fnDef) =>
-                    val fieldType = fnDef.returnType.asInstanceOf[ProperType[TypeId]]
+                    val retType = fnDef.returnType.asInstanceOf[ProperType[TypeId]]
                     val s2 = s1.addContexts(fnDef.requiredContexts)
-                    val typedInfo = TypedInfo.FieldAccess(fieldName, fieldType)
-                    val attrName = attrIdent(typedInfo, name.begin, name.end, fieldType)
-                    val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, fieldType)
+                    val typedInfo = TypedInfo.MethodCall(fnDef, retType)
+                    val attrName = attrIdent(typedInfo, name.begin, name.end, retType)
+                    val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, retType)
                     (attr, s2)
                   case Left(ResolutionError.NotFound) =>
-                    val err = SemanticError.NoSuchField(qualType, fieldName)
+                    val err = SemanticError.NoSuchMethod(qualType, nameStr, Vector.empty)
                     val s2 = s1.addError(Pos(err, begin, end))
                     val typedInfo = TypedInfo.Error(err)
                     val attrName = attrIdent(typedInfo, name.begin, name.end, CoreTypes.NothingT)
                     val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, CoreTypes.NothingT)
                     (attr, s2)
                   case Left(ResolutionError.Ambiguous) =>
-                    val err = SemanticError.AmbiguousCall(fieldName, 2)
+                    val err = SemanticError.AmbiguousCall(nameStr, candidates.size)
                     val s2 = s1.addError(Pos(err, begin, end))
                     val typedInfo = TypedInfo.Error(err)
                     val attrName = attrIdent(typedInfo, name.begin, name.end, CoreTypes.NothingT)
@@ -321,54 +361,22 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
                     val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, CoreTypes.NothingT)
                     (attr, s2)
                 }
-            }
 
-          case LinkedInfo.MethodCandidates(nameStr, _, candidates) =>
-            OverloadResolver.resolveMethodCall(typeUniverse, candidates, qualType, Vector.empty, Map.empty, expectedType) match {
-              case Right(fnDef) =>
-                val retType = fnDef.returnType.asInstanceOf[ProperType[TypeId]]
-                val s2 = s1.addContexts(fnDef.requiredContexts)
-                val typedInfo = TypedInfo.MethodCall(fnDef, retType)
-                val attrName = attrIdent(typedInfo, name.begin, name.end, retType)
-                val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, retType)
-                (attr, s2)
-              case Left(ResolutionError.NotFound) =>
-                val err = SemanticError.NoSuchMethod(qualType, nameStr, Vector.empty)
-                val s2 = s1.addError(Pos(err, begin, end))
+              case LinkedInfo.Error(err) =>
+                val s2 = s1.addError(Pos(err, name.begin, name.end))
                 val typedInfo = TypedInfo.Error(err)
                 val attrName = attrIdent(typedInfo, name.begin, name.end, CoreTypes.NothingT)
                 val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, CoreTypes.NothingT)
                 (attr, s2)
-              case Left(ResolutionError.Ambiguous) =>
-                val err = SemanticError.AmbiguousCall(nameStr, candidates.size)
-                val s2 = s1.addError(Pos(err, begin, end))
-                val typedInfo = TypedInfo.Error(err)
-                val attrName = attrIdent(typedInfo, name.begin, name.end, CoreTypes.NothingT)
-                val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, CoreTypes.NothingT)
-                (attr, s2)
-              case Left(ResolutionError.UnresolvedTypeParameter(v)) =>
-                val err = SemanticError.UnresolvedTypeParameter(v)
-                val s2 = s1.addError(Pos(err, begin, end))
+
+              case other =>
+                val err = SemanticError.UnknownIdentifier(other.toString)
+                val s2 = s1.addError(Pos(err, name.begin, name.end))
                 val typedInfo = TypedInfo.Error(err)
                 val attrName = attrIdent(typedInfo, name.begin, name.end, CoreTypes.NothingT)
                 val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, CoreTypes.NothingT)
                 (attr, s2)
             }
-
-          case LinkedInfo.Error(err) =>
-            val s2 = s1.addError(Pos(err, name.begin, name.end))
-            val typedInfo = TypedInfo.Error(err)
-            val attrName = attrIdent(typedInfo, name.begin, name.end, CoreTypes.NothingT)
-            val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, CoreTypes.NothingT)
-            (attr, s2)
-
-          case other =>
-            val err = SemanticError.UnknownIdentifier(other.toString)
-            val s2 = s1.addError(Pos(err, name.begin, name.end))
-            val typedInfo = TypedInfo.Error(err)
-            val attrName = attrIdent(typedInfo, name.begin, name.end, CoreTypes.NothingT)
-            val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Select(qualAttr, attrName), begin, end, CoreTypes.NothingT)
-            (attr, s2)
         }
     }
   }

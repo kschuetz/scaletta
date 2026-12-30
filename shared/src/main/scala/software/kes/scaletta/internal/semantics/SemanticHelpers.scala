@@ -35,6 +35,21 @@ private[semantics] object SemanticHelpers {
     (makeErrorIdent(err, begin, end), s1)
   }
 
+  def errorFromExpression(expr: Attributed[TypedPhase.Expression[Attributed]]): Option[SemanticError] = expr.value match {
+    case TypedPhase.Typed(inner, _) => errorFromExpression(inner)
+    case TypedPhase.Block(_, result) => errorFromExpression(result)
+    case TypedPhase.Reference(id) => errorFromTypedInfo(id.value)
+    case TypedPhase.Select(_, name) => errorFromTypedInfo(name.value)
+    case TypedPhase.Call.Standard(target, _, _) => errorFromExpression(target)
+    case TypedPhase.Call.Infix(_, operation, _, _) => errorFromTypedInfo(operation.value)
+    case _ => None
+  }
+
+  private def errorFromTypedInfo(info: TypedInfo): Option[SemanticError] = info match {
+    case TypedInfo.Error(err) => Some(err)
+    case _ => None
+  }
+
   def checkTypeIdent(typeIdent: Pos[LinkedPhase.TypeIdent[Pos]],
                      state: TypeCheckerState,
                      fallback: ProperType[TypeId] = CoreTypes.NothingT): (ProperType[TypeId], Attributed[TypedPhase.TypeIdent[Attributed]], TypeCheckerState) = {

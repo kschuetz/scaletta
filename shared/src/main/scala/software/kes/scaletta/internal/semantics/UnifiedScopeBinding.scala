@@ -7,4 +7,5 @@ final case class UnifiedScopeBinding(name: String,
                                      slot: Int,
                                      kind: LocalBindingKind,
                                      tpe: Option[ProperType[TypeId]],
-                                     signature: Option[CallSignature] = None)
+                                     signature: Option[CallSignature] = None,
+                                     errorOpt: Option[SemanticError] = None)
