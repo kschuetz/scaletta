@@ -10,6 +10,21 @@ import software.kes.scaletta.internal.runtime.CoreTypes
 
 final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestFixture {
 
+  private val checkingPaths: Vector[String => TypeCheckingResult] = Vector(
+    source => typeCheck(source),
+    source => typeCheckDesugared(source)
+  )
+
+  private def assertRecoveredBlock(result: TypeCheckingResult, declarationCount: Int): Unit = {
+    result.attributed.value match {
+      case TypedPhase.Block(declarations, blockResult) =>
+        declarations should have size declarationCount
+        declarations.foreach(_.properType shouldBe CoreTypes.UnitT)
+        blockResult.properType shouldBe CoreTypes.IntT
+      case other => fail(s"Expected typed block, got $other")
+    }
+  }
+
   describe("BlockChecker") {
     describe("block declarations and lexical scoping") {
       it("propagates inferred types sequentially across val declarations") {
@@ -65,6 +80,111 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
       it("propagates expected function type into parameter default value") {
         val attributed = typeCheck("{ def applyF(x: Int, f: Int => Int = y => y + 1): Int = f(x); applyF(41) }").shouldSucceed
         attributed.properType shouldBe CoreTypes.IntT
+      }
+    }
+
+    describe("declaration error recovery") {
+      it("keeps val and lazy val bindings usable after an unresolved rhs") {
+        val sources = Vector(
+          ("{ val failed: Int = missingVal; val downstream = failed; val valid = 43; valid }", "missingVal", false),
+          ("{ lazy val failed: Int = missingLazyVal; val downstream = failed; val valid = 47; valid }", "missingLazyVal", true)
+        )
+
+        checkingPaths.foreach { check =>
+          sources.foreach { case (source, missingName, isLazy) =>
+            val result = check(source)
+            val errors = result.shouldFail
+            errors.map(_.value) shouldBe Vector(SemanticError.UnknownIdentifier(missingName))
+            errors.head.begin shouldBe CharIndex(source.indexOf(missingName))
+            errors.head.end shouldBe CharIndex(source.indexOf(missingName) + missingName.length - 1)
+            assertRecoveredBlock(result, declarationCount = 3)
+            result.attributed.value match {
+              case TypedPhase.Block(declarations, _) =>
+                declarations.head.value match {
+                  case TypedPhase.Declaration.Val(_, _) if !isLazy => isLazy shouldBe false
+                  case TypedPhase.Declaration.LazyVal(_, _) if isLazy => isLazy shouldBe true
+                  case other => fail(s"Unexpected failed declaration: $other")
+                }
+                declarations(1).value match {
+                  case TypedPhase.Declaration.Val(_, rhs) => rhs.properType shouldBe CoreTypes.IntT
+                  case other => fail(s"Expected downstream val, got $other")
+                }
+                declarations(2).value shouldBe a[TypedPhase.Declaration.Val[Attributed]]
+              case other => fail(s"Expected typed block, got $other")
+            }
+          }
+        }
+      }
+
+      it("keeps val and lazy val declarations recoverable after incompatible annotations") {
+        val sources = Vector(
+          "{ val broken: Int = \"wrongVal\"; val downstream = broken; val valid = 41; valid }",
+          "{ lazy val broken: Int = \"wrongLazyVal\"; val downstream = broken; val valid = 43; valid }"
+        )
+
+        checkingPaths.foreach { check =>
+          sources.foreach { source =>
+            val result = check(source)
+            val errors = result.shouldFail
+            errors should have size 1
+            errors.head.value shouldBe a[SemanticError.TypeMismatch]
+            val patternBegin = source.indexOf("broken: Int")
+            errors.head.begin shouldBe CharIndex(patternBegin)
+            errors.head.end shouldBe CharIndex(patternBegin + "broken: Int".length - 1)
+            assertRecoveredBlock(result, declarationCount = 3)
+            result.attributed.value match {
+              case TypedPhase.Block(declarations, _) =>
+                declarations(1).value match {
+                  case TypedPhase.Declaration.Val(_, rhs) => rhs.properType shouldBe CoreTypes.IntT
+                  case other => fail(s"Expected downstream val, got $other")
+                }
+                declarations(2).value shouldBe a[TypedPhase.Declaration.Val[Attributed]]
+              case other => fail(s"Expected typed block, got $other")
+            }
+          }
+        }
+      }
+
+      it("reports three independent declaration errors and continues to the block result") {
+        val source = "{ val first = missingFirst; val mismatch: Int = \"wrong\"; val third = missingThird; val valid = 47; valid }"
+        val firstName = "missingFirst"
+        val thirdName = "missingThird"
+        val mismatchPattern = "mismatch: Int"
+
+        checkingPaths.foreach { check =>
+          val result = check(source)
+          val errors = result.shouldFail
+          errors should have size 3
+          errors(0).value shouldBe SemanticError.UnknownIdentifier(firstName)
+          errors(0).begin shouldBe CharIndex(source.indexOf(firstName))
+          errors(0).end shouldBe CharIndex(source.indexOf(firstName) + firstName.length - 1)
+          errors(1).value shouldBe a[SemanticError.TypeMismatch]
+          errors(1).begin shouldBe CharIndex(source.indexOf(mismatchPattern))
+          errors(1).end shouldBe CharIndex(source.indexOf(mismatchPattern) + mismatchPattern.length - 1)
+          errors(2).value shouldBe SemanticError.UnknownIdentifier(thirdName)
+          errors(2).begin shouldBe CharIndex(source.indexOf(thirdName))
+          errors(2).end shouldBe CharIndex(source.indexOf(thirdName) + thirdName.length - 1)
+          assertRecoveredBlock(result, declarationCount = 4)
+        }
+      }
+
+      it("continues after a def body error and attributes the following declaration") {
+        val source = "{ def broken(): Int = missingInDef; val valid = 41; valid }"
+
+        checkingPaths.foreach { check =>
+          val result = check(source)
+          val errors = result.shouldFail
+          errors.map(_.value) shouldBe Vector(SemanticError.UnknownIdentifier("missingInDef"))
+          errors.head.begin shouldBe CharIndex(source.indexOf("missingInDef"))
+          errors.head.end shouldBe CharIndex(source.indexOf("missingInDef") + "missingInDef".length - 1)
+          assertRecoveredBlock(result, declarationCount = 2)
+          result.attributed.value match {
+            case TypedPhase.Block(declarations, _) =>
+              declarations.head.value shouldBe a[TypedPhase.Declaration.Def[Attributed]]
+              declarations(1).value shouldBe a[TypedPhase.Declaration.Val[Attributed]]
+            case other => fail(s"Expected typed block, got $other")
+          }
+        }
       }
     }
 
