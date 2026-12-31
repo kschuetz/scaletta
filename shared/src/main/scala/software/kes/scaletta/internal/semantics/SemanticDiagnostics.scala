@@ -5,7 +5,7 @@ import software.kes.scaletta.internal.ast.LinkedPhase._
 import software.kes.scaletta.internal.ast._
 import software.kes.scaletta.internal.interpolators.LinkedInterpolator
 import software.kes.scaletta.internal.reporting.{LineMap, Pos}
-import software.kes.scaletta.internal.types.TypeResolutionError
+import software.kes.scaletta.internal.types.{TypeNameIndex, TypeResolutionError}
 
 object SemanticDiagnostics {
 
@@ -27,18 +27,42 @@ object SemanticDiagnostics {
     collector.collectFromPosExpression(posExpression)
   }
 
-  def toDiagnostic(posError: Pos[SemanticError], lineMap: LineMap): DiagnosticMessage = {
+  def toDiagnostic(posError: Pos[SemanticError], lineMap: LineMap): DiagnosticMessage =
+    toDiagnostic(posError, lineMap, None)
+
+  def toDiagnostic(posError: Pos[SemanticError], lineMap: LineMap, typeNameIndex: TypeNameIndex): DiagnosticMessage =
+    toDiagnostic(posError, lineMap, Some(typeNameIndex))
+
+  private def toDiagnostic(posError: Pos[SemanticError],
+                           lineMap: LineMap,
+                           typeNameIndex: Option[TypeNameIndex]): DiagnosticMessage = {
     val begin = lineMap.indexToPosition(posError.begin)
     val end = lineMap.indexToPosition(posError.end)
-    DiagnosticMessage(formatSemanticError(posError.value), begin, end)
+    DiagnosticMessage(formatSemanticError(posError.value, typeNameIndex), begin, end)
   }
 
   def toDiagnostics(errors: Vector[Pos[SemanticError]], lineMap: LineMap): Vector[DiagnosticMessage] =
+    toDiagnostics(errors, lineMap, None)
+
+  def toDiagnostics(errors: Vector[Pos[SemanticError]],
+                    lineMap: LineMap,
+                    typeNameIndex: TypeNameIndex): Vector[DiagnosticMessage] =
+    toDiagnostics(errors, lineMap, Some(typeNameIndex))
+
+  private def toDiagnostics(errors: Vector[Pos[SemanticError]],
+                            lineMap: LineMap,
+                            typeNameIndex: Option[TypeNameIndex]): Vector[DiagnosticMessage] =
     errors.foldLeft(Vector.empty[DiagnosticMessage]) { (acc, err) =>
-      acc :+ toDiagnostic(err, lineMap)
+      acc :+ toDiagnostic(err, lineMap, typeNameIndex)
     }
 
-  def formatSemanticError(error: SemanticError): String = error match {
+  def formatSemanticError(error: SemanticError): String =
+    formatSemanticError(error, None)
+
+  def formatSemanticError(error: SemanticError, typeNameIndex: TypeNameIndex): String =
+    formatSemanticError(error, Some(typeNameIndex))
+
+  private def formatSemanticError(error: SemanticError, typeNameIndex: Option[TypeNameIndex]): String = error match {
     case SemanticError.ForwardReference(name) =>
       s"Forward reference to '$name' is not allowed"
     case SemanticError.RecursiveReference(name) =>
@@ -48,23 +72,23 @@ object SemanticDiagnostics {
     case SemanticError.DuplicateDefinition(name) =>
       s"Duplicate definition of '$name'"
     case SemanticError.TypeMismatch(expected, actual) =>
-      s"Type mismatch: expected ${formatType(expected)}, found ${formatType(actual)}"
+      s"Type mismatch: expected ${formatType(expected, typeNameIndex, 0)}, found ${formatType(actual, typeNameIndex, 0)}"
     case SemanticError.ConditionNotBoolean(actual) =>
-      s"Condition expression must be of type Boolean, but found ${formatType(actual)}"
+      s"Condition expression must be of type Boolean, but found ${formatType(actual, typeNameIndex, 0)}"
     case SemanticError.UnboundExpressionNotUnit(actual) =>
-      s"Unbound expression in block must be of type Unit, but found ${formatType(actual)}"
+      s"Unbound expression in block must be of type Unit, but found ${formatType(actual, typeNameIndex, 0)}"
     case SemanticError.NoSuchMethod(receiverType, name, argTypes) =>
-      val argsFormatted = formatTypeList(argTypes)
-      s"No matching method '$name' on type ${formatType(receiverType)} with arguments ($argsFormatted)"
+      val argsFormatted = formatTypeList(argTypes, typeNameIndex)
+      s"No matching method '$name' on type ${formatType(receiverType, typeNameIndex, 0)} with arguments ($argsFormatted)"
     case SemanticError.NoSuchFunction(name, argTypes) =>
-      val argsFormatted = formatTypeList(argTypes)
+      val argsFormatted = formatTypeList(argTypes, typeNameIndex)
       s"No matching function '$name' with arguments ($argsFormatted)"
     case SemanticError.AmbiguousCall(name, candidateCount) =>
       s"Ambiguous call to '$name' ($candidateCount candidates)"
     case SemanticError.NoSuchField(receiverType, name) =>
-      s"No field '$name' found on type ${formatType(receiverType)}"
+      s"No field '$name' found on type ${formatType(receiverType, typeNameIndex, 0)}"
     case SemanticError.NotCallable(targetType) =>
-      s"Expression of type ${formatType(targetType)} cannot be called as a function"
+      s"Expression of type ${formatType(targetType, typeNameIndex, 0)} cannot be called as a function"
     case SemanticError.NoSuchInterpolator(name) =>
       s"Unknown interpolator '$name'"
     case SemanticError.PositionalAfterNamed() =>
@@ -86,13 +110,13 @@ object SemanticDiagnostics {
     case SemanticError.UnreachableCase() =>
       "Unreachable case pattern in match expression"
     case SemanticError.UnsatisfiedContextRequirement(contextType) =>
-      s"Required runtime context '$contextType' is not satisfied"
+      s"Required runtime context '${formatTypeId(contextType, typeNameIndex)}' is not satisfied"
     case SemanticError.TypeArgumentArityMismatch(expectedCount, actualCount) =>
       s"Type argument arity mismatch: expected $expectedCount, but got $actualCount"
     case SemanticError.UnresolvedTypeParameter(variable) =>
-      s"Cannot resolve type parameter '${formatType(variable)}' without contextual type or fallback"
+      s"Cannot resolve type parameter '${formatType(variable, typeNameIndex, 0)}' without contextual type or fallback"
     case SemanticError.SplatNonCollection(actual) =>
-      s"Sequence argument (: _*) requires a collection type, but found ${formatType(actual)}"
+      s"Sequence argument (: _*) requires a collection type, but found ${formatType(actual, typeNameIndex, 0)}"
     case SemanticError.TypeResolution(error) =>
       formatTypeResolutionError(error)
   }
@@ -135,27 +159,37 @@ object SemanticDiagnostics {
   def formatTypeList(types: Vector[ProperType[TypeId]]): String =
     types.foldLeft(Vector.empty[String])((acc, t) => acc :+ formatType(t)).mkString(", ")
 
-  def formatType(t: Type[_]): String = t match {
+  def formatType(t: Type[_]): String =
+    formatType(t, None, 0)
+
+  def formatType(t: Type[_], typeNameIndex: TypeNameIndex): String =
+    formatType(t, Some(typeNameIndex), 0)
+
+  private def formatType(t: Type[_], typeNameIndex: Option[TypeNameIndex], parentPrecedence: Int): String = {
+    val precedence = typePrecedence(t)
+    val formatted = t match {
+      case Type.Nominal(name: TypeId) => formatTypeId(name, typeNameIndex)
     case Type.Nominal(name) => name.toString
     case Type.Singleton(symbol) => symbol match {
       case TermSymbolId.Static(name) => s"${name.toString}.type"
       case TermSymbolId.Local(name, _, _) => s"$name.type"
       case other => s"$other.type"
     }
+      case Type.Constructor(name: TypeId, _) => formatTypeId(name, typeNameIndex)
     case Type.Constructor(name, _) => name.toString
     case Type.Applied(constructor, arguments) =>
-      val argsFormatted = arguments.toVector.foldLeft(Vector.empty[String])((acc, a) => acc :+ formatType(a.value)).mkString(", ")
-      s"${formatType(constructor)}[$argsFormatted]"
+      val argsFormatted = arguments.toVector.foldLeft(Vector.empty[String])((acc, a) => acc :+ formatType(a.value, typeNameIndex, 0)).mkString(", ")
+      s"${formatType(constructor, typeNameIndex, 0)}[$argsFormatted]"
     case Type.Function(parameters, result) =>
-      val paramsFormatted = parameters.foldLeft(Vector.empty[String])((acc, p) => acc :+ formatType(p)).mkString(", ")
-      s"($paramsFormatted) => ${formatType(result)}"
+      val paramsFormatted = parameters.foldLeft(Vector.empty[String])((acc, p) => acc :+ formatType(p, typeNameIndex, 0)).mkString(", ")
+      s"($paramsFormatted) => ${formatType(result, typeNameIndex, precedence)}"
     case Type.Tuple(elements) =>
-      val elemsFormatted = elements.toVector.foldLeft(Vector.empty[String])((acc, e) => acc :+ formatType(e)).mkString(", ")
+      val elemsFormatted = elements.toVector.foldLeft(Vector.empty[String])((acc, e) => acc :+ formatType(e, typeNameIndex, 0)).mkString(", ")
       s"($elemsFormatted)"
     case Type.Union(types) =>
-      types.toVector.foldLeft(Vector.empty[String])((acc, e) => acc :+ formatType(e)).mkString(" | ")
+      types.toVector.foldLeft(Vector.empty[String])((acc, e) => acc :+ formatType(e, typeNameIndex, precedence)).mkString(" | ")
     case Type.Intersection(types) =>
-      types.toVector.foldLeft(Vector.empty[String])((acc, e) => acc :+ formatType(e)).mkString(" & ")
+      types.toVector.foldLeft(Vector.empty[String])((acc, e) => acc :+ formatType(e, typeNameIndex, precedence)).mkString(" & ")
     case Type.Unit => "Unit"
     case Type.Top => "Any"
     case Type.TopValue => "AnyVal"
@@ -163,6 +197,28 @@ object SemanticDiagnostics {
     case Type.BottomRef => "Null"
     case Type.Bottom => "Nothing"
     case Type.Variable(_, paramIndex) => s"?$paramIndex"
+  }
+
+    if (precedence < parentPrecedence) s"($formatted)" else formatted
+  }
+
+  private def formatTypeList(types: Vector[ProperType[TypeId]], typeNameIndex: Option[TypeNameIndex]): String =
+    types.foldLeft(Vector.empty[String])((acc, t) => acc :+ formatType(t, typeNameIndex, 0)).mkString(", ")
+
+  private def formatTypeId(typeId: TypeId, typeNameIndex: Option[TypeNameIndex]): String = typeNameIndex match {
+    case Some(index) =>
+      index.allNames.lift(typeId.value) match {
+        case Some(name) if name != null => name.toString
+        case _ => typeId.toString
+      }
+    case None => typeId.toString
+  }
+
+  private def typePrecedence(t: Type[_]): Int = t match {
+    case Type.Function(_, _) => 1
+    case Type.Union(_) => 2
+    case Type.Intersection(_) => 3
+    case _ => 4
   }
 }
 

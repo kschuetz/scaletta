@@ -75,6 +75,19 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
       result.errors.exists(_.message.contains("Unknown type 'NonExistentType'")) shouldBe true
     }
 
+    it("should include registered custom type names in compilation diagnostics") {
+      val customTypeModule = ScalettaModule { setup =>
+        setup.typeRegistry.addValueType(QualifiedName.parseFull("example.Custom"), RuntimeTypeInfo.any)
+      }
+      val scaletta = Scaletta.builder.addModule(customTypeModule).build
+      val result = scaletta.compile("41: example.Custom")
+
+      result.isFailure shouldBe true
+      result.errors.map(_.message) shouldBe Vector("Type mismatch: expected example.Custom, found scaletta.Int")
+      result.warnings shouldBe empty
+      result.hints shouldBe empty
+    }
+
     it("should successfully parse, desugar, link, and typecheck simple interpolated strings") {
       val scaletta = Scaletta.builder.build
       val result = scaletta.compile(

@@ -109,7 +109,7 @@ final class ScalettaFacade(settings: Settings,
         val typeChecker = TypeChecker.create(universe, importScope)
         val typeCheckResult = typeChecker.typeCheckDesugared(desugared)
 
-        val semanticErrors = SemanticDiagnostics.toDiagnostics(typeCheckResult.errors, lineMap)
+        val semanticErrors = SemanticDiagnostics.toDiagnostics(typeCheckResult.errors, lineMap, universe.typeUniverse.nameIndex)
         val allErrors = parseErrors ++ semanticErrors
 
         if (allErrors.isEmpty) {

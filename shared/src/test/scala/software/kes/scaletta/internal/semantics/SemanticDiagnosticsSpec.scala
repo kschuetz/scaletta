@@ -6,7 +6,8 @@ import software.kes.scaletta.api._
 import software.kes.scaletta.internal.ast._
 import software.kes.scaletta.internal.interpolators._
 import software.kes.scaletta.internal.reporting.{CharIndex, LineMap, Pos}
-import software.kes.scaletta.internal.types.TypeResolutionError
+import software.kes.scaletta.internal.types.{TypeNameIndex, TypeResolutionError}
+import software.kes.scaletta.util.NonEmptyVector
 
 final class SemanticDiagnosticsSpec extends AnyFunSpec with Matchers {
 
@@ -283,6 +284,53 @@ final class SemanticDiagnosticsSpec extends AnyFunSpec with Matchers {
         val diagStatic = SemanticDiagnostics.collect(LinkedPhase.Reference[Pos](createPosIdent(errorStatic)), lineMap)
         diagStatic.head.message shouldBe "Type mismatch: expected org.example.MyObj.type, found TypeId(1)"
       }
+
+      it("should format nested applied, function, tuple, union, and intersection types") {
+        val unionType = Type.union(typeInt, typeString)
+        val intersectionType = Type.intersection(typeBoolean, unionType)
+        val appliedType = Type.applied(Type.nominal(TypeId(13)), TypeArgument(TypeParameter.invariant, unionType))
+        val nestedType = Type.function(Type.tuple(appliedType, typeString))(intersectionType)
+        val formatted = SemanticDiagnostics.formatType(nestedType)
+        val parenthesizedUnion = formatted.contains("(TypeId(1) | TypeId(3))") ||
+          formatted.contains("(TypeId(3) | TypeId(1))")
+
+        formatted should include("TypeId(13)[")
+        formatted should include(" | ")
+        formatted should include("TypeId(5)")
+        formatted should include(" & ")
+        formatted should include(" => ")
+        parenthesizedUnion shouldBe true
+      }
+
+      it("should format function types with zero and multiple parameters") {
+        SemanticDiagnostics.formatType(Type.function()(typeInt)) shouldBe "() => TypeId(1)"
+        SemanticDiagnostics.formatType(Type.function(typeInt, typeString)(typeBoolean)) shouldBe
+          "(TypeId(1), TypeId(3)) => TypeId(5)"
+      }
+
+      it("should render registered names and fall back for padded and invalid type IDs") {
+        val coreTypeId = TypeId(41)
+        val constructorId = TypeId(47)
+        val coreIndex = TypeNameIndex.empty.registerCore(
+          QualifiedName.parseFull("example.Core"),
+          Type.Nominal(coreTypeId)
+        )
+        val constructor = Type.constructor[TypeId](constructorId, NonEmptyVector(TypeParameter.invariant))
+        val typeNameIndex = coreIndex.registerCore(QualifiedName.parseFull("example.Container"), constructor)
+        val applied = Type.applied(
+          constructor,
+          TypeArgument(TypeParameter.invariant, Type.nominal(TypeId(53)))
+        )
+
+        SemanticDiagnostics.formatType(Type.Nominal(coreTypeId), typeNameIndex) shouldBe "example.Core"
+        SemanticDiagnostics.formatType(applied, typeNameIndex) shouldBe "example.Container[TypeId(53)]"
+        SemanticDiagnostics.formatType(Type.nominal(TypeId(43)), typeNameIndex) shouldBe "TypeId(43)"
+        SemanticDiagnostics.formatType(Type.nominal(TypeId(-1)), typeNameIndex) shouldBe "TypeId(-1)"
+        SemanticDiagnostics.formatSemanticError(
+          SemanticError.TypeMismatch(Type.nominal(coreTypeId), Type.nominal(TypeId(43))),
+          typeNameIndex
+        ) shouldBe "Type mismatch: expected example.Core, found TypeId(43)"
+      }
     }
 
     describe("variadic parameter and parameter group formatting") {
@@ -505,6 +553,45 @@ final class SemanticDiagnosticsSpec extends AnyFunSpec with Matchers {
           "Sequence argument (: _*) requires a collection type, but found TypeId(1)"
         SemanticDiagnostics.formatSemanticError(SemanticError.UnresolvedTypeParameter(typeInt)) shouldBe
           "Cannot resolve type parameter 'TypeId(1)' without contextual type or fallback"
+        SemanticDiagnostics.formatSemanticError(SemanticError.PositionalAfterNamed()) shouldBe
+          "Positional arguments are not allowed after named arguments"
+        SemanticDiagnostics.formatSemanticError(SemanticError.UnknownParameterName("extra", "configure")) shouldBe
+          "Unknown parameter 'extra' for 'configure'"
+        SemanticDiagnostics.formatSemanticError(SemanticError.DuplicateArgument("name")) shouldBe
+          "Duplicate argument for parameter 'name'"
+        SemanticDiagnostics.formatSemanticError(SemanticError.MissingArgument("required", "configure")) shouldBe
+          "Missing required argument for parameter 'required' of 'configure'"
+        SemanticDiagnostics.formatSemanticError(SemanticError.LambdaArityMismatch(2, 3)) shouldBe
+          "Lambda arity mismatch: expected 2 parameters, but found 3"
+        SemanticDiagnostics.formatSemanticError(SemanticError.TypeArgumentArityMismatch(1, 3)) shouldBe
+          "Type argument arity mismatch: expected 1, but got 3"
+        SemanticDiagnostics.formatSemanticError(SemanticError.NoSuchMethod(typeInt, "zero", Vector.empty)) shouldBe
+          "No matching method 'zero' on type TypeId(1) with arguments ()"
+        SemanticDiagnostics.formatSemanticError(SemanticError.NoSuchFunction("zero", Vector.empty)) shouldBe
+          "No matching function 'zero' with arguments ()"
+        SemanticDiagnostics.formatSemanticError(SemanticError.TypeResolution(TypeResolutionError.UnknownType("Missing"))) shouldBe
+          "Unknown type 'Missing'"
+      }
+    }
+
+    describe("all type resolution error message variants") {
+      it("should format every TypeResolutionError variant") {
+        val errors = Vector(
+          TypeResolutionError.UnknownType("Missing") -> "Unknown type 'Missing'",
+          TypeResolutionError.AmbiguousType("Choice", 3) -> "Ambiguous type 'Choice' (3 candidates)",
+          TypeResolutionError.NotAProperType("Alias") -> "Type 'Alias' is not a proper type",
+          TypeResolutionError.NotApplicable("Option") -> "Type 'Option' is not applicable",
+          TypeResolutionError.WrongArity("Option", 1, 3) -> "Type 'Option' expects 1 type arguments, but got 3",
+          TypeResolutionError.UnknownTerm("missing") -> "Unknown term 'missing'",
+          TypeResolutionError.AmbiguousTerm("None", 3) -> "Ambiguous term 'None' (3 candidates)",
+          TypeResolutionError.ForwardReference("later") -> "Forward reference to 'later' is not allowed",
+          TypeResolutionError.RecursiveReference("self") -> "Recursive reference to 'self' is not allowed",
+          TypeResolutionError.InvalidSingletonPath("a.b()") -> "Invalid singleton path 'a.b()'"
+        )
+
+        errors.foreach { case (error, expected) =>
+          SemanticDiagnostics.formatTypeResolutionError(error) shouldBe expected
+        }
       }
     }
 
