@@ -276,7 +276,7 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
         checker.typePattern(typed(local("v2"), CoreTypes.StringT), unionType) shouldBe Right(Map("v2" -> CoreTypes.StringT))
 
         checker.typePattern(typed(local("value"), CoreTypes.StringT), CoreTypes.IntT) shouldBe
-          Left(SemanticError.TypeMismatch(CoreTypes.IntT, CoreTypes.StringT))
+          Left(SemanticError.TypeMismatch(CoreTypes.StringT, CoreTypes.IntT))
 
         checker.typePattern(literalInt(41), CoreTypes.StringT) shouldBe
           Left(SemanticError.TypeMismatch(CoreTypes.StringT, CoreTypes.IntT))

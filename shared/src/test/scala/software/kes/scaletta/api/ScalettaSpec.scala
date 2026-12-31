@@ -15,6 +15,52 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
       result.errors shouldBe empty
     }
 
+    it("should preserve parser warnings and hints on successful compilation") {
+      val scaletta = Scaletta.builder.addModule(parserDiagnosticsModule).build
+      val result = scaletta.compile("(41) plus 43")
+
+      result.isSuccess shouldBe true
+      result.errors shouldBe empty
+      result.warnings shouldBe Vector(
+        DiagnosticMessage("SuspiciousInfixExpression(plus)", Position.of(1, 6), Position.of(1, 9))
+      )
+      result.hints shouldBe Vector(
+        DiagnosticMessage("UnnecessaryParentheses", Position.of(1, 1), Position.of(1, 4))
+      )
+    }
+
+    it("should preserve parser warnings and hints alongside semantic errors") {
+      val scaletta = Scaletta.builder.addModule(parserDiagnosticsModule).build
+      val result = scaletta.compile("{ val broken = absent; (41) plus 43 }")
+
+      result.isFailure shouldBe true
+      result.errors.map(_.message) shouldBe Vector("Unknown identifier 'absent'")
+      result.errors.map(error => (error.begin, error.end)) shouldBe Vector(
+        (Position.of(1, 16), Position.of(1, 21))
+      )
+      result.warnings shouldBe Vector(
+        DiagnosticMessage("SuspiciousInfixExpression(plus)", Position.of(1, 29), Position.of(1, 32))
+      )
+      result.hints shouldBe Vector(
+        DiagnosticMessage("UnnecessaryParentheses", Position.of(1, 24), Position.of(1, 27))
+      )
+    }
+
+    it("should retain earlier parser warnings and hints when parsing later fails") {
+      val scaletta = Scaletta.builder.addModule(parserDiagnosticsModule).build
+      val result = scaletta.compile("{ val broken = absent; (41) plus 43; val = 47 }")
+
+      result.isFailure shouldBe true
+      result.errors shouldNot be(empty)
+      result.errors.exists(_.message.contains("Unknown identifier 'absent'")) shouldBe false
+      result.warnings shouldBe Vector(
+        DiagnosticMessage("SuspiciousInfixExpression(plus)", Position.of(1, 29), Position.of(1, 32))
+      )
+      result.hints shouldBe Vector(
+        DiagnosticMessage("UnnecessaryParentheses", Position.of(1, 24), Position.of(1, 27))
+      )
+    }
+
     it("should successfully parse and link valid local bindings in blocks") {
       val scaletta = Scaletta.builder.build
       val result = scaletta.compile("{ val a = 41; val b = 43; a + b }")
@@ -23,9 +69,31 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
       result.errors shouldBe empty
     }
 
+    it("should successfully compile a valid multiline block with later declarations") {
+      val scaletta = Scaletta.builder.build
+      val result = scaletta.compile(
+        """{
+          |  val earlier = 41
+          |  val later = earlier + 43
+          |  later
+          |}""".stripMargin
+      )
+
+      result.isSuccess shouldBe true
+      result.errors shouldBe empty
+    }
+
     it("should return errors for invalid syntax") {
       val scaletta = Scaletta.builder.build
       val result = scaletta.compile("1 +")
+
+      result.isFailure shouldBe true
+      result.errors shouldNot be(empty)
+    }
+
+    it("should return errors for scanner failures") {
+      val scaletta = Scaletta.builder.build
+      val result = scaletta.compile("\"hello")
 
       result.isFailure shouldBe true
       result.errors shouldNot be(empty)
@@ -55,6 +123,32 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
       result.isFailure shouldBe true
       result.errors shouldNot be(empty)
       result.errors.exists(_.message.contains("Unknown identifier 'z'")) shouldBe true
+    }
+
+    it("should report independent semantic errors once and continue through a multiline block") {
+      val scaletta = Scaletta.builder.build
+      val result = scaletta.compile(
+        """{
+          |  val failed = absent
+          |  val mismatch: Int = "wrong"
+          |  val secondMissing = unknown
+          |  val repeated = failed
+          |  val later = 43
+          |  later
+          |}""".stripMargin
+      )
+
+      result.isFailure shouldBe true
+      result.errors.map(_.message) shouldBe Vector(
+        "Unknown identifier 'absent'",
+        "Type mismatch: expected scaletta.Int, found scaletta.String",
+        "Unknown identifier 'unknown'"
+      )
+      result.errors.map(error => (error.begin, error.end)) shouldBe Vector(
+        (Position.of(2, 16), Position.of(2, 21)),
+        (Position.of(3, 7), Position.of(3, 19)),
+        (Position.of(4, 23), Position.of(4, 29))
+      )
     }
 
     it("should return errors for duplicate definitions") {
@@ -567,6 +661,16 @@ final class ScalettaSpec extends AnyFunSpec with Matchers {
         result.errors shouldBe empty
       }
     }
+  }
+
+  private lazy val parserDiagnosticsModule: ScalettaModule[Unit] = ScalettaModule { setup =>
+    val intType = setup.standardTypes.IntT
+    setup.methodRegistry.addMethod(
+      MethodName(ReceiverType.instance(intType), Name("plus")),
+      Vector(FormalParameter(Name("rhs"), intType)),
+      intType,
+      FunctionImpl.intResult(_ => 47)
+    )
   }
 
   private lazy val collectionsModule: ScalettaModule[Unit] = ScalettaModule { setup =>

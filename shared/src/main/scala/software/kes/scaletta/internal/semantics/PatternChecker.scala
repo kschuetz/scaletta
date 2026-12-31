@@ -93,7 +93,7 @@ final class PatternChecker private[scaletta](typeUniverse: TypeUniverse) {
         case Left(_) => typePatternValue(inner.value, targetType)
         case Right(ascribedType) =>
           if (!typeResolver.isCompatible(targetType, ascribedType)) {
-            Left(SemanticError.TypeMismatch(targetType, ascribedType))
+            Left(SemanticError.TypeMismatch(ascribedType, targetType))
           } else {
             val narrowed = if (targetType == CoreTypes.NothingT) ascribedType else hierarchy.greatestLowerBound(targetType, ascribedType)
             typePatternValue(inner.value, narrowed.asInstanceOf[ProperType[TypeId]])
