@@ -8,6 +8,11 @@ import software.kes.scaletta.internal.runtime.CoreTypes
 
 final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestFixture {
 
+  private def matchingSpans(result: TypeCheckingResult, predicate: SemanticError => Boolean): Vector[(Int, Int)] =
+    result.errors.foldLeft(Vector.empty[(Int, Int)]) { (spans, pos) =>
+      if (predicate(pos.value)) spans :+ pos.positionTuple else spans
+    }
+
   describe("CallChecker") {
     describe("arithmetic and method overloads") {
       it("resolves infix arithmetic operators to MethodCall") {
@@ -853,6 +858,42 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
         it("reports TooManyArguments when excess positional arguments are passed to a function") {
           typeCheck("{ def add(a: Int, b: Int): Int = a + b; add(1, 3, 5) }") should haveErrorOfType[SemanticError.TooManyArguments]
         }
+
+        it("locates named-argument diagnostics on the complete offending argument") {
+          val unknownNameCode = "{ def f(value: Int): Unit = (); f(other = 41) }"
+          Vector(typeCheck(unknownNameCode), typeCheckDesugared(unknownNameCode)).foreach { result =>
+            matchingSpans(result, {
+              case _: SemanticError.UnknownParameterName => true
+              case _ => false
+            }) shouldBe Vector((34, 43))
+          }
+
+          val duplicateCode = "{ def f(a: Int): Unit = (); f(a = 41, a = 43) }"
+          Vector(typeCheck(duplicateCode), typeCheckDesugared(duplicateCode)).foreach { result =>
+            matchingSpans(result, {
+              case _: SemanticError.DuplicateArgument => true
+              case _ => false
+            }) shouldBe Vector((38, 43))
+          }
+
+          val positionalCode = "{ def f(a: Int, b: Int): Unit = (); f(a = 41, 43) }"
+          Vector(typeCheck(positionalCode), typeCheckDesugared(positionalCode)).foreach { result =>
+            matchingSpans(result, {
+              case _: SemanticError.PositionalAfterNamed => true
+              case _ => false
+            }) shouldBe Vector((46, 47))
+          }
+        }
+
+        it("uses the complete call span for a missing-argument diagnostic") {
+          val code = "{ def f(a: Int): Unit = (); f() }"
+          val result = typeCheck(code)
+
+          matchingSpans(result, {
+            case _: SemanticError.MissingArgument => true
+            case _ => false
+          }) shouldBe Vector((28, 30))
+        }
       }
 
       describe("behavioral locks") {
@@ -1635,7 +1676,7 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
           sliceSpan(code, errPos) shouldBe "43"
         }
 
-        it("spans the unknown parameter identifier for UnknownParameterName") {
+        it("spans the complete named argument for UnknownParameterName") {
           val code = "{ def f(a: Int): Int = a; f(bogus = 41) }"
           val res = typeCheck(code)
           val errPos = findError(res) {
@@ -1643,7 +1684,23 @@ final class CallCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
             case _ => None
           }
           errPos.value shouldBe SemanticError.UnknownParameterName("bogus", "f")
-          sliceSpan(code, errPos) shouldBe "bogus"
+          sliceSpan(code, errPos) shouldBe "bogus = 41"
+
+          val publicErrors = defaultScaletta.compile(code).errors.filter(_.message == "Unknown parameter 'bogus' for 'f'")
+          publicErrors should have size 1
+          publicErrors.head.begin shouldBe Position.of(1, 29)
+          publicErrors.head.end shouldBe Position.of(1, 38)
+        }
+
+        it("spans the complete named argument for a signatureless function value") {
+          val code = "{ val f = (a: Int) => a; f(bogus = 43) }"
+          val res = typeCheck(code)
+          val errPos = findError(res) {
+            case e: SemanticError.UnknownParameterName => Some(e)
+            case _ => None
+          }
+          errPos.value shouldBe SemanticError.UnknownParameterName("bogus", "f")
+          sliceSpan(code, errPos) shouldBe "bogus = 43"
         }
 
         it("spans the duplicated argument for DuplicateArgument") {

@@ -6,7 +6,6 @@ import software.kes.scaletta.api._
 import software.kes.scaletta.internal.ScalettaFacade
 import software.kes.scaletta.internal.ast._
 import software.kes.scaletta.internal.interpolators._
-import software.kes.scaletta.internal.reporting.LineMap
 import software.kes.scaletta.internal.runtime.CoreTypes
 
 final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestFixture {
@@ -261,25 +260,69 @@ final class TypeCheckerSpec extends AnyFunSpec with Matchers with SemanticsTestF
         ) should haveErrorOfType[SemanticError.InexhaustiveMatch]
       }
 
-      it("propagates inexhaustive witness and complete case-list span") {
-        val source = "true match { case true => 41; case false if true => 43 }"
+      it("locates inexhaustive matches on the scrutinee in both semantic paths") {
+        val source = "{\n  val value = 41;\n  true match {\n    case true => value;\n    case false if true => 43\n  }\n}"
         val result = typeCheck(source)
-        val error = result.errors.find(_.value match {
+        val errors = result.errors.filter(_.value match {
           case _: SemanticError.InexhaustiveMatch => true
           case _ => false
-        }).fold(fail("Expected InexhaustiveMatch"))(identity)
-        val expectedBegin = source.indexOf("case true")
-        val expectedEnd = source.lastIndexOf("43") + 1
+        })
 
-        error.value shouldBe SemanticError.InexhaustiveMatch("missing: false")
-        error.begin.value shouldBe expectedBegin
-        error.end.value shouldBe expectedEnd
+        errors.map(_.positionTuple) shouldBe Vector((22, 25))
+        errors.head.value shouldBe SemanticError.InexhaustiveMatch("missing: false")
 
-        val diagnostic = SemanticDiagnostics.toDiagnostics(result.errors, LineMap.create()).find(
-          _.message == "Match expression is not exhaustive: missing: false"
-        ).fold(fail("Expected formatted inexhaustive diagnostic"))(identity)
-        diagnostic.begin shouldBe Position.of(1, expectedBegin + 1)
-        diagnostic.end shouldBe Position.of(1, expectedEnd + 1)
+        val desugaredResult = typeCheckDesugared(source)
+        desugaredResult.errors.filter(_.value match {
+          case _: SemanticError.InexhaustiveMatch => true
+          case _ => false
+        }).map(_.positionTuple) shouldBe Vector((22, 25))
+
+        val publicErrors = defaultScaletta.compile(source).errors
+        publicErrors should have size 1
+        publicErrors.head.message shouldBe "Match expression is not exhaustive: missing: false"
+        publicErrors.head.begin shouldBe Position.of(3, 3)
+        publicErrors.head.end shouldBe Position.of(3, 6)
+      }
+
+      it("locates an inexhaustive empty match on its scrutinee") {
+        val source = "41 match {}"
+        val result = typeCheck(source)
+        val errors = result.errors.filter(_.value match {
+          case _: SemanticError.InexhaustiveMatch => true
+          case _ => false
+        })
+
+        errors.map(_.positionTuple) shouldBe Vector((0, 1))
+
+        val publicErrors = defaultScaletta.compile(source).errors
+        publicErrors should have size 1
+        publicErrors.head.begin shouldBe Position.of(1, 1)
+        publicErrors.head.end shouldBe Position.of(1, 2)
+      }
+
+      it("locates typed-expression mismatches on the offending expression") {
+        val source = "{\n  41: String\n}"
+        val results = Vector(typeCheck(source), typeCheckDesugared(source))
+
+        results.foreach { result =>
+          val errors = result.errors.filter(_.value == SemanticError.TypeMismatch(CoreTypes.StringT, CoreTypes.IntT))
+          errors.map(_.positionTuple) shouldBe Vector((4, 5))
+        }
+
+        val publicErrors = defaultScaletta.compile(source).errors
+        publicErrors should have size 1
+        publicErrors.head.begin shouldBe Position.of(2, 3)
+        publicErrors.head.end shouldBe Position.of(2, 4)
+      }
+
+      it("locates a lambda result mismatch on the body expression") {
+        val source = "{ def accept(f: Int => String): Unit = (); accept((x: Int) => 41) }"
+        val results = Vector(typeCheck(source), typeCheckDesugared(source))
+
+        results.foreach { result =>
+          val errors = result.errors.filter(_.value == SemanticError.TypeMismatch(CoreTypes.StringT, CoreTypes.IntT))
+          errors.map(_.positionTuple) shouldBe Vector((62, 63))
+        }
       }
 
       it("reports UnreachableCase when a case is redundant") {

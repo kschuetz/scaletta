@@ -50,6 +50,7 @@ class DiagnosticRangeSpec extends AnyFunSpec with Matchers {
       it("should match exactly with ranges") {
         val errors: Vector[Pos[ParseError]] = Vector(Pos(dummyError, CharIndex(5), CharIndex(5)))
         errors should matchExactlyErrors(input, lineMap, Vector(dummyError spanning(5, 5)))
+        input.slice(errors.head.begin.value, errors.head.end.value + 1) shouldBe "@"
       }
 
       it("should fail if range mismatches in matchExactlyErrors") {

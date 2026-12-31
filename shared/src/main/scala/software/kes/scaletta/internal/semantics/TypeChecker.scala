@@ -394,7 +394,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
     val s3 = ascription.value match {
       case Right(tpe) =>
         val isSub = typeUniverse.hierarchy.isSubtype(exprType, tpe)
-        if (isSub) s2 else s2.addError(Pos(SemanticError.TypeMismatch(tpe, exprType), begin, end))
+        if (isSub) s2 else s2.addError(Pos(SemanticError.TypeMismatch(tpe, exprType), expression.begin, expression.end))
       case Left(_) => s2
     }
     val attr = Attributed[TypedPhase.Expression[Attributed]](TypedPhase.Typed(exprAttr, attrAscription), begin, end, targetType)
@@ -516,7 +516,7 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
         if (typeUniverse.hierarchy.isSubtype(bodyAttr.properType, expRes)) {
           s1
         } else {
-          s1.addError(Pos(SemanticError.TypeMismatch(expRes, bodyAttr.properType), begin, end))
+          s1.addError(Pos(SemanticError.TypeMismatch(expRes, bodyAttr.properType), body.begin, body.end))
         }
       case _ =>
         s1
@@ -560,7 +560,12 @@ final class TypeChecker private(typeUniverse: TypeUniverse,
                          expectedType: Option[ProperType[TypeId]] = None): (Attributed[TypedPhase.Expression[Attributed]], TypeCheckerState) = {
     val (scrutAttr, s1) = checkPosExpression(expression, scope, state)
     val scrutType = scrutAttr.properType
-    val patternAnalysisResult = patternChecker.analyzeMatchExhaustiveness(scrutType, cases)
+    val patternAnalysisResult = patternChecker.analyzeMatchExhaustiveness(
+      scrutType,
+      cases,
+      expression.begin,
+      expression.end
+    )
     val s2 = s1.addErrors(patternAnalysisResult.diagnostics)
 
     case class CaseAcc(attrCases: Vector[Attributed[TypedPhase.Case[Attributed]]],

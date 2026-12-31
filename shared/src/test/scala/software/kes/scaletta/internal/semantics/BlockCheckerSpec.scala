@@ -470,7 +470,22 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
 
     describe("forward reference and illegal recursive reference errors") {
       it("reports ForwardReference when referring to a val declared later in the block") {
-        typeCheck("{ val a = b; val b = 41; a }") should haveErrorOfType[SemanticError.ForwardReference]
+        val source = "{ val a = b; val b = 41; a }"
+        checkingPaths.foreach { check =>
+          val result = check(source)
+          val errors = result.errors.filter(_.value match {
+            case _: SemanticError.ForwardReference => true
+            case _ => false
+          })
+
+          errors.map(_.positionTuple) shouldBe Vector((10, 10))
+          source.slice(errors.head.begin.value, errors.head.end.value + 1) shouldBe "b"
+        }
+
+        val publicErrors = defaultScaletta.compile(source).errors
+        publicErrors should have size 1
+        publicErrors.head.begin shouldBe Position.of(1, 11)
+        publicErrors.head.end shouldBe Position.of(1, 11)
       }
 
       it("reports ForwardReference in multi-statement chain referring to subsequent declarations") {
@@ -479,7 +494,22 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
       }
 
       it("reports RecursiveReference when a val references itself in its own RHS") {
-        typeCheck("{ val x = x + 1; x }") should haveErrorOfType[SemanticError.RecursiveReference]
+        val source = "{ val x = x + 1; x }"
+        checkingPaths.foreach { check =>
+          val result = check(source)
+          val errors = result.errors.filter(_.value match {
+            case _: SemanticError.RecursiveReference => true
+            case _ => false
+          })
+
+          errors.map(_.positionTuple) shouldBe Vector((10, 10))
+          source.slice(errors.head.begin.value, errors.head.end.value + 1) shouldBe "x"
+        }
+
+        val publicErrors = defaultScaletta.compile(source).errors
+        publicErrors should have size 1
+        publicErrors.head.begin shouldBe Position.of(1, 11)
+        publicErrors.head.end shouldBe Position.of(1, 11)
       }
 
       it("reports RecursiveReference when a variable in a tuple pattern references itself in RHS") {
@@ -1085,10 +1115,23 @@ final class BlockCheckerSpec extends AnyFunSpec with Matchers with SemanticsTest
       }
 
       it("reports UnboundExpressionNotUnit when unbound expression evaluates to Int") {
-        val res = typeCheck("{ 41 + 43; \"ok\" }")
-        res should haveErrorOfType[SemanticError.UnboundExpressionNotUnit]
-        val err = res.errors.collectFirst { case Pos(e: SemanticError.UnboundExpressionNotUnit, _, _) => e }
-        err shouldBe Some(SemanticError.UnboundExpressionNotUnit(CoreTypes.IntT))
+        val source = "{ 41 + 43; \"ok\" }"
+        checkingPaths.foreach { check =>
+          val result = check(source)
+          val errors = result.errors.filter(_.value match {
+            case _: SemanticError.UnboundExpressionNotUnit => true
+            case _ => false
+          })
+
+          errors.map(_.positionTuple) shouldBe Vector((2, 8))
+          errors.head.value shouldBe SemanticError.UnboundExpressionNotUnit(CoreTypes.IntT)
+          source.slice(errors.head.begin.value, errors.head.end.value + 1) shouldBe "41 + 43"
+        }
+
+        val publicErrors = defaultScaletta.compile(source).errors
+        publicErrors should have size 1
+        publicErrors.head.begin shouldBe Position.of(1, 3)
+        publicErrors.head.end shouldBe Position.of(1, 9)
       }
 
       it("reports UnboundExpressionNotUnit when unbound expression evaluates to String") {

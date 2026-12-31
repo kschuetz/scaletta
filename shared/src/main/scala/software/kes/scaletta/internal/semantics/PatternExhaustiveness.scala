@@ -2,7 +2,7 @@ package software.kes.scaletta.internal.semantics
 
 import software.kes.scaletta.api.{PatternTypeInfo, ProperType, Type, TypeId}
 import software.kes.scaletta.internal.ast.{LinkedPhase, TermSymbolId}
-import software.kes.scaletta.internal.reporting.Pos
+import software.kes.scaletta.internal.reporting.{CharIndex, Pos}
 import software.kes.scaletta.internal.runtime.CoreTypes
 import software.kes.scaletta.internal.types.TypeUniverse
 
@@ -33,6 +33,17 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
 
   def analyze(scrutineeType: ProperType[TypeId],
               cases: Vector[Pos[LinkedPhase.Case[Pos]]]): PatternAnalysisResult = {
+    val diagnosticRange = cases.headOption match {
+      case Some(first) => (first.begin, cases.last.end)
+      case None => (CharIndex(0), CharIndex(0))
+    }
+    analyze(scrutineeType, cases, diagnosticRange._1, diagnosticRange._2)
+  }
+
+  def analyze(scrutineeType: ProperType[TypeId],
+              cases: Vector[Pos[LinkedPhase.Case[Pos]]],
+              diagnosticBegin: CharIndex,
+              diagnosticEnd: CharIndex): PatternAnalysisResult = {
     val processed: (Vector[Vector[LinkedPhase.Pattern[Pos]]], Vector[Pos[SemanticError]]) =
       cases.foldLeft((Vector.empty[Vector[LinkedPhase.Pattern[Pos]]], Vector.empty[Pos[SemanticError]])) {
         case ((matrix, diagnostics), clause) =>
@@ -54,12 +65,8 @@ private[semantics] final class PatternExhaustiveness(typeUniverse: TypeUniverse)
         Vector.empty
       } else {
         val witness = findMissing(processed._1, Vector(scrutineeType)).fold("_")(_.headOption.fold("_")(identity))
-        val position: Pos[SemanticError] = cases.headOption match {
-          case Some(first) =>
-            val last = cases.last
-            Pos(SemanticError.InexhaustiveMatch(s"missing: $witness"), first.begin, last.end)
-          case None => Pos(SemanticError.InexhaustiveMatch(s"missing: $witness"), software.kes.scaletta.internal.reporting.CharIndex(0))
-        }
+        val position: Pos[SemanticError] =
+          Pos(SemanticError.InexhaustiveMatch(s"missing: $witness"), diagnosticBegin, diagnosticEnd)
         Vector(position)
       }
     PatternAnalysisResult(processed._2 ++ inexhaustive)

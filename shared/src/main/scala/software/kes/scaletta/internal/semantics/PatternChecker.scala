@@ -2,7 +2,7 @@ package software.kes.scaletta.internal.semantics
 
 import software.kes.scaletta.api.{PatternTypeInfo, ProperType, Type, TypeId}
 import software.kes.scaletta.internal.ast.{LinkedInfo, LinkedPhase, TermSymbolId}
-import software.kes.scaletta.internal.reporting.Pos
+import software.kes.scaletta.internal.reporting.{CharIndex, Pos}
 import software.kes.scaletta.internal.runtime.CoreTypes
 import software.kes.scaletta.internal.types.{TypeResolutionError, TypeUniverse}
 
@@ -35,6 +35,12 @@ final class PatternChecker private[scaletta](typeUniverse: TypeUniverse) {
   def analyzeMatchExhaustiveness(scrutineeType: ProperType[TypeId],
                                  cases: Vector[Pos[LinkedPhase.Case[Pos]]]): PatternAnalysisResult =
     exhaustiveness.analyze(scrutineeType, cases)
+
+  def analyzeMatchExhaustiveness(scrutineeType: ProperType[TypeId],
+                                 cases: Vector[Pos[LinkedPhase.Case[Pos]]],
+                                 diagnosticBegin: CharIndex,
+                                 diagnosticEnd: CharIndex): PatternAnalysisResult =
+    exhaustiveness.analyze(scrutineeType, cases, diagnosticBegin, diagnosticEnd)
 
   private[semantics] def productType(typeId: Either[TypeResolutionError, ProperType[TypeId]],
                                      targetType: ProperType[TypeId]): Option[ProperType[TypeId]] =

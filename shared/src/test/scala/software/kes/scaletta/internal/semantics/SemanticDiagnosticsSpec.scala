@@ -524,16 +524,16 @@ final class SemanticDiagnosticsSpec extends AnyFunSpec with Matchers {
 
         diagnostics should have size 3
         diagnostics(0).message shouldBe "Duplicate definition of 'a'"
-        diagnostics(0).begin shouldBe lineMapWithNewlines.indexToPosition(CharIndex(19))
-        diagnostics(0).end shouldBe lineMapWithNewlines.indexToPosition(CharIndex(20))
+        diagnostics(0).begin shouldBe Position.of(2, 5)
+        diagnostics(0).end shouldBe Position.of(2, 6)
 
         diagnostics(1).message shouldBe "Unbound expression in block must be of type Unit, but found TypeId(1)"
-        diagnostics(1).begin shouldBe lineMapWithNewlines.indexToPosition(CharIndex(30))
-        diagnostics(1).end shouldBe lineMapWithNewlines.indexToPosition(CharIndex(32))
+        diagnostics(1).begin shouldBe Position.of(3, 2)
+        diagnostics(1).end shouldBe Position.of(3, 4)
 
         diagnostics(2).message shouldBe "Type mismatch: expected TypeId(1), found TypeId(3)"
-        diagnostics(2).begin shouldBe lineMapWithNewlines.indexToPosition(CharIndex(50))
-        diagnostics(2).end shouldBe lineMapWithNewlines.indexToPosition(CharIndex(60))
+        diagnostics(2).begin shouldBe Position.of(4, 6)
+        diagnostics(2).end shouldBe Position.of(4, 16)
       }
     }
   }

@@ -729,6 +729,21 @@ final class PatternCheckerSpec extends AnyFunSpec with Matchers {
         emptyDiagnostic.positionTuple shouldBe(0, 0)
       }
 
+      it("uses an explicit scrutinee range for inexhaustive diagnostics") {
+        val begin = CharIndex(53)
+        val end = CharIndex(59)
+        val nonEmpty = checker.analyzeMatchExhaustiveness(
+          CoreTypes.BooleanT,
+          Vector(clauseAt(literalBoolean(true), 11, 22)),
+          begin,
+          end
+        ).diagnostics.last
+        nonEmpty.positionTuple shouldBe(53, 59)
+
+        val empty = checker.analyzeMatchExhaustiveness(CoreTypes.UnitT, Vector.empty, begin, end).diagnostics.last
+        empty.positionTuple shouldBe(53, 59)
+      }
+
       it("reports redundant rows and does not let guarded rows cover") {
         checker.checkMatchExhaustiveness(CoreTypes.IntT,
           Vector(clause(wildcard), clause(literalInt(43)))) should contain(SemanticError.UnreachableCase())
